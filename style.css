@@ -1,0 +1,1325 @@
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+:root {
+    --red: #c91f2b;
+    --orange: #f4511e;
+    --dark-red: #851b2b;
+    --text: #262626;
+    --muted: #777;
+}
+
+
+/* Sagip Lokal typography */
+:root {
+    --font-main: "Albert Sans", sans-serif;
+}
+
+html,
+body,
+button,
+input,
+textarea,
+select {
+    font-family: var(--font-main);
+}
+
+
+body {
+    font-family: "Albert Sans", sans-serif;
+    min-height: 100vh;
+    background: #f1f1f1;
+    color: var(--text);
+}
+
+button {
+    font: inherit;
+    cursor: pointer;
+    border: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+button:focus-visible {
+    outline: 3px solid #222;
+    outline-offset: 3px;
+}
+
+.app {
+    width: 100%;
+    max-width: 430px;
+    min-height: 100vh;
+    min-height: 100dvh;
+    margin: 0 auto;
+    background: white;
+    overflow: hidden;
+    box-shadow: 0 0 24px #00000012;
+}
+
+.screen {
+    min-height: 100vh;
+    min-height: 100dvh;
+}
+
+.hidden {
+    display: none !important;
+}
+
+/* Title Page */
+
+/* Title page layout */
+.title-screen {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: 24px;
+    background: linear-gradient(
+        160deg,
+        #861b2b 0%,
+        #a8202c 40%,
+        #c94029 72%,
+        #f05a24 100%
+    );
+}
+
+.title-screen {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: 24px;
+}
+
+/* Logo container */
+.title-screen .logo {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 90%;
+    text-align: center;
+}
+
+/* Logo image size */
+.title-screen .logo-image {
+    width: 245px !important;
+    max-width: 85vw;
+    height: auto;
+    max-height: none;
+    object-fit: contain;
+    margin: 0 auto;
+}
+
+/* Description underneath the logo */
+.title-screen .logo-description {
+    display: block;
+    width: 100%;
+    margin-top: 12px;
+    padding: 0 10px;
+    color: #ffffff;
+    font-family: "Albert Sans", sans-serif;
+    font-size: 13px;
+    line-height: 1.5;
+    font-weight: 400;
+    text-align: center;
+    letter-spacing: 0.3px;
+}
+
+
+.primary-button {
+    display: block;
+    width: 100%;
+    min-height: 46px;
+    padding: 13px 18px;
+    color: white;
+    background: linear-gradient(100deg, var(--orange), var(--red));
+    border-radius: 30px;
+    font-size: 14px;
+    font-weight: 700;
+    transition: opacity 0.2s, transform 0.2s;
+}
+
+.primary-button:active {
+    transform: scale(0.98);
+}
+
+.primary-button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.title-screen .primary-button {
+    max-width: 330px;
+}
+
+
+/* LANGUAGE PREFERENCES PAGE */
+.language-screen {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: 24px;
+    background: linear-gradient(
+        155deg,
+        #81212f 0%,
+        #9e2930 65%,
+        #bd402b 100%
+    );
+}
+
+/* Main language card */
+.language-card {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+    max-width: 290px;
+    max-height: 237px;
+    padding: 50px 48px;
+    background: linear-gradient(
+        145deg,
+        #a3342e 0%,
+        #ad3b2c 100%
+    );
+    border-radius: 30px;
+    box-shadow:
+        0 8px 0 rgba(65, 20, 22, 0.32),
+        0 14px 20px rgba(45, 12, 20, 0.20);
+}
+
+/* Heading */
+.language-card h2 {
+    margin: 0 0 30px;
+    color: #ffffff;
+    font-family: "Albert Sans", sans-serif;
+    font-size: 18px;
+    font-weight: 00;
+    line-height: 1.5;
+    text-align: center;
+}
+
+/* English and Tagalog buttons */
+.language-button {
+    display: block;
+    width: 100%;
+    min-height: 40px;
+    margin: 0 0 10px;
+    padding: 10px 15px;
+    background: #ffffff;
+    color: #171717;
+    border: 3px solid #f36b32;
+    border-radius: 30px;
+    font-family: "Albert Sans", sans-serif;
+    font-size: 15px;
+    font-weight: 500;
+    text-align: center;
+    transition: background 0.2s, color 0.2s, transform 0.2s;
+}
+
+/* Remove extra space after the last language button */
+.language-button:last-of-type {
+    margin-bottom: 0; 
+}
+
+/* Selected language */
+.language-button.selected {
+    background: #f8f5f5;
+    border-color: #f36b32;
+    color: #000000;
+    font-weight: 500;
+}
+
+.language-button:hover {
+    background: #BEBABA;
+    color: #000000;
+    border-color: #BEBABA;
+}
+
+/* Press effect */
+.language-button:active {
+    transform: scale(0.98);
+}
+
+
+/* Continue button */
+.language-card .primary-button {
+    margin-top: 10px;
+}
+
+/* Smaller screens */
+@media (max-width: 480px) {
+    .language-screen {
+        padding: 20px;
+    }
+
+    .language-card {
+        padding: 36px 28px;
+        border-radius: 24px; 
+    }
+
+    .language-card h2 {
+        font-size: 24px;
+        margin-bottom: 40px;
+    }
+
+    .language-button {
+        min-height: 56px;
+        font-size: 19px;
+    }
+}
+
+
+
+/* MISSION, VISION, OBJECTIVES PAGE */
+.info-screen {
+  min-height: 100vh;
+  min-height: 100dvh;
+  box-sizing: border-box;
+  padding: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(
+    155deg,
+    #81212f 0%,
+    #9e2930 65%,
+    #bd402b 100%
+  );
+}
+
+/* Compact white card */
+.info-card {
+  width: 100%;
+  max-width: 310px;
+  height: min(370px, calc(100dvh - 28px));
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #fff;
+  border: 3px solid #f36b32;
+  border-radius: 10px;
+  box-shadow: 0 5px 0 rgba(45, 12, 20, 0.35);
+  font-family: "Albert Sans", sans-serif;
+}
+
+/* Logo and overview label */
+.info-header {
+  flex-shrink: 0;
+  min-height: 45px;
+  box-sizing: border-box;
+  padding: 6px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 3px solid #f36b32;
+}
+
+.info-logo {
+  display: block;
+  width: 48px;
+  height: 24px;
+  object-fit: contain;
+  object-position: left center;
+}
+
+#info-label {
+  color: #c51e2b;
+  font-size: 15px;
+  font-weight: 900;
+}
+
+/* Scrollable content area */
+.info-content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 19px;
+  scrollbar-width: thin;
+  scrollbar-color: #BEBABA transparent;
+}
+
+.info-item {
+  margin: 0 0 20px;
+}
+
+.info-item h3 {
+  margin: 0 0 13px;
+  color: #e84d20;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.info-item p {
+  margin: 0;
+  color: #020202;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* Buttons stay visible below the scrolling text */
+.info-actions {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 21px 12px;
+  background: #fff;
+}
+
+.secondary-button,
+.primary-button {
+  min-width: 120px;
+  min-height: 27px;
+  padding: 9px 8px;
+  border-radius: 20px;
+  font-family: "Albert Sans", sans-serif;
+  font-size: 12px;
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.secondary-button {
+  color: #222;
+  background: #fff;
+  border: 3px solid #BEBABA;
+}
+
+.primary-button {
+  color: #fff;
+  background: #c91e2b;
+  border: 3px solid #c91e2b;
+}
+
+.secondary-button:hover {
+  background: #BEBABA;
+}
+
+.primary-button:hover {
+  background: #a91723;
+}
+
+/* On very small screens, give the card more room */
+@media (max-height: 500px) {
+  .info-screen {
+    align-items: flex-start;
+  }
+
+  .info-card {
+    height: calc(100dvh - 28px);
+  }
+}
+
+
+
+@media (min-width: 600px) {
+    body {
+        padding: 24px 0;
+    }
+
+    .app {
+        min-height: calc(100vh - 48px);
+        border-radius: 22px;
+    }
+
+    .screen {
+        min-height: calc(100vh - 48px);
+    }
+}
+
+
+/* Get Started screen */
+.get-started-screen {
+  position: relative;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+
+  display: flex;
+  flex-direction: column;
+
+  overflow: hidden;
+  box-sizing: border-box;
+  background: #fff;
+  border: none;
+  border-radius: inherit;
+
+  font-family: "Albert Sans", sans-serif;
+}
+
+/* Upper image with red tint fading to white */
+.get-started-image {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 58%;
+  z-index: 0;
+  pointer-events: none;
+
+  background-image:
+    linear-gradient(
+      to bottom,
+      rgba(226, 53, 65, 0.137) 0%,
+      rgba(220, 35, 47, 0.178) 35%,
+      rgba(255, 255, 255, 0.65) 72%,
+      #fff 100%
+    ),
+    url("./images/get-started.png");
+
+  background-repeat: no-repeat;
+  background-position: center top;
+  background-size: cover;
+}
+
+/* Heading and description */
+.get-started-content {
+  position: relative;
+  z-index: 1;
+  margin-top: 245px;
+  padding: 0 28px;
+}
+
+.get-started-content h1 {
+  margin: 35px 18px 13px;
+  color: #080808;
+  font-size: 27px;
+  font-weight: 700;
+}
+
+.get-started-content p {
+  margin: 0 18px 97px;
+  color: #111;
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 500;
+}
+
+/* Buttons at the bottom */
+.get-started-actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: auto;
+  padding: 0 45px 36px;
+}
+
+#register-button,
+#login-button {
+  width: 100%;
+  min-height: 43px;
+  border: none;
+  border-radius: 30px;
+  font-family: "Albert Sans", sans-serif;
+  font-size: 13.5px;
+  font-weight: 450;
+  cursor: pointer;
+}
+
+#register-button {
+  color: #fff;
+  background: linear-gradient(to right, #f45122, #c91e2b);
+}
+
+#login-button {
+  color: #111;
+  font-size: 13px;
+  background: #e5e5e5;
+  font-weight: 540;
+}
+
+#register-button:hover {
+  filter: brightness(0.86);
+}
+
+#login-button:hover {
+  background: #cfcece;
+}
+
+/* Keep inactive pages hidden */
+.hidden {
+  display: none !important;
+}
+
+/* Adjust for shorter screens */
+@media (max-height: 680px) {
+  .get-started-screen {
+    min-height: 0;
+  }
+
+  .get-started-content {
+    margin-top: 38vh;
+  }
+
+  .get-started-actions {
+    padding-bottom: 20px;
+  }
+}
+
+/* Small mobile screens */
+@media (max-width: 380px) {
+  .get-started-content {
+    padding: 0 24px;
+  }
+
+  .get-started-actions {
+    padding-right: 24px;
+    padding-left: 24px;
+  }
+}
+
+
+/* Register screen */
+
+
+/* Restore "I already have an account" button */
+.get-started-actions .login-button {
+    display: block;
+    width: 100%;
+    min-height: 43px;
+    border: none;
+    border-radius: 30px;
+    padding: 12px;
+    color: #111;
+    background: #e5e5e5;
+    font-family: "Albert Sans", sans-serif;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.get-started-actions .login-button:hover {
+    background: #cfcece;
+}
+
+
+.register-screen {
+  position: relative;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-sizing: border-box;
+  background: #fff;
+  border-radius: 10px;
+  font-family: "Albert Sans", sans-serif;
+}
+
+/* Same image and red gradient as Get Started */
+.register-banner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 45%;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(
+      to bottom,
+      rgba(226, 53, 65, 0.137) 0%,
+      rgba(220, 35, 47, 0.178) 35%,
+      rgba(255, 255, 255, 0.65) 72%,
+      #fff 100%
+    ),
+    url("./images/get-started.png");
+  background-repeat: no-repeat;
+  background-position: center top;
+  background-size: cover;
+}
+
+/* White panel overlapping the image */
+.register-panel {
+  position: absolute;
+  inset: 30% 0 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 36px 45px 30px;
+  box-sizing: border-box;
+  background: #fff;
+  border-radius: 28px 28px 0 0;
+}
+
+/* Back arrow PNG button */
+.back-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.back-arrow img {
+  display: block;
+  width: 18px;
+  height: 22px;
+  object-fit: contain;
+}
+
+.success-icon img {
+  width: 60px;
+  height: 60px;
+  object-fit: contain;
+}
+
+/* Form heading and description */
+.register-form-content {
+  width: 100%;
+  min-width: 0;
+  margin-top: 33px;
+}
+
+.register-form-content h2 {
+  margin: 0;
+  color: #080808;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.register-form-content p {
+  margin: 11px 0 0;
+  color: #777;
+  font-size: 13px;
+  line-height: 1.3;
+  font-weight: 500;
+}
+
+/* Name fields */
+.name-inputs {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  gap: 10px;
+  margin-top: 32px;
+}
+
+.name-inputs input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+}
+
+/* Shared registration input styling */
+.register-screen input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 12px;
+  border: 1px solid #bdbdbd;
+  border-radius: 8px;
+  outline: none;
+  box-shadow: none;
+  background: #fff;
+  color: #222;
+  font-family: "Albert Sans", sans-serif;
+  font-size: 14px;
+  transition: border-color 0.2s ease;
+}
+
+.register-screen input::placeholder {
+  color: #999;
+  opacity: 1;
+}
+
+.register-screen input:focus,
+.register-screen input:focus-visible {
+  border-color: #585756;
+  outline: 0.5px solid #5857566c;
+  box-shadow: none;
+}
+
+/* Name, birthday, and mobile input sizing */
+.name-inputs input,
+.register-form-content .full-input {
+  height: 45px;
+  padding: 0 16px;
+  border-color: #bbb;
+  color: #111;
+  font-size: 13px;
+}
+
+.register-form-content .full-input {
+  display: block;
+  width: 100%;
+  margin: 20px 0 0;
+}
+
+/* Birthday input */
+#birthday {
+  cursor: pointer;
+}
+
+#birthday::-webkit-calendar-picker-indicator {
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  padding: 6px;
+  margin-left: 8px;
+  cursor: pointer;
+}
+
+#birthday:focus,
+#birthday:focus-visible {
+  border-color: #7a7675;
+  outline: 0.5px solid #7a76756c;
+  box-shadow: none;
+}
+
+/* UPDATED OTP DESIGN */
+/* Countdown timer */
+.otp-timer {
+  margin: 22px 0 16px;
+  color: #777;
+  text-align: center;
+  font-family: "Albert Sans", sans-serif;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+#otp-countdown {
+  color: #a11420;
+  font-weight: 560;
+}
+
+/* Five separate OTP digit boxes */
+.otp-boxes {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  margin-top: 8px;
+}
+
+.register-screen input.otp-digit {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  height: 48px;
+  padding: 0;
+  border: 1px solid #bdbdbd;
+  border-radius: 8px;
+  box-sizing: border-box;
+  background: #fff;
+  color: #030303;
+  text-align: center;
+  letter-spacing: normal;
+  font-family: "Albert Sans", sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.register-screen input.otp-digit:focus,
+.register-screen input.otp-digit:focus-visible {
+  border-color: #585756;
+  outline: 0.5px solid #5857566c;
+  box-shadow: none;
+}
+
+/* OTP messages */
+.form-message {
+  margin-top: 6px !important;
+  color: #c91e2b !important;
+}
+
+#otp-expired {
+  margin-top: 10px !important;
+  color: #c91e2b !important;
+  font-size: 12px;
+  text-align: center;
+}
+
+/* Bottom buttons */
+.register-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  margin: auto 0 0;
+  padding: 35px 0 3px;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+.register-next,
+.register-login,
+#resend-otp,
+#confirmation-login {
+  width: 100%;
+  min-height: 43px;
+  border: none;
+  border-radius: 30px;
+  font-family: "Albert Sans", sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.register-next,
+#confirmation-login {
+  color: #fff;
+  background: linear-gradient(to right, #f45122, #c91e2b);
+}
+
+.register-login,
+#resend-otp {
+  color: #111;
+  background: #e5e5e5;
+  font-weight: 500;
+}
+
+/* Resend code button */
+#resend-otp {
+  margin-top: 12px;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+#resend-otp:hover {
+  background-color: #bbbaba;
+  color: #000;
+}
+
+#resend-otp:focus-visible {
+  outline: 2px solid #c91e2b;
+  outline-offset: 3px;
+}
+
+#resend-otp:active {
+  background-color: #bdbdbd;
+}
+
+/* Hide elements until needed */
+.hidden {
+  display: none !important;
+}
+
+/* Confirmation overlay */
+.confirmation-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  box-sizing: border-box;
+  background: rgba(0, 0, 0, 0.7);
+}
+
+.confirmation-card {
+  width: 100%;
+  max-width: 260px;
+  padding: 28px 24px 32px;
+  box-sizing: border-box;
+  border-radius: 25px;
+  background: #fff;
+  text-align: center;
+  font-family: "Albert Sans", sans-serif;
+}
+
+.success-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  height: 54px;
+  margin: 0 auto 14px;
+  border: 4px solid #08bd35;
+  border-radius: 50%;
+  color: #08bd35;
+  font-size: 34px;
+  font-weight: 800;
+}
+
+.confirmation-card h2 {
+  margin: 0 0 10px;
+  font-size: 16px;
+}
+
+.confirmation-card p {
+  margin: 0 0 20px;
+  color: #444;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.confirmation-card button {
+  max-width: 170px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* Small screens */
+@media (max-height: 600px) {
+  .register-panel {
+    padding-top: 18px;
+    padding-bottom: 18px;
+  }
+
+  .register-form-content {
+    margin-top: 22px;
+  }
+
+  .register-actions {
+    padding-top: 14px;
+  }
+}
+
+@media (max-width: 380px) {
+  .register-panel {
+    padding-right: 24px;
+    padding-left: 24px;
+  }
+
+  .name-inputs {
+    gap: 8px;
+  }
+
+  .otp-boxes {
+    gap: 6px;
+  }
+}
+
+/* Shared alignment for registration content */
+.register-panel > .back-arrow,
+.register-panel > .register-form-content,
+.register-panel > .register-actions {
+  box-sizing: border-box;
+  width: 100%;
+  margin-right: 0;
+}
+
+/* Preserve original back-arrow position */
+.register-panel > .back-arrow {
+  position: relative;
+  margin-top: 5px;
+  margin-left: -160px;
+  margin-bottom: 0;
+}
+
+#register-otp-page .register-actions {
+  margin-top: 13px;
+  gap: 0;
+}
+
+
+/* LOGIN PAGE */
+.login-screen {
+    position: relative;
+    width: 100%;
+    max-width: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    background: #3f3f3f;
+    font-family: "Albert Sans", sans-serif;
+}
+
+/* LOGIN CARD */
+.login-card {
+    width: 100%;
+    max-width: 430px;
+    min-height: 100vh;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 130px 67px 60px;
+    background: #fff;
+    border-radius: 10px;
+    font-family: "Albert Sans", sans-serif;
+}
+
+/* LOGIN LOGO */
+.login-logo {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 10px;
+}
+
+.login-logo img {
+    display: block;
+    width: 200px;
+    height: auto;
+    object-fit: contain;
+}
+
+/* LOGIN DESCRIPTION */
+.login-description {
+    width: 100%;
+    margin: 14px 0px 38px;
+    color: #c91f2b;
+    font-family: "Albert Sans", sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+    font-weight: 500;
+    text-align: center;
+}
+
+/* LOGIN FORM */
+.login-form {
+    width: 100%;
+}
+
+
+/* MOBILE NUMBER INPUT */
+
+#login-mobile-number {
+    display: block;
+    width: 100%;
+    height: 47px;
+    box-sizing: border-box;
+    padding: 23px 16px;
+    border: 2px solid #bbb;
+    border-radius: 8px;
+    outline: none;
+    box-shadow: none;
+    background: #fff;
+    color: #111;
+    font-family: "Albert Sans", sans-serif;
+    font-size: 13px;
+    transition: border-color 0.2s ease;
+}
+
+#login-mobile-number::placeholder {
+    color: #999;
+    opacity: 1;
+}
+
+#login-mobile-number:focus,
+#login-mobile-number:focus-visible {
+    border-color: #585756;
+    outline: 0.5px solid #5857566c;
+    box-shadow: none;
+}
+
+
+/* LOGIN MESSAGE */
+
+#login-message {
+    min-height: 18px;
+    margin-top: 6px !important;
+    color: #c91e2b !important;
+    font-size: 12px !important;
+    line-height: 1.3;
+    text-align: center;
+}
+
+
+/* SIGN-IN BUTTON*/
+.login-signin-button {
+  display: block;
+    width: 100%;
+    min-height: 43px;
+    margin-top: 10px;
+    padding: 13px 12px;
+    border: none;
+    border-radius: 30px;
+    color: #fff;
+    background: linear-gradient(
+        to right,
+        #f45122,
+        #c91e2b
+    );
+    font-family: "Albert Sans", sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+        opacity 0.2s ease,
+        transform 0.2s ease;
+}
+
+.login-signin-button:hover {
+    filter: brightness(0.92);
+}
+.login-signin-button:active {
+    transform: scale(0.98);
+}
+.login-signin-button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+/* FIRST-TIME USER / REGISTER */
+.login-register {
+    width: 100%;
+    min-height: 43px;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    margin-top: auto;
+    padding: 16px 12px;
+    border-radius: 30px;
+    background: #e5e5e5;
+    color: #111;
+    font-family: "Albert Sans", sans-serif;
+    font-size: 12px;
+    font-weight: 450;
+}
+
+.login-register span {
+    color: #111;
+    font-size: 13px;
+}
+
+.login-register button {
+    border: none;
+    background: transparent;
+    color: #c91e2b;
+    font-family: "Albert Sans", sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.login-register button:hover {
+    text-decoration: underline;
+}
+
+
+/* DIVIDER */
+
+.login-divider {
+    width: 100%;
+    height: 2px;
+    margin-top: 13px;
+    margin-bottom: 4px;
+    background: #aaa;
+}
+
+
+/* GOVERNMENT LOGOS */
+.government-logos {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.government-logos img {
+    display: block;
+    width: 50px;
+    height: 50px;
+    object-fit: contain;
+}
+
+/* RECAPTCHA*/
+#login-recaptcha-container {
+    width: 100%;
+}
+
+/* SMALL SCREENS */
+
+@media (max-width: 380px) {
+
+    .login-card {
+        padding-left: 24px;
+        padding-right: 24px;
+    }
+
+    .login-logo img {
+        width: 140px;
+    }
+
+    .government-logos {
+        gap: 4px;
+    }
+
+    .government-logos img {
+        width: 25px;
+        height: 25px;
+    }
+}
+
+
+/* SHORT SCREENS */
+
+@media (max-height: 600px) {
+
+    .login-card {
+        padding-top: 25px;
+        padding-bottom: 18px;
+    }
+
+    .login-description {
+        margin-bottom: 25px;
+    }
+
+    .login-register {
+        margin-top: 25px;
+    }
+
+    .government-logos {
+        margin-top: 8px;
+    }
+}
+
+/* Center the entire OTP group for login only */
+#register-otp-page.login-otp-mode .register-panel {
+  inset: 0;
+  justify-content: center;
+  padding: 35px 52px;
+}
+
+#register-otp-page.login-otp-mode .register-form-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  margin-top: 0;
+  text-align: center;
+}
+
+#register-otp-page.login-otp-mode .register-form-content h2,
+#register-otp-page.login-otp-mode .register-form-content > p {
+  text-align: center;
+}
+
+#register-otp-page.login-otp-mode .otp-timer {
+  margin: 22px 0 16px;
+  text-align: center;
+}
+
+#register-otp-page.login-otp-mode .otp-boxes {
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+#register-otp-page.login-otp-mode .register-actions {
+  width: 100%;
+  margin: 24px 0 0;
+  padding: 0;
+}
