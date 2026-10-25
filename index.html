@@ -5,6 +5,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#a51e2b">
+
   <title>Sagip Lokal</title>
 
   <!-- Albert Sans font -->
@@ -18,338 +19,496 @@
   <!-- Main stylesheet -->
   <link rel="stylesheet" href="./style.css">
 </head>
+
 <body>
-    <main class="app">
+  <main class="app">
 
-        <!-- Title Page -->
-        <section id="title-page" class="screen title-screen">
+    <!-- Title Page -->
+    <section id="title-page" class="screen title-screen">
+      <div class="logo">
+        <img
+          src="images/logo.png"
+          alt="Sagip Lokal Logo"
+          class="logo-image"
+        >
 
-            <div class="logo">
-                <img
-                    src="images/logo.png"
-                    alt="Sagip Lokal Logo"
-                    class="logo-image"
-                >
-            
-                <p class="logo-description">
-                    Make your complaints and reports easy.
-                </p>
-            </div>
+        <p class="logo-description">
+          Make your complaints and reports easy.
+        </p>
+      </div>
+    </section>
 
-        </section>
+    <!-- Language Preferences Page -->
+    <section id="language-page" class="screen language-screen hidden">
+      <div class="language-card">
+        <h2>Choose your language</h2>
 
+        <button type="button" class="language-button" data-language="en">
+          English
+        </button>
 
-        <!-- Language Preferences Page -->
+        <button type="button" class="language-button" data-language="tl">
+          Tagalog
+        </button>
+      </div>
+    </section>
 
-        <section id="language-page" class="screen language-screen hidden">
-            <div class="language-card">
-                <h2>Choose your language</h2>
+    <!-- Mission, Vision, and Objectives Page -->
+    <section id="info-page" class="screen info-screen hidden">
+      <article class="info-card">
+        <header class="info-header">
+          <img
+            src="images/colored-logo.png"
+            alt="Sagip Lokal Logo"
+            class="info-logo"
+          >
+          <span id="info-label">OVERVIEW</span>
+        </header>
 
-                <button class="language-button" data-language="en">
-                    English
-                </button>
-
-                <button class="language-button" data-language="tl">
-                    Tagalog
-                </button>
-
-            </div>
-
-        </section>
-
-
-
-        <!-- Mission, Vision, and Objectives Page -->
-        <section id="info-page" class="screen info-screen hidden">
-            <article class="info-card">
-
-                <header class="info-header">
-                <img src="images/colored-logo.png" alt="Sagip Lokal Logo" class="info-logo">
-                <span id="info-label">OVERVIEW</span>
-                </header>
-
-                <div class="info-content">
-                <section class="info-item">
-                    <h3 id="mission-heading">MISSION</h3>
-                    <p id="mission-text">
-                    Our mission is to provide an accessible and user-friendly app
-                    that allows community members to report complaints, disasters,
-                    and emergencies quickly and easily.
-                    </p>
-                </section>
-
-                <section class="info-item">
-                    <h3 id="vision-heading">VISION</h3>
-                    <p id="vision-text">
-                    Our vision is to build a safer, more organized community with
-                    a faster emergency response system, where residents can easily
-                    communicate their concerns.
-                    </p>
-                </section>
-
-                <section class="info-item">
-                    <h3 id="objective-heading">OBJECTIVE</h3>
-                    <p id="objective-text">
-                    The objective of Sagip Lokal is to develop a user-friendly
-                    platform that allows residents to report community complaints
-                    and disasters efficiently. It aims to improve communication
-                    between residents and local authorities, organize incident
-                    reports, and support faster responses to community concerns
-                    and emergencies.
-                    </p>
-                </section>
-                </div>
-
-                <footer class="info-actions">
-                <button type="button" id="back-button" class="secondary-button">
-                    Back
-                </button>
-                <button type="button" id="info-continue" class="primary-button">
-                    Understood
-                </button>
-                </footer>
-
-            </article>
-        </section>
-
-        <!-- Get Started Page -->
-        <section id="get-started-page" class="screen get-started-screen hidden">
-
-            <div class="get-started-image"></div> 
-
-                <div class="get-started-content">
-
-                    <h1>Get Started</h1>
-
-                    <p>
-                    Register to save your progress, track active reports,
-                    and access your full history.
-                    </p>
-
-                </div>
-
-            <div class="get-started-actions">
-
-                <button type="button" id="register-button">
-                    Register
-                </button>
-
-                <button type="button" class="login-button">
-                    I already have an account
-                </button>
-
-            </div>
-
-        </section>
-
-        <!-- Register Page -->
-        <!-- Register: Name -->
-        <section id="register-name-page" class="screen register-screen hidden">
-        <div class="register-banner"></div>
-            <div class="register-panel">
-
-                <button type="button" class="back-arrow" data-back="getStarted" aria-label="Go back">
-                <img src="./images/back-arrow.png" alt="">
-                </button>
-
-                    <div class="register-form-content">
-                    <h2>What's your name?</h2>
-                    <p>Enter your real name.</p>
-
-                        <div class="name-inputs">
-                            <input id="first-name" type="text" placeholder="First Name" autocomplete="given-name" required>
-                            <input id="last-name" type="text" placeholder="Last Name" autocomplete="family-name" required>
-                        </div>
-            </div>
-
-            <div class="register-actions">
-                <button type="button" class="primary-button register-next" id="name-next">Next</button>
-                <button type="button" class="secondary-button register-login">I already have an account</button>
-            </div>
-        </div>
-        </section>
-
-        <!-- Register: Birthday -->
-        <section id="register-birthday-page" class="screen register-screen hidden">
-        <div class="register-banner"></div>
-        <div class="register-panel">
-            
-                <button type="button" class="back-arrow" data-back="registerName" aria-label="Go back">
-                <img src="./images/back-arrow.png" alt="">
-                </button>
-
-                <div class="register-form-content">
-                    <h2>What's your birthday?</h2>
-                    <p>Enter your date of birth.</p>
-
-                    <input id="birthday" class="full-input" type="date" autocomplete="bday" required>
-                    <p id="birthday-message" class="form-message" aria-live="polite"></p>
-                </div>
-
-                <div class="register-actions">
-                    <button type="button" class="primary-button register-next" id="birthday-next">Next</button>
-                    <button type="button" class="secondary-button register-login">I already have an account</button>
-                </div>
-        </div>
-        </section>
-
-        <!-- Register: Mobile Number -->
-        <section id="register-mobile-page" class="screen register-screen hidden">
-        <div class="register-banner"></div>
-            <div class="register-panel">
-
-                <button type="button" class="back-arrow" data-back="registerBirthday" aria-label="Go back">
-                <img src="./images/back-arrow.png" alt="">
-                </button>
-
-                <div class="register-form-content">
-                    <h2>What's your mobile number?</h2>
-                    <p>Enter an active mobile number. No one will see this on your profile.</p>
-
-                    
-                    <input id="mobile-number" class="full-input" type="tel" placeholder="Mobile Number" autocomplete="tel"
-                    inputmode="numeric" maxlength="11" required>
-                    <p id="mobile-message" class="form-message" aria-live="polite"></p>
-
-                    <div id="recaptcha-container"></div>
-
-                </div>
-
-                <div class="register-actions">
-                    <button type="button" class="primary-button register-next" id="mobile-next">Next</button>
-                    <button type="button" class="secondary-button register-login">I already have an account</button>
-                </div>
-        </div>
-        </section>
-
-        <!-- Register: Sample OTP -->
-        <section id="register-otp-page" class="screen register-screen hidden">
-
-        <div class="register-banner"></div>
-            <div class="register-panel">
-
-                <button type="button" class="back-arrow" data-back="registerMobile" aria-label="Go back">
-                <img src="./images/back-arrow.png" alt="">
-                </button>
-
-            <div class="register-form-content">
-                <h2>Confirm your mobile number</h2>
-                <p>We sent a verification code to your mobile number.</p>
-
-                                
-            <div class="otp-timer" id="otp-timer" aria-live="polite">
-            Code expires in <span id="otp-countdown">60</span>s
-            </div>
-
-            <div class="otp-boxes" id="otp-boxes">
-
-                <input class="otp-digit" type="text" inputmode="numeric" maxlength="1" aria-label="Digit 1" autocomplete="one-time-code">
-                <input class="otp-digit" type="text" inputmode="numeric" maxlength="1" aria-label="Digit 2">
-                <input class="otp-digit" type="text" inputmode="numeric" maxlength="1" aria-label="Digit 3">
-                <input class="otp-digit" type="text" inputmode="numeric" maxlength="1" aria-label="Digit 4">
-                <input class="otp-digit" type="text" inputmode="numeric" maxlength="1" aria-label="Digit 5">
-                <input class="otp-digit" type="text" inputmode="numeric" maxlength="1" aria-label="Digit 6">
-                
-            </div>
-
-            <p id="otp-message" class="form-message" aria-live="polite"></p>
-
-            <p id="otp-expired" class="hidden">
-            Code expired. Please request a new code.
+        <div class="info-content">
+          <section class="info-item">
+            <h3 id="mission-heading">MISSION</h3>
+            <p id="mission-text">
+              Our mission is to provide an accessible and user-friendly app
+              that allows community members to report complaints, disasters,
+              and emergencies quickly and easily.
             </p>
+          </section>
 
-            <div class="register-actions">
-                <button type="button" class="primary-button register-next" id="verify-otp">Verify code</button>
-                <button type="button" class="secondary-button" id="resend-otp">Resend code</button>
-            </div>
+          <section class="info-item">
+            <h3 id="vision-heading">VISION</h3>
+            <p id="vision-text">
+              Our vision is to build a safer, more organized community with
+              a faster emergency response system, where residents can easily
+              communicate their concerns.
+            </p>
+          </section>
+
+          <section class="info-item">
+            <h3 id="objective-heading">OBJECTIVE</h3>
+            <p id="objective-text">
+              The objective of Sagip Lokal is to develop a user-friendly
+              platform that allows residents to report community complaints
+              and disasters efficiently. It aims to improve communication
+              between residents and local authorities, organize incident
+              reports, and support faster responses to community concerns
+              and emergencies.
+            </p>
+          </section>
         </div>
-        </section>
 
-        <!-- Registration confirmation overlay -->
-        <div id="confirmation-overlay" class="confirmation-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="confirmation-title">
-        <div class="confirmation-card">
+        <footer class="info-actions">
+          <button
+            type="button"
+            id="back-button"
+            class="secondary-button"
+          >
+            Back
+          </button>
 
-            <div class="success-icon">
-                <img src="./images/success.png" alt="Success">
-            </div>
+          <button
+            type="button"
+            id="info-continue"
+            class="primary-button"
+          >
+            Understood
+          </button>
+        </footer>
+      </article>
+    </section>
 
-                <h2 id="confirmation-title">You're All Set!</h2>
-                <p>Your registration is complete. You can now log in to start using the app.</p>
-                <button type="button" class="primary-button" id="confirmation-login">Go to Login</button>
-            </div>
+    <!-- Get Started Page -->
+    <section id="get-started-page" class="screen get-started-screen hidden">
+      <div class="get-started-image"></div>
+
+      <div class="get-started-content">
+        <h1>Get Started</h1>
+        <p>
+          Register to save your progress, track active reports,
+          and access your full history.
+        </p>
+      </div>
+
+      <div class="get-started-actions">
+        <button type="button" id="register-button">
+          Register
+        </button>
+
+        <button type="button" class="login-button">
+          I already have an account
+        </button>
+      </div>
+    </section>
+
+    <!-- Register: Name -->
+    <section id="register-name-page" class="screen register-screen hidden">
+      <div class="register-banner"></div>
+
+      <div class="register-panel">
+        <button
+          type="button"
+          class="back-arrow"
+          data-back="getStarted"
+          aria-label="Go back"
+        >
+          <img src="./images/back-arrow.png" alt="">
+        </button>
+
+        <div class="register-form-content">
+          <h2>What's your name?</h2>
+          <p>Enter your real name.</p>
+
+          <div class="name-inputs">
+            <input
+              id="first-name"
+              type="text"
+              placeholder="First Name"
+              autocomplete="given-name"
+              required
+            >
+
+            <input
+              id="last-name"
+              type="text"
+              placeholder="Last Name"
+              autocomplete="family-name"
+              required
+            >
+          </div>
         </div>
 
-        <!-- Login Page -->
-        <section id="login-page" class="screen login-screen hidden">
+        <div class="register-actions">
+          <button
+            type="button"
+            class="primary-button register-next"
+            id="name-next"
+          >
+            Next
+          </button>
 
-            <div class="login-card">
+          <button
+            type="button"
+            class="secondary-button register-login"
+          >
+            I already have an account
+          </button>
+        </div>
+      </div>
+    </section>
 
-                <!-- Logo -->
-                <div class="login-logo">
-                    <img
-                        src="images/colored-logo.png"
-                        alt="Sagip Lokal Logo"
-                    >
-                </div>
+    <!-- Register: Birthday -->
+    <section id="register-birthday-page" class="screen register-screen hidden">
+      <div class="register-banner"></div>
 
-                <!-- Description -->
-                <p class="login-description">
-                    Make your complaints and report easy.
-                </p>
+      <div class="register-panel">
+        <button
+          type="button"
+          class="back-arrow"
+          data-back="registerName"
+          aria-label="Go back"
+        >
+          <img src="./images/back-arrow.png" alt="">
+        </button>
 
-                <!-- Mobile Number -->         
-                <div class="login-form">
+        <div class="register-form-content">
+          <h2>What's your birthday?</h2>
+          <p>Enter your date of birth.</p>
 
-                    <p id="login-message" class="form-message" aria-live="polite"></p>
+          <input
+            id="birthday"
+            class="full-input"
+            type="date"
+            autocomplete="bday"
+            required
+          >
 
-                    <input
-                        id="login-mobile-number"
-                        type="tel"
-                        placeholder="Enter your mobile number"
-                        inputmode="numeric"
-                        maxlength="11"
-                        autocomplete="tel"
-                    >
+          <p
+            id="birthday-message"
+            class="form-message"
+            aria-live="polite"
+          ></p>
+        </div>
 
-                    <div id="login-recaptcha-container"></div>
+        <div class="register-actions">
+          <button
+            type="button"
+            class="primary-button register-next"
+            id="birthday-next"
+          >
+            Next
+          </button>
 
-                    <button
-                        type="button"
-                        id="login-submit"
-                        class="login-signin-button"
-                    >
-                        Sign-In
-                    </button>
+          <button
+            type="button"
+            class="secondary-button register-login"
+          >
+            I already have an account
+          </button>
+        </div>
+      </div>
+    </section>
 
-                </div>
+    <!-- Register: Mobile Number -->
+    <section id="register-mobile-page" class="screen register-screen hidden">
+      <div class="register-banner"></div>
+
+      <div class="register-panel">
+        <button
+          type="button"
+          class="back-arrow"
+          data-back="registerBirthday"
+          aria-label="Go back"
+        >
+          <img src="./images/back-arrow.png" alt="">
+        </button>
+
+        <div class="register-form-content">
+          <h2>What's your mobile number?</h2>
+          <p>
+            Enter an active mobile number. No one will see this on your profile.
+          </p>
+
+          <input
+            id="mobile-number"
+            class="full-input"
+            type="tel"
+            placeholder="Mobile Number"
+            autocomplete="tel"
+            inputmode="numeric"
+            maxlength="11"
+            required
+          >
+
+          <p
+            id="mobile-message"
+            class="form-message"
+            aria-live="polite"
+          ></p>
+        </div>
+
+        <div class="register-actions">
+          <button
+            type="button"
+            class="primary-button register-next"
+            id="mobile-next"
+          >
+            Next
+          </button>
+
+          <button
+            type="button"
+            class="secondary-button register-login"
+          >
+            I already have an account
+          </button>
+        </div>
+      </div>
+    </section>
 
 
-                <!-- Register -->
-                <div class="login-register">
-                    <span>First-time user?</span>
-                    <button type="button" id="login-register-button">
-                        Register here
-                    </button>
-                </div>
+    <!-- OTP Verification Page -->
+    <section id="register-otp-page" class="screen register-screen hidden">
+    <div class="register-banner"></div>
 
-                <!-- Divider -->
-                <div class="login-divider"></div>
+    <div class="register-panel">
+        <button
+        type="button"
+        class="back-arrow"
+        data-back="registerMobile"
+        aria-label="Go back"
+        >
+        <img src="./images/back-arrow.png" alt="">
+        </button>
 
-                <!-- Government Logos -->
-                <!-- Logo -->
-                <div class="login-logo">
-                    <img
-                        src="images/gov-logo.png"
-                        alt="Sagip Lokal Logo"
-                    >
-                </div>
+        <div class="register-form-content">
+        <h2>Confirm your mobile number</h2>
 
-            </div>
+        <p>We sent a verification code to your mobile number.</p>
 
-        </section>
+        <!-- Original countdown design -->
+        <div class="otp-timer" id="otp-timer" aria-live="polite">
+            Code expires in <span id="otp-countdown">60</span>s
+        </div>
 
-    </main>
+        <!-- Five OTP digits -->
+        <div class="otp-boxes" id="otp-boxes">
+            <input
+            type="text"
+            class="otp-digit"
+            maxlength="1"
+            inputmode="numeric"
+            pattern="[0-9]*"
+            autocomplete="one-time-code"
+            aria-label="Digit 1"
+            >
 
-    <script type="module" src="script.js"></script>
+            <input
+            type="text"
+            class="otp-digit"
+            maxlength="1"
+            inputmode="numeric"
+            pattern="[0-9]*"
+            aria-label="Digit 2"
+            >
+
+            <input
+            type="text"
+            class="otp-digit"
+            maxlength="1"
+            inputmode="numeric"
+            pattern="[0-9]*"
+            aria-label="Digit 3"
+            >
+
+            <input
+            type="text"
+            class="otp-digit"
+            maxlength="1"
+            inputmode="numeric"
+            pattern="[0-9]*"
+            aria-label="Digit 4"
+            >
+
+            <input
+            type="text"
+            class="otp-digit"
+            maxlength="1"
+            inputmode="numeric"
+            pattern="[0-9]*"
+            aria-label="Digit 5"
+            >
+        </div>
+
+        <!-- Status and error messages -->
+        <p
+            id="otp-message"
+            class="form-message"
+            aria-live="polite"
+        ></p>
+
+        <p id="otp-expired" class="hidden">
+            Code expired. Please request a new code.
+        </p>
+
+        <!-- Original registration button styling -->
+        <div class="register-actions">
+            <button
+            type="button"
+            class="primary-button register-next"
+            id="verify-otp"
+            >
+            Verify code
+            </button>
+
+            <button
+            type="button"
+            class="secondary-button"
+            id="resend-otp"
+            >
+            Resend code
+            </button>
+        </div>
+        </div>
+    </div>
+    </section>
+
+    <!-- Registration Confirmation Overlay -->
+    <div
+    id="confirmation-overlay"
+    class="confirmation-overlay hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="confirmation-title"
+    >
+    <div class="confirmation-card">
+        <div class="success-icon">
+        <img src="./images/success.png" alt="Success">
+        </div>
+
+        <h2 id="confirmation-title">You're All Set!</h2>
+
+        <p>
+        Your registration is complete. You can now log in
+        to start using the app.
+        </p>
+
+        <button
+        type="button"
+        class="primary-button"
+        id="confirmation-login"
+        >
+        Go to Login
+        </button>
+    </div>
+    </div>
+
+    <!-- Login Page -->
+    <section id="login-page" class="screen login-screen hidden">
+      <div class="login-card">
+
+        <!-- Logo -->
+        <div class="login-logo">
+          <img
+            src="images/colored-logo.png"
+            alt="Sagip Lokal Logo"
+          >
+        </div>
+
+        <!-- Description -->
+        <p class="login-description">
+          Make your complaints and report easy.
+        </p>
+
+        <!-- Mobile Number -->
+        <div class="login-form">
+          <p
+            id="login-message"
+            class="form-message"
+            aria-live="polite"
+          ></p>
+
+          <input
+            id="login-mobile-number"
+            type="tel"
+            placeholder="Enter your mobile number"
+            inputmode="numeric"
+            maxlength="11"
+            autocomplete="tel"
+          >
+
+          <button
+            type="button"
+            id="login-submit"
+            class="login-signin-button"
+          >
+            Sign-In
+          </button>
+        </div>
+
+        <!-- Register -->
+        <div class="login-register">
+          <span>First-time user?</span>
+          <button type="button" id="login-register-button">
+            Register here
+          </button>
+        </div>
+
+        <!-- Divider -->
+        <div class="login-divider"></div>
+
+        <!-- Government Logo -->
+        <div class="login-logo">
+          <img
+            src="images/gov-logo.png" 
+            alt="Government Logo"
+          >
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+
+  <script type="module" src="script.js"></script>
 </body>
 </html>

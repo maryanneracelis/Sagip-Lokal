@@ -1,30 +1,11 @@
-import { auth, db } from "./firebase.js";
 
-import {
-  RecaptchaVerifier,
-  signInWithPhoneNumber
-} from "https://www.gstatic.com/firebasejs/13.0.0/firebase-auth.js";
+console.log("Sagip Lokal script loaded!");
 
-import {
-  doc,
-  getDoc,
-  setDoc
-} from "https://www.gstatic.com/firebasejs/13.0.0/firebase-firestore.js";
-
-
-let recaptchaVerifier = null;
-let confirmationResult = null;
-let lastPhoneNumber = "";
+// Registration data — kept temporarily while we build the backend.
 let registeredFirstName = "";
 let registeredLastName = "";
 let registeredBirthday = "";
-let loginRecaptchaVerifier = null;
-let loginConfirmationResult = null;
-let otpPurpose = "register";
-
-console.log("Firebase connected:", !!auth, !!db);
-console.log("Sagip Lokal script loaded!");
-
+let registeredMobileNumber = "";
 
 document.addEventListener("DOMContentLoaded", function () {
   // Get all pages
@@ -38,11 +19,11 @@ document.addEventListener("DOMContentLoaded", function () {
     registerMobile: document.getElementById("register-mobile-page"),
     registerOtp: document.getElementById("register-otp-page"),
     login: document.getElementById("login-page")
-   };
+  };
 
   let selectedLanguage = "en";
 
-  // Show one page and hide all the others
+  // Show one page and hide all others
   function showPage(pageName) {
     Object.values(pages).forEach(function (page) {
       if (page) {
@@ -60,7 +41,7 @@ document.addEventListener("DOMContentLoaded", function () {
     }
   }
 
-  // Show title page, then language selection after 1 second
+  // Show title page, then language selection
   showPage("title");
 
   setTimeout(function () {
@@ -72,7 +53,7 @@ document.addEventListener("DOMContentLoaded", function () {
   const continueButton = document.getElementById("continue-button");
   const languageMessage = document.getElementById("language-message");
 
-  // Mission, Vision, and Objectives content
+  // Mission, Vision, and Objectives
   const infoContent = {
     en: {
       label: "OVERVIEW",
@@ -96,7 +77,7 @@ document.addEventListener("DOMContentLoaded", function () {
         "Layunin naming magbigay ng madaling gamitin na app upang mabilis na maiulat ng mga residente ang mga reklamo, sakuna, at emerhensiya.",
       visionHeading: "BISYON",
       visionText:
-        "Layunin naming bumuo ng mas ligtas at organisadong komunidad kung saan madaling maipapaabot ng mga residente ang kanilang mga alalahanin.",
+        "Layunin naming bumuo ng mas ligtas at organisadong komunidad kung saan madaling maipaabot ng mga residente ang kanilang mga alalahanin.",
       objectiveHeading: "LAYUNIN",
       objectiveText:
         "Bumuo ng madaling gamitin na platform para sa pag-uulat ng mga reklamo at sakuna, pagbutihin ang komunikasyon, at suportahan ang mas mabilis na pagtugon.",
@@ -105,7 +86,7 @@ document.addEventListener("DOMContentLoaded", function () {
     }
   };
 
-  // Update text based on the selected language
+  // Update content based on the selected language
   function updateLanguage(language) {
     const content = infoContent[language];
 
@@ -141,7 +122,6 @@ document.addEventListener("DOMContentLoaded", function () {
       button.setAttribute("aria-pressed", "true");
 
       sessionStorage.setItem("selectedLanguage", selectedLanguage);
-
       updateLanguage(selectedLanguage);
 
       if (continueButton) {
@@ -155,7 +135,6 @@ document.addEventListener("DOMContentLoaded", function () {
             : "Tagalog ang napili mo.";
       }
 
-      // Open Mission, Vision, and Objectives
       showPage("info");
     });
   });
@@ -177,8 +156,8 @@ document.addEventListener("DOMContentLoaded", function () {
       showPage("getStarted");
     });
   }
-  
-  // Open registration when Register is clicked
+
+  // Open registration
   const registerButton = document.getElementById("register-button");
 
   if (registerButton) {
@@ -187,459 +166,258 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 
-
-  // Registration navigation
+  // Registration back buttons
   document.querySelectorAll(".back-arrow").forEach(function (button) {
     button.addEventListener("click", function () {
       showPage(button.dataset.back);
     });
   });
 
- 
   // Step 1: Name
-  document.getElementById("name-next").addEventListener("click", function () {
-    const firstName = document.getElementById("first-name").value.trim();
-    const lastName = document.getElementById("last-name").value.trim();
-
-    if (!firstName || !lastName) {
-      alert("Please enter your first and last name.");
-      return;
-    }
-
-    registeredFirstName = firstName;
-    registeredLastName = lastName;
-
-    showPage("registerBirthday");
-  });
-
-
-
-  // Login Page -> Register
-  const loginRegisterButton =
-      document.getElementById("login-register-button");
-
-  if (loginRegisterButton) {
-      loginRegisterButton.addEventListener("click", function () {
-          showPage("getStarted");
-      });
-  }
-
-
-/* Step 2: Birthday */
-const birthdayInput = document.getElementById("birthday");
-const birthdayNext = document.getElementById("birthday-next");
-
-// Get today's date in YYYY-MM-DD format
-function getTodayDate() {
-  const today = new Date();
-  const year = today.getFullYear();
-  const month = String(today.getMonth() + 1).padStart(2, "0");
-  const day = String(today.getDate()).padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
-}
-
-// Prevent selecting future dates
-birthdayInput.max = getTodayDate();
-
-// Set a reasonable earliest birthday
-birthdayInput.min = "1900-01-01";
-
-birthdayNext.addEventListener("click", function () {
-  const birthday = birthdayInput.value;
-
-  if (!birthday) {
-    alert("Please enter your birthday.");
-    birthdayInput.focus();
-    return;
-  }
-
-  // Check that the date follows YYYY-MM-DD
-  const dateParts = birthday.split("-");
-
-  if (dateParts.length !== 3 || dateParts[0].length !== 4) {
-    alert("Please enter a valid birthday.");
-    birthdayInput.focus();
-    return;
-  }
-
-  const year = Number(dateParts[0]);
-  const month = Number(dateParts[1]);
-  const day = Number(dateParts[2]);
-
-  // Check the year range
-  if (year < 1900 || year > new Date().getFullYear()) {
-    alert("Please enter a valid birth year.");
-    birthdayInput.focus();
-    return;
-  }
-
-  // Check whether the date actually exists
-  const checkDate = new Date(year, month - 1, day);
-
-  if (
-    checkDate.getFullYear() !== year ||
-    checkDate.getMonth() !== month - 1 ||
-    checkDate.getDate() !== day
-  ) {
-    alert("That date doesn't exist. Please enter a valid birthday.");
-    birthdayInput.focus();
-    return;
-  }
-
-  // Reject future birthdays
-  if (birthday > getTodayDate()) {
-    alert("Birthday cannot be in the future.");
-    birthdayInput.focus();
-    return;
-  }
-
-
-  // Birthday is valid
-  registeredBirthday = birthday;
-
-  showPage("registerMobile");
-});
-
-
-
-// Step 3: Mobile number
-const mobileInput = document.getElementById("mobile-number");
-const mobileNext = document.getElementById("mobile-next");
-const mobileMessage = document.getElementById("mobile-message");
-
-mobileInput.addEventListener("input", function () {
-  this.value = this.value.replace(/\D/g, "").slice(0, 11);
-  mobileMessage.textContent = "";
-});
-
-mobileNext.addEventListener("click", async function () {
-  const mobileNumber = mobileInput.value.trim();
-
-  if (!/^09\d{9}$/.test(mobileNumber)) {
-    mobileMessage.textContent =
-      "Enter a valid 11-digit Philippine mobile number starting with 09.";
-    mobileInput.focus();
-    return;
-  }
-
-  // Convert 09XXXXXXXXX to +639XXXXXXXXX
-  const phoneNumber = "+63" + mobileNumber.slice(1);
-  lastPhoneNumber = phoneNumber;
-
-  mobileMessage.textContent = "Preparing phone verification...";
-  mobileNext.disabled = true;
-
-  try {
-    if (!recaptchaVerifier) {
-      recaptchaVerifier = new RecaptchaVerifier(
-        auth,
-        "recaptcha-container",
-        { size: "invisible" }
-      );
-    }
-
-    await recaptchaVerifier.render();
-
-    otpPurpose = "register";
-
-    confirmationResult = await signInWithPhoneNumber(
-      auth,
-      phoneNumber,
-      recaptchaVerifier
-    );
-
-    mobileMessage.textContent = "Verification code sent! Check your SMS.";
-    showPage("registerOtp");
-  } catch (error) {
-    console.error("Phone verification error:", error);
-    mobileMessage.textContent =
-      error.code === "auth/invalid-phone-number"
-        ? "Please check your mobile number."
-        : "Could not send the code. Please try again.";
-  } finally {
-    mobileNext.disabled = false;
-  }
-});
-
-
-/* Step 4: Verify the real Firebase SMS code */
-const otpInputs = document.querySelectorAll(
-  "#register-otp-page .otp-digit"
-);
-const otpMessage = document.getElementById("otp-message");
-const verifyOtpButton = document.getElementById("verify-otp");
-
-otpInputs.forEach((input, index) => {
-  input.addEventListener("input", function () {
-    this.value = this.value.replace(/\D/g, "").slice(0, 1);
-    otpMessage.textContent = "";
-
-    if (this.value && index < otpInputs.length - 1) {
-      otpInputs[index + 1].focus();
-    }
-  });
-});
-
-
-verifyOtpButton.addEventListener("click", async function () {
-  const otp = Array.from(otpInputs)
-    .map(input => input.value)
-    .join("");
-
-  if (!/^\d{6}$/.test(otp)) {
-    otpMessage.textContent = "Please enter all six digits.";
-    return;
-  }
-
-  const activeConfirmationResult =
-    otpPurpose === "login"
-      ? loginConfirmationResult
-      : confirmationResult;
-
-  if (!activeConfirmationResult) {
-    console.error("Missing confirmation result:", {
-      otpPurpose,
-      hasLoginResult: !!loginConfirmationResult,
-      hasRegistrationResult: !!confirmationResult
-    });
-
-    otpMessage.textContent =
-      "Please request a verification code first.";
-    return;
-  }
-
-  verifyOtpButton.disabled = true;
-  otpMessage.textContent = "Verifying your code...";
-
-  
-try {
-  const result = await activeConfirmationResult.confirm(otp);
-  const user = result.user;
-
-  console.log("Phone verified:", user.uid);
-
-  if (otpPurpose === "login") {
-    // Check whether this user has a registered profile.
-    const profileSnapshot = await getDoc(
-      doc(db, "users", user.uid)
-    );
-
-    if (!profileSnapshot.exists()) {
-      otpMessage.textContent =
-        "Your phone is verified, but no profile was found. Please register first.";
-      return;
-    }
-
-    console.log("Existing user profile found.");
-
-    otpMessage.textContent =
-      "Login successful! Homepage navigation will be connected when the page is ready.";
-
-    // We'll connect the homepage redirect once its page ID is available.
-    return;
-  }
-
-  // Registration flow: save the new user's profile.
-  await setDoc(doc(db, "users", user.uid), {
-    firstName: registeredFirstName,
-    lastName: registeredLastName,
-    birthday: registeredBirthday,
-    phoneNumber: user.phoneNumber,
-    createdAt: new Date().toISOString()
-  });
-
-    console.log("User profile saved successfully.");
-
-    otpMessage.textContent = "";
-    document
-      .getElementById("confirmation-overlay")
-      .classList.remove("hidden");
-
-  } catch (error) {
-    console.error("OTP verification or profile error:", error);
-
-    otpMessage.textContent =
-      "Verification or profile lookup failed. Please check the code and try again.";
-
-  } finally {
-    verifyOtpButton.disabled = false;
-  }
-
-});
-
-
-
-
-/* Resend Code */
-const clearOtpButton = document.getElementById("resend-otp");
-
-if (clearOtpButton) {
-  clearOtpButton.addEventListener("click", async function () {
-    const isLogin = otpPurpose === "login";
-
-    // Choose the correct phone number and reCAPTCHA verifier.
-    const rawPhoneNumber = isLogin
-    ? document.getElementById("login-mobile-number").value.trim()
-    : lastPhoneNumber;
-
-    let phoneNumber = rawPhoneNumber.replace(/[\s()-]/g, "");
-
-    if (/^09\d{9}$/.test(phoneNumber)) {
-      phoneNumber = "+63" + phoneNumber.substring(1);
-    } else if (/^639\d{9}$/.test(phoneNumber)) {
-      phoneNumber = "+" + phoneNumber;
-    }
-
-    const verifier = isLogin
-      ? loginRecaptchaVerifier
-      : recaptchaVerifier;
-
-    if (!phoneNumber || !verifier) {
-      otpMessage.textContent =
-        "Please return to the mobile number step and try again.";
-      return;
-    }
-
-    clearOtpButton.disabled = true;
-    otpMessage.textContent = "Requesting a new verification code...";
-
-    try {
-      const newConfirmationResult = await signInWithPhoneNumber(
-        auth,
-        phoneNumber,
-        verifier
-      );
-
-      // Save the result in the correct variable.
-      if (isLogin) {
-        loginConfirmationResult = newConfirmationResult;
-      } else {
-        confirmationResult = newConfirmationResult;
-      }
-
-      otpInputs.forEach((input) => {
-        input.value = "";
-      });
-
-      otpMessage.textContent =
-        "A new verification session is ready. Check your SMS if using a real number.";
-
-      otpInputs[0].focus();
-    } catch (error) {
-      console.error("Resend verification error:", error.code, error.message);
-
-      otpMessage.textContent =
-        `Could not resend: ${error.code || error.message}`;
-      } finally {
-      clearOtpButton.disabled = false;
-    }
-  });
-}
-
-
-  // Close confirmation and redirect to login page
-  document
-    .getElementById("confirmation-login")
-    .addEventListener("click", function () {
-      document
-        .getElementById("confirmation-overlay")
-        .classList.add("hidden");
-
-      showPage("login");
-    });
-
-/* Redirect "I already have an account" buttons to Login */
-document
-  .querySelectorAll(".login-button, .register-login")
-  .forEach(function (button) {
-    button.addEventListener("click", function () {
-      showPage("login");
-    });
-  });
-
-  
-  // Login: request a verification code
-  const loginMobileInput = document.getElementById("login-mobile-number");
-  const loginSubmit = document.getElementById("login-submit");
-  const loginMessage = document.getElementById("login-message");
-
-  if (loginMobileInput && loginSubmit && loginMessage) {
-    loginSubmit.addEventListener("click", async function () {
-      const mobileNumber = loginMobileInput.value.trim();
-
-      if (!/^09\d{9}$/.test(mobileNumber)) {
-        loginMessage.textContent =
-          "Enter a valid 11-digit Philippine mobile number starting with 09.";
-        loginMobileInput.focus();
+  const nameNext = document.getElementById("name-next");
+
+  if (nameNext) {
+    nameNext.addEventListener("click", function () {
+      const firstName =
+        document.getElementById("first-name").value.trim();
+      const lastName =
+        document.getElementById("last-name").value.trim();
+
+      if (!firstName || !lastName) {
+        alert("Please enter your first and last name.");
         return;
       }
 
-      const phoneNumber = "+63" + mobileNumber.slice(1);
+      registeredFirstName = firstName;
+      registeredLastName = lastName;
 
-      loginSubmit.disabled = true;
-      loginMessage.textContent = "Preparing phone verification...";
-
-      try {
-        if (!loginRecaptchaVerifier) {
-          loginRecaptchaVerifier = new RecaptchaVerifier(
-            auth,
-            "login-recaptcha-container",
-            { size: "invisible" }
-          );
-        }
-
-        await loginRecaptchaVerifier.render();
-
-      otpPurpose = "login";
-      
-      loginConfirmationResult = await signInWithPhoneNumber(
-        auth,
-        phoneNumber,
-        loginRecaptchaVerifier
-      );
-
-      updateOtpHeader();
-
-      // Clear any digits left from a previous registration.
-      otpInputs.forEach(input => {
-        input.value = "";
-      });
-
-      loginMessage.textContent = "Verification code sent! Check your SMS.";
-      showPage("registerOtp");
-      otpInputs[0].focus();
-
-
-      } catch (error) {
-        console.error("Login phone verification error:", error);
-
-        loginMessage.textContent =
-          "Could not start verification. Please check the number and try again.";
-      } finally {
-        loginSubmit.disabled = false;
-      }
+      showPage("registerBirthday");
     });
   }
 
-  function updateOtpHeader() {
-  const otpPage = document.getElementById("register-otp-page");
+  // Login page -> Register
+  const loginRegisterButton =
+    document.getElementById("login-register-button");
 
-  if (!otpPage) return;
-
-  const isLogin = otpPurpose === "login";
-  const backButton = otpPage.querySelector(".back-arrow");
-  const headerBanner = otpPage.querySelector(".register-banner");
-
-  otpPage.classList.toggle("login-otp-mode", isLogin);
-
-  if (backButton) {
-    backButton.style.display = isLogin ? "none" : "";
+  if (loginRegisterButton) {
+    loginRegisterButton.addEventListener("click", function () {
+      showPage("getStarted");
+    });
   }
 
-  if (headerBanner) {
-    headerBanner.style.display = isLogin ? "none" : "";
+  // Step 2: Birthday
+  const birthdayInput = document.getElementById("birthday");
+  const birthdayNext = document.getElementById("birthday-next");
+
+  function getTodayDate() {
+    const today = new Date();
+    const year = today.getFullYear();
+    const month = String(today.getMonth() + 1).padStart(2, "0");
+    const day = String(today.getDate()).padStart(2, "0");
+
+    return `${year}-${month}-${day}`;
   }
+
+  if (birthdayInput) {
+    birthdayInput.max = getTodayDate();
+    birthdayInput.min = "1900-01-01";
+  }
+
+  if (birthdayNext && birthdayInput) {
+    birthdayNext.addEventListener("click", function () {
+      const birthday = birthdayInput.value;
+
+      if (!birthday) {
+        alert("Please enter your birthday.");
+        birthdayInput.focus();
+        return;
+      }
+
+      const dateParts = birthday.split("-");
+
+      if (dateParts.length !== 3 || dateParts[0].length !== 4) {
+        alert("Please enter a valid birthday.");
+        birthdayInput.focus();
+        return;
+      }
+
+      const year = Number(dateParts[0]);
+      const month = Number(dateParts[1]);
+      const day = Number(dateParts[2]);
+
+      if (year < 1900 || year > new Date().getFullYear()) {
+        alert("Please enter a valid birth year.");
+        birthdayInput.focus();
+        return;
+      }
+
+      const checkDate = new Date(year, month - 1, day);
+
+      if (
+        checkDate.getFullYear() !== year ||
+        checkDate.getMonth() !== month - 1 ||
+        checkDate.getDate() !== day
+      ) {
+        alert("That date doesn't exist. Please enter a valid birthday.");
+        birthdayInput.focus();
+        return;
+      }
+
+      if (birthday > getTodayDate()) {
+        alert("Birthday cannot be in the future.");
+        birthdayInput.focus();
+        return;
+      }
+
+      registeredBirthday = birthday;
+      showPage("registerMobile");
+    });
+  }
+
+  // Step 3: Mobile number
+  const mobileInput = document.getElementById("mobile-number");
+  const mobileNext = document.getElementById("mobile-next");
+  const mobileMessage = document.getElementById("mobile-message");
+
+  if (mobileInput && mobileMessage) {
+    mobileInput.addEventListener("input", function () {
+      this.value = this.value.replace(/\D/g, "").slice(0, 11);
+      mobileMessage.textContent = "";
+    });
+  }
+
+
+if (mobileNext && mobileInput && mobileMessage) {
+  mobileNext.addEventListener("click", async function () {
+    const mobileNumber = mobileInput.value.trim();
+
+    if (!/^09\d{9}$/.test(mobileNumber)) {
+      mobileMessage.textContent =
+        "Enter a valid 11-digit Philippine mobile number starting with 09.";
+      mobileInput.focus();
+      return;
+    }
+
+    if (!registeredFirstName || !registeredLastName || !registeredBirthday) {
+      mobileMessage.textContent =
+        "Please complete your name and birthday first.";
+      return;
+      }
+
+      registeredMobileNumber = mobileNumber;
+      mobileNext.disabled = true;
+      mobileMessage.textContent = "Requesting verification code...";
+
+      try {
+        const response = await fetch("http://127.0.0.1:3000/api/auth/send-otp", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            firstName: registeredFirstName,
+            lastName: registeredLastName,
+            birthday: registeredBirthday,
+            mobileNumber
+          })
+        });
+
+        const result = await response.json();
+        mobileMessage.textContent = result.message;
+
+        if (response.ok && result.success) {
+          showPage("registerOtp");
+        }
+      } catch (error) {
+        console.error("Send OTP request failed:", error);
+        mobileMessage.textContent =
+          "Cannot connect to the server. Check that the backend is running.";
+      } finally {
+        mobileNext.disabled = false;
+      }
+  });
 }
 
+  // Close registration confirmation and return to login, if present
+  const confirmationLoginButton =
+    document.getElementById("confirmation-login");
+
+  if (confirmationLoginButton) {
+    confirmationLoginButton.addEventListener("click", function () {
+      const confirmationOverlay =
+        document.getElementById("confirmation-overlay");
+
+      if (confirmationOverlay) {
+        confirmationOverlay.classList.add("hidden");
+      }
+
+      showPage("login");
+    });
+  }
+
+  // "I already have an account" buttons
+  document
+    .querySelectorAll(".login-button, .register-login")
+    .forEach(function (button) {
+      button.addEventListener("click", function () {
+        showPage("login");
+      });
+    });
+
+    
+const verifyOtpButton = document.getElementById("verify-otp");
+
+if (verifyOtpButton) {
+    verifyOtpButton.addEventListener("click", async () => {
+        const otpInputs = document.querySelectorAll("#otp-boxes .otp-digit");
+        const otp = Array.from(otpInputs)
+            .map((input) => input.value.trim())
+            .join("");
+
+        const message = document.getElementById("otp-message");
+
+        if (otp.length !== 5 || !/^\d{5}$/.test(otp)) {
+            message.textContent = "Please enter the 5-digit verification code.";
+            return;
+        }
+
+        if (!registeredMobileNumber) {
+            message.textContent = "Please enter your mobile number again.";
+            return;
+        }
+
+        verifyOtpButton.disabled = true;
+        message.textContent = "Verifying your code...";
+
+        try {
+            const response = await fetch("http://127.0.0.1:3000/api/auth/verify-otp", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    mobileNumber: registeredMobileNumber,
+                    otp
+                })
+            });
+
+            const result = await response.json();
+            message.textContent = result.message;
+
+            if (response.ok && result.success) {
+                const overlay = document.getElementById("confirmation-overlay");
+
+                if (overlay) {
+                    overlay.classList.remove("hidden");
+                }
+            }
+        } catch (error) {
+            message.textContent =
+                "Unable to verify the code. Please try again.";
+            console.error("OTP verification request failed:", error);
+        } finally {
+            verifyOtpButton.disabled = false;
+        }
+    });
+  }
 });
