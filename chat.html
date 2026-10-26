@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SAGIP LOKAL - Complaint Chat</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main class="page chat-page">
+        <header class="chat-header">
+            <button type="button" class="secondary"
+                    onclick="location.href='index.html'">
+                ← Back
+            </button>
+
+            <h1 id="chat-title">Complaint Chat</h1>
+
+            <button type="button" class="danger"
+                    id="delete-report-button">
+                Delete Complaint
+            </button>
+        </header>
+
+        <p>
+            Reference Number:
+            <strong id="chat-reference">Loading...</strong>
+        </p>
+
+        <section id="chat-messages-box" class="chat-messages">
+            <p>Loading messages...</p>
+        </section>
+
+        <form id="chat-form">
+            <label for="chat-input">Message</label>
+
+            <input type="text" id="chat-input"
+                   placeholder="Type your message..."
+                   autocomplete="off" required>
+
+            <button type="submit">Send</button>
+        </form>
+    </main>
+
+    <script src="script.js"></script>
+    <script>
+        const REPORTS_KEY = "sagip_reports";
+        const MESSAGES_KEY = "sagip_messages";
+
+        const params = new URLSearchParams(location.search);
+        const reportId = Number(params.get("id"));
+
+        function getData(key) {
+            try {
+                return JSON.parse(localStorage.getItem(key) || "[]");
+            } catch {
+                return [];
+            }
+        }
+
+        function saveData(key, data) {
+            localStorage.setItem(key, JSON.stringify(data));
+        }
+
+        function escapeHTML(value) {
+            return String(value ?? "").replace(/[&<>"']/g, char => ({
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#039;"
+            })[char]);
+        }
+
+        function getReport() {
+            return getData(REPORTS_KEY).find(
+                report => Number(report.id) === reportId
+            );
+        }
+
+        const mediaObjectUrls = [];
+
+        function openMediaDatabase() {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open("sagip-media-db", 1);
+                request.onupgradeneeded = () => {
+                    if (!request.result.objectStoreNames.contains("attachments")) {
+                        request.result.createObjectStore("attachments", { keyPath: "id" });
+                    }
+                };
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+        }
+
+        async function getStoredAttachment(id) {
+            const db = await openMediaDatabase();
+            return new Promise((resolve, reject) => {
+                const transaction = db.transaction("attachments", "readonly");
+                const request = transaction.objectStore("attachments").get(id);
+                let attachment = null;
+                request.onsuccess = () => { attachment = request.result || null; };
+                transaction.oncomplete = () => { db.close(); resolve(attachment); };
+                transaction.onerror = () => { db.close(); reject(transaction.error); };
+            });
+        }
+
+        async function renderAttachments(attachments) {
+            const rendered = [];
+            for (const item of attachments) {
+                try {
+                    const stored = await getStoredAttachment(item.id);
+                    if (!stored || !stored.blob) {
+                        rendered.push(`<p class="attachment-missing">Attachment unavailable: ${escapeHTML(item.name)}</p>`);
+                        continue;
+                    }
+
+                    const url = URL.createObjectURL(stored.blob);
+                    mediaObjectUrls.push(url);
+                    const name = escapeHTML(item.name || "Attachment");
+                    const type = item.type || stored.blob.type || "";
+
+                    if (type.startsWith("image/")) {
+                        rendered.push(`<a class="chat-attachment-link" href="${url}" target="_blank" rel="noopener"><img class="chat-attachment-image" src="${url}" alt="${name}"></a><small>${name}</small>`);
+                    } else if (type.startsWith("video/")) {
+                        rendered.push(`<video class="chat-attachment-video" controls preload="metadata"><source src="${url}" type="${escapeHTML(type)}">Your browser cannot play this video.</video><small>${name}</small>`);
+                    } else if (type === "application/pdf" || (item.name || "").toLowerCase().endsWith(".pdf")) {
+                        rendered.push(`<a class="chat-attachment-file" href="${url}" target="_blank" rel="noopener">View ${name}</a>`);
+                    } else {
+                        rendered.push(`<a class="chat-attachment-file" href="${url}" download="${name}">Download ${name}</a>`);
+                    }
+                } catch {
+                    rendered.push(`<p class="attachment-missing">Could not open attachment: ${escapeHTML(item.name)}</p>`);
+                }
+            }
+            return rendered.join("");
+        }
+
+        async function loadChat() {
+            advanceComplaintStatuses();
+            mediaObjectUrls.forEach(url => URL.revokeObjectURL(url));
+            mediaObjectUrls.length = 0;
+            const report = getReport();
+
+            if (!report) {
+                document.getElementById("chat-title").textContent = "Complaint Not Found";
+                document.getElementById("chat-reference").textContent = "Unavailable";
+                document.getElementById("chat-messages-box").innerHTML = "<p>This complaint could not be found.</p>";
+                document.getElementById("chat-form").hidden = true;
+                document.getElementById("delete-report-button").disabled = true;
+                return;
+            }
+
+            document.getElementById("chat-title").textContent = report.category || "Complaint Chat";
+            document.getElementById("chat-reference").textContent = report.reference || "Not available";
+
+            const messages = getData(MESSAGES_KEY).filter(
+                message => Number(message.reportId) === reportId
+            );
+            const box = document.getElementById("chat-messages-box");
+            const wasNearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+
+            if (messages.length === 0) {
+                box.innerHTML = "<p>No messages yet.</p>";
+                return;
+            }
+
+            const renderedMessages = await Promise.all(messages.map(async message => {
+                const isUser = message.sender === "user";
+                const time = message.time ? new Date(message.time).toLocaleString() : "";
+                const attachments = Array.isArray(message.attachments)
+                    ? await renderAttachments(message.attachments)
+                    : "";
+                return `
+                    <div class="message ${isUser ? "sent" : "received"}">
+                        <p>${escapeHTML(message.text)}</p>
+                        ${attachments ? `<div class="chat-attachments">${attachments}</div>` : ""}
+                        <small>${escapeHTML(time)}</small>
+                    </div>
+                `;
+            }));
+            box.innerHTML = renderedMessages.join("");
+            if (wasNearBottom) {
+                requestAnimationFrame(() => { box.scrollTop = box.scrollHeight; });
+                box.querySelectorAll("img, video").forEach(media => {
+                    media.addEventListener("loadedmetadata", () => {
+                        box.scrollTop = box.scrollHeight;
+                    }, { once: true });
+                    media.addEventListener("load", () => {
+                        box.scrollTop = box.scrollHeight;
+                    }, { once: true });
+                });
+            }
+        }
+
+        document.getElementById("chat-form").addEventListener(
+            "submit",
+            function(event) {
+                event.preventDefault();
+
+                const report = getReport();
+
+                if (!report) {
+                    alert("This complaint no longer exists.");
+                    return;
+                }
+
+                const input = document.getElementById("chat-input");
+                const text = input.value.trim();
+
+                if (!text) return;
+
+                const messages = getData(MESSAGES_KEY);
+
+                messages.push({
+                    reportId: reportId,
+                    sender: "user",
+                    text: text,
+                    time: new Date().toISOString()
+                });
+
+                saveData(MESSAGES_KEY, messages);
+
+                input.value = "";
+                loadChat();
+            }
+        );
+
+        document.getElementById("delete-report-button").addEventListener(
+            "click",
+            function() {
+                const report = getReport();
+
+                if (!report) {
+                    alert("Complaint not found.");
+                    return;
+                }
+
+                if (!confirm("Are you sure you want to delete this complaint and its messages?")) {
+                    return;
+                }
+
+                const reports = getData(REPORTS_KEY).filter(
+                    item => Number(item.id) !== reportId
+                );
+
+                const messages = getData(MESSAGES_KEY).filter(
+                    item => Number(item.reportId) !== reportId
+                );
+
+                saveData(REPORTS_KEY, reports);
+                saveData(MESSAGES_KEY, messages);
+
+                location.href = "index.html";
+            }
+        );
+
+        loadChat();
+        setInterval(() => {
+            if (advanceComplaintStatuses()) loadChat();
+        }, 5000);
+    </script>
+</body>
+</html>
+
+
+
+
+
+

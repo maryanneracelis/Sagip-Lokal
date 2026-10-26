@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SAGIP LOKAL - Home</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main class="page">
+        <h1>SAGIP LOKAL</h1>
+        <p>Community Complaint and Emergency Reporting</p>
+
+        <section>
+            <h2>Quick Actions</h2>
+            <button onclick="location.href='create-complaint.html'">
+                Create a Complaint
+            </button>
+            <button class="danger" onclick="location.href='call.html'">
+                Urgent Call 🚨
+            </button>
+        </section>
+
+        <section>
+            <h2>Your Reports</h2>
+            <input
+                type="search"
+                id="search-input"
+                placeholder="Search by reference, category, or location..."
+            >
+            <div id="reports-container">
+                <p>Loading reports...</p>
+            </div>
+        </section>
+
+        <nav class="bottom-nav" aria-label="Main navigation">
+            <a href="index.html" aria-current="page">Complaints</a>
+            <a href="reports.html">Reports</a>
+            <a href="notification.html">Notifications</a>
+            <a href="menu.html">Menu</a>
+        </nav>
+    </main>
+
+    <script src="script.js"></script>
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            loadReports();
+
+            document.getElementById("search-input")
+                .addEventListener("input", loadReports);
+        });
+    </script>
+</body>
+</html>
+
+

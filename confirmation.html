@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SAGIP LOKAL - Confirm Complaint</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main class="page">
+        <h1>Review Your Complaint</h1>
+        <p>Step 3 of 3 — Confirm the details before submitting.</p>
+
+        <section class="review-section">
+            <h2>Complainant Details</h2>
+            <p><strong>Name:</strong> <span id="review-name"></span></p>
+            <p><strong>Contact:</strong> <span id="review-contact"></span></p>
+            <p><strong>Follow-up:</strong> <span id="review-followup"></span></p>
+            <p><strong>Report Type:</strong> <span id="review-type"></span></p>
+        </section>
+
+        <section class="review-section">
+            <h2>Incident Details</h2>
+            <p><strong>Category:</strong> <span id="review-category"></span></p>
+            <p><strong>Attachments:</strong> <span id="review-media"></span></p>
+            <p><strong>Description:</strong> <span id="review-description"></span></p>
+            <p><strong>Address:</strong> <span id="review-address"></span></p>
+            <p><strong>Barangay:</strong> <span id="review-barangay"></span></p>
+        </section>
+
+        <div class="button-row">
+            <button type="button" class="secondary"
+                    onclick="location.href='location.html'">
+                ← Back
+            </button>
+
+            <button type="button" id="submit-complaint">
+                Submit Complaint
+            </button>
+        </div>
+    </main>
+
+    <script>
+        const savedComplaint = sessionStorage.getItem("sagip_current_complaint");
+
+        if (!savedComplaint) {
+            alert("No complaint details found. Please complete the form first.");
+            location.href = "create-complaint.html";
+        } else {
+            const complaint = JSON.parse(savedComplaint);
+
+            document.getElementById("review-name").textContent =
+                complaint.name || "Anonymous";
+
+            document.getElementById("review-contact").textContent =
+                complaint.contact || "Not provided";
+
+            document.getElementById("review-followup").textContent =
+                complaint.followup || "SMS";
+
+            document.getElementById("review-type").textContent =
+                complaint.reportType || "Direct";
+
+            const categoryLabel = complaint.category === "Other" && complaint.categoryOther
+                ? "Other: " + complaint.categoryOther
+                : (complaint.category || "Not specified");
+            document.getElementById("review-category").textContent = categoryLabel;
+            const media = Array.isArray(complaint.media) ? complaint.media : [];
+            document.getElementById("review-media").textContent = media.length
+                ? media.map(item => item.name).join(", ")
+                : "None";
+
+            document.getElementById("review-description").textContent =
+                complaint.description || "Not provided";
+
+            document.getElementById("review-address").textContent =
+                complaint.address || "Not provided";
+
+            document.getElementById("review-barangay").textContent =
+                complaint.barangay || "Not specified";
+        }
+
+        const submitButton = document.getElementById("submit-complaint");
+        let isSubmitting = false;
+
+        submitButton.addEventListener("click", function() {
+            if (isSubmitting) return;
+            isSubmitting = true;
+            submitButton.disabled = true;
+            const raw = sessionStorage.getItem("sagip_current_complaint");
+
+            if (!raw) {
+                alert("Complaint details are missing. Please start again.");
+                location.href = "create-complaint.html";
+                return;
+            }
+
+            const complaint = JSON.parse(raw);
+            const reports = JSON.parse(
+                localStorage.getItem("sagip_reports") || "[]"
+            );
+
+            const reference = "CN-" + new Date().getFullYear() + "-" + Date.now();
+
+            const report = {
+                id: Date.now(),
+                reference: reference,
+                name: complaint.name || "Anonymous",
+                contact: complaint.contact || "Not provided",
+                followup: complaint.followup || "SMS",
+                reportType: complaint.reportType || "Direct",
+                category: complaint.category === "Other" && complaint.categoryOther
+                    ? "Other: " + complaint.categoryOther
+                    : complaint.category,
+                categoryChoice: complaint.category,
+                categoryOther: complaint.categoryOther || "",
+                media: Array.isArray(complaint.media) ? complaint.media : [],
+                description: complaint.description,
+                address: complaint.address,
+                barangay: complaint.barangay,
+                location: complaint.address + ", " + complaint.barangay,
+                status: "Received",
+                progressIndex: 0,
+                demoProgressStartedAt: new Date().toISOString(),
+                timestamp: new Date().toISOString()
+            };
+
+            reports.unshift(report);
+            localStorage.setItem("sagip_reports", JSON.stringify(reports));
+
+            const messages = JSON.parse(
+                localStorage.getItem("sagip_messages") || "[]"
+            );
+
+            const submittedAt = new Date().toISOString();
+            const detailsText = [
+                "Complaint details submitted",
+                `Reference: ${reference}`,
+                `Name: ${report.name}`,
+                `Contact: ${report.contact}`,
+                `Report type: ${report.reportType}`,
+                `Follow-up: ${report.followup}`,
+                `Category: ${report.category || "Not specified"}`,
+                `Description: ${report.description}`,
+                `Address: ${report.address}`,
+                `Barangay: ${report.barangay}`
+            ].join("\n");
+
+            messages.push({
+                reportId: report.id,
+                sender: "user",
+                text: detailsText,
+                attachments: report.media,
+                time: submittedAt
+            });
+            const receivedMessage = `Your report ${reference} has been received. Our team will respond shortly.`;
+            messages.push({
+                reportId: report.id,
+                sender: "system",
+                text: receivedMessage,
+                time: submittedAt
+            });
+
+            localStorage.setItem("sagip_messages", JSON.stringify(messages));
+
+            const notifications = JSON.parse(
+                localStorage.getItem("sagip_notifs") || "[]"
+            );
+
+            notifications.unshift({
+                id: `${report.id}-received`,
+                title: "Report Received",
+                message: receivedMessage,
+                status: "Received",
+                reportId: report.id,
+                read: false,
+                time: submittedAt
+            });
+
+            localStorage.setItem("sagip_notifs", JSON.stringify(notifications));
+
+            sessionStorage.setItem("sagip_submitted_reference", reference);
+            sessionStorage.removeItem("sagip_current_complaint");
+
+            location.href = "sucessful.html";
+        });
+    </script>
+</body>
+</html>
+
+
+
+
+
+
+
+
+

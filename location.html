@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SAGIP LOKAL - Incident Location</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main class="page">
+        <h1>Incident Location</h1>
+        <p>Step 2 of 3 — Where did the incident happen?</p>
+
+        <form id="location-form">
+            <label for="address">Specific Address or Landmark</label>
+            <input
+                type="text"
+                id="address"
+                placeholder="Enter street, subdivision, or landmark"
+                required
+            >
+
+            <label for="barangay">Barangay / Area</label>
+            <select id="barangay" required>
+                <option value="Phase 2, Brgy. Yakal, Silang, Cavite">
+                    Phase 2, Brgy. Yakal, Silang, Cavite
+                </option>
+                <option value="Phase 3, Brgy. Yakal, Silang, Cavite">
+                    Phase 3, Brgy. Yakal, Silang, Cavite
+                </option>
+                <option value="Near Market, Brgy. Yakal, Silang, Cavite">
+                    Near Market, Brgy. Yakal, Silang, Cavite
+                </option>
+                <option value="Brgy. Ibayo, Silang, Cavite">
+                    Brgy. Ibayo, Silang, Cavite
+                </option>
+                <option value="Brgy. Poblacion, Silang, Cavite">
+                    Brgy. Poblacion, Silang, Cavite
+                </option>
+            </select>
+
+            <section class="map-placeholder">
+                <h3>📍 Incident Map</h3>
+                <p>Map preview placeholder</p>
+                <small>
+                    This demo does not yet use a live map or GPS location.
+                </small>
+            </section>
+
+            <div class="button-row">
+                <button
+                    type="button"
+                    class="secondary"
+                    onclick="saveLocationDetails(); location.href='create-complaint.html'"
+                >
+                    ← Back
+                </button>
+
+                <button type="submit">Next →</button>
+            </div>
+        </form>
+    </main>
+
+    <script>
+        const locationForm = document.getElementById("location-form");
+        const addressField = document.getElementById("address");
+        const barangayField = document.getElementById("barangay");
+
+        function saveLocationDetails() {
+            const complaint = JSON.parse(
+                sessionStorage.getItem("sagip_current_complaint") || "{}"
+            );
+            complaint.address = addressField.value.trim();
+            complaint.barangay = barangayField.value;
+            sessionStorage.setItem("sagip_current_complaint", JSON.stringify(complaint));
+        }
+
+        // Restore saved values when returning from the confirmation page.
+        const savedComplaint = JSON.parse(
+            sessionStorage.getItem("sagip_current_complaint") || "null"
+        );
+        if (savedComplaint) {
+            addressField.value = savedComplaint.address || "";
+            if (savedComplaint.barangay) {
+                barangayField.value = savedComplaint.barangay;
+            }
+        }
+
+        locationForm.addEventListener("input", saveLocationDetails);
+        locationForm.addEventListener("change", saveLocationDetails);
+
+        locationForm.addEventListener("submit", function(event) {
+            event.preventDefault();
+
+            const savedComplaintRaw = sessionStorage.getItem("sagip_current_complaint");
+            if (!savedComplaintRaw) {
+                alert("Please complete Step 1 first.");
+                location.href = "create-complaint.html";
+                return;
+            }
+
+            const complaint = JSON.parse(savedComplaintRaw);
+            complaint.address = addressField.value.trim();
+            complaint.barangay = barangayField.value;
+            sessionStorage.setItem("sagip_current_complaint", JSON.stringify(complaint));
+            location.href = "confirmation.html";
+        });
+    </script>
+</body>
+</html>
+

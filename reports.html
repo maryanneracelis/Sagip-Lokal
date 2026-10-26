@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SAGIP LOKAL - Reports</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main class="page">
+        <header class="reports-header">
+            <h1>Reports</h1>
+            <p>Submission receipts and complaint summaries</p>
+        </header>
+
+        <label for="report-search">Search reports</label>
+        <input type="search" id="report-search"
+               placeholder="Reference, category, or location">
+
+        <section id="report-receipts" aria-live="polite">
+            <p>Loading reports...</p>
+        </section>
+
+        <nav class="bottom-nav" aria-label="Main navigation">
+            <a href="index.html">Complaints</a>
+            <a href="reports.html" aria-current="page">Reports</a>
+            <a href="notification.html">Notifications</a>
+            <a href="menu.html">Menu</a>
+        </nav>
+    </main>
+
+    <script src="script.js"></script>
+    <script>
+        const REPORTS_KEY = "sagip_reports";
+
+        function loadSavedReports() {
+            try {
+                const data = JSON.parse(localStorage.getItem(REPORTS_KEY) || "[]");
+                return Array.isArray(data) ? data : [];
+            } catch {
+                return [];
+            }
+        }
+
+        function escapeHTML(value) {
+            return String(value ?? "").replace(/[&<>"']/g, char => ({
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#039;"
+            })[char]);
+        }
+
+        function formatDate(value) {
+            if (!value) return "Date not available";
+            const date = new Date(value);
+            return Number.isNaN(date.getTime()) ? "Date not available" : date.toLocaleString();
+        }
+
+        function renderReceipts() {
+            advanceComplaintStatuses();
+            const query = document.getElementById("report-search").value.trim().toLowerCase();
+            const container = document.getElementById("report-receipts");
+            const reports = loadSavedReports()
+                .sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0))
+                .filter(report => {
+                    const searchable = [
+                        report.reference,
+                        report.category,
+                        report.location,
+                        report.description
+                    ].join(" ").toLowerCase();
+                    return !query || searchable.includes(query);
+                });
+
+            if (reports.length === 0) {
+                container.innerHTML = query
+                    ? "<p>No matching reports found.</p>"
+                    : "<p>No report receipts yet. Submit a complaint to create your first receipt.</p>";
+                return;
+            }
+
+            container.innerHTML = reports.map(report => {
+                const attachments = Array.isArray(report.media) ? report.media : [];
+                const attachmentNames = attachments.length
+                    ? attachments.map(item => escapeHTML(item.name)).join(", ")
+                    : "None";
+                return `
+                    <article class="receipt-card">
+                        <div class="receipt-topline">
+                            <span class="receipt-label">${escapeHTML(report.reportType || "Complaint")}</span>
+                            <span class="receipt-status">${escapeHTML(report.status || "Received")}</span>
+                        </div>
+                        <h2>${escapeHTML(report.category || "Complaint")}</h2>
+                        <p class="receipt-reference">Reference <strong>${escapeHTML(report.reference || "Not available")}</strong></p>
+                        <p class="receipt-date">Submitted ${escapeHTML(formatDate(report.timestamp))}</p>
+
+                        <details>
+                            <summary>View receipt details</summary>
+                            <dl class="receipt-details">
+                                <dt>Name</dt><dd>${escapeHTML(report.name || "Anonymous")}</dd>
+                                <dt>Contact</dt><dd>${escapeHTML(report.contact || "Not provided")}</dd>
+                                <dt>Preferred follow-up</dt><dd>${escapeHTML(report.followup || "Not provided")}</dd>
+                                <dt>Description</dt><dd>${escapeHTML(report.description || "Not provided")}</dd>
+                                <dt>Location</dt><dd>${escapeHTML(report.location || "Not provided")}</dd>
+                                <dt>Attachments</dt><dd>${attachmentNames}</dd>
+                            </dl>
+                        </details>
+
+                        <a class="receipt-chat-link" href="chat.html?id=${encodeURIComponent(report.id)}">Open complaint chat</a>
+                    </article>
+                `;
+            }).join("");
+        }
+
+        document.getElementById("report-search").addEventListener("input", renderReceipts);
+        renderReceipts();
+    </script>
+</body>
+</html>
+
+
