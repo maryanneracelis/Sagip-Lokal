@@ -98,6 +98,49 @@ app.get("/api/db-health", async (req, res) => {
     }
 });
 
+// Check whether a mobile number belongs to an active, verified account
+app.post("/api/auth/check-account", async (req, res) => {
+    const { mobileNumber } = req.body;  
+
+    if (!mobileNumber || !/^09\d{9}$/.test(mobileNumber)) {
+        return res.status(400).json({
+            success: false,
+            message: "Please enter a valid 11-digit mobile number."
+        });
+    }
+
+    try {
+        const result = await pool.query(
+            `SELECT id
+             FROM users
+             WHERE mobile_number = $1
+               AND is_mobile_verified = TRUE
+               AND account_status = 'active'
+             LIMIT 1`,
+            [mobileNumber]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "No active, verified account was found for that number."
+            });
+        }
+
+        return res.json({
+            success: true,
+            message: "Account found. Please verify your identity to continue."
+        });
+    } catch (error) {
+        console.error("Account check failed:", error.message);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to check the account right now."
+        });
+    }
+});
+
 /*
   Request a registration OTP.
   Note: SMS delivery uses real provider credits, so don't test with
