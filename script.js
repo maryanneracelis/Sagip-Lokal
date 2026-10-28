@@ -420,4 +420,52 @@ if (verifyOtpButton) {
         }
     });
   }
+  
+  // Sign-In: check whether the mobile number belongs to an active account
+  const loginSubmitButton = document.getElementById("login-submit");
+
+  if (loginSubmitButton) {
+    loginSubmitButton.addEventListener("click", async function () {
+      const mobileInput = document.getElementById("login-mobile-number");
+      const loginMessage = document.getElementById("login-message");
+      const mobileNumber = mobileInput.value.trim();
+
+      if (!/^09\d{9}$/.test(mobileNumber)) {
+        loginMessage.textContent = "Please enter a valid 11-digit mobile number.";
+        return;
+      }
+
+      loginSubmitButton.disabled = true;
+      loginMessage.textContent = "Checking your account...";
+
+      try {
+        const response = await fetch(
+          "http://localhost:3000/api/auth/check-account",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ mobileNumber })
+          }
+        );
+
+        const result = await response.json();
+
+        if (response.ok && result.success) {
+          loginMessage.textContent =
+            "Account found. Identity verification is still required.";
+        } else {
+          loginMessage.textContent = result.message ||
+            "Unable to find an eligible account.";
+        }
+      } catch (error) {
+        console.error("Sign-In account check failed:", error);
+        loginMessage.textContent =
+          "Cannot connect to the server. Please try again.";
+      } finally {
+        loginSubmitButton.disabled = false;
+      }
+    });
+  }
 });
