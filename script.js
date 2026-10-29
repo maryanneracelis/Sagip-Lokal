@@ -798,7 +798,7 @@ document.addEventListener("DOMContentLoaded", function () {
         if (response.ok && result.success) {
           setMessage("login-message", "Login successful!");
 
-          window.location.href = "index.html";
+          window.location.href = "login.html";
         } else {
           setMessage(
             "login-message",
