@@ -17,7 +17,7 @@
   >
 
   <!-- Main stylesheet -->
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="style.css">
 </head>
 
 <body>
@@ -197,7 +197,10 @@
     </section>
 
     <!-- Register: Birthday -->
-    <section id="register-birthday-page" class="screen register-screen hidden">
+    <section
+      id="register-birthday-page"
+      class="screen register-screen hidden"
+    >
       <div class="register-banner"></div>
 
       <div class="register-panel">
@@ -248,8 +251,11 @@
       </div>
     </section>
 
-    <!-- Register: Mobile Number -->
-    <section id="register-mobile-page" class="screen register-screen hidden">
+    <!-- Register: Create Passcode -->
+    <section
+      id="create-passcode-page"
+      class="screen register-screen hidden"
+    >
       <div class="register-banner"></div>
 
       <div class="register-panel">
@@ -257,6 +263,160 @@
           type="button"
           class="back-arrow"
           data-back="registerBirthday"
+          aria-label="Go back"
+        >
+          <img src="./images/back-arrow.png" alt="">
+        </button>
+
+        <div class="register-form-content">
+          <h2>Create Your Passcode</h2>
+          <p>Enter a 5-digit passcode to secure your account.</p>
+
+          <div class="passcode-input-wrapper">
+            <input
+              id="create-passcode-input"
+              class="full-input"
+              type="password"
+              placeholder="Enter your new passcode"
+              inputmode="numeric"
+              pattern="[0-9]{5}"
+              maxlength="5"
+              autocomplete="new-password"
+              aria-label="Create a five-digit passcode"
+              required
+            >
+
+            <button
+              type="button"
+              id="toggle-create-passcode"
+              class="passcode-toggle"
+              aria-label="Show passcode"
+            >
+
+              <svg class="eye-icon" viewBox="0 0 24 24"
+                  aria-hidden="true" focusable="false">
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
+                <circle cx="12" cy="12" r="3"/>
+              </svg>
+
+            </button>
+          </div>
+
+          <p
+            id="create-passcode-message"
+            class="form-message"
+            aria-live="polite"
+          ></p>
+        </div>
+
+        <div class="register-actions">
+          <button
+            type="button"
+            id="create-passcode-next"
+            class="primary-button register-next"
+          >
+            Next
+          </button>
+
+          <button
+            type="button"
+            class="secondary-button register-login"
+          >
+            I already have an account
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Register: Confirm Passcode -->
+    <section
+      id="confirm-passcode-page"
+      class="screen register-screen hidden"
+    >
+      <div class="register-banner"></div>
+
+      <div class="register-panel">
+        <button
+          type="button"
+          class="back-arrow"
+          data-back="registerCreatePasscode"
+          aria-label="Go back"
+        >
+          <img src="./images/back-arrow.png" alt="">
+        </button>
+
+        <div class="register-form-content">
+          <h2>Confirm Your Passcode</h2>
+          <p>Enter your new passcode again to confirm.</p>
+
+          <div class="passcode-input-wrapper">
+            <input
+              id="confirm-passcode-input"
+              class="full-input"
+              type="password"
+              placeholder="Confirm your passcode"
+              inputmode="numeric"
+              pattern="[0-9]{5}"
+              maxlength="5"
+              autocomplete="new-password"
+              aria-label="Confirm your five-digit passcode"
+              required
+            >
+
+            <button
+              type="button"
+              id="toggle-confirm-passcode"
+              class="passcode-toggle"
+              aria-label="Show passcode"
+            >
+              
+              <svg class="eye-icon" viewBox="0 0 24 24"
+                  aria-hidden="true" focusable="false">
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
+                <circle cx="12" cy="12" r="3"/>
+              </svg>
+
+            </button>
+          </div>
+
+          <p
+            id="confirm-passcode-message"
+            class="form-message"
+            aria-live="polite"
+          ></p>
+        </div>
+
+        <div class="register-actions">
+          <button
+            type="button"
+            id="confirm-passcode-next"
+            class="primary-button register-next"
+          >
+            Next
+          </button>
+
+          <button
+            type="button"
+            class="secondary-button register-login"
+          >
+            I already have an account
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Register: Mobile Number -->
+    <section
+      id="register-mobile-page"
+      class="screen register-screen hidden"
+    >
+      <div class="register-banner"></div>
+
+      <div class="register-panel">
+        <button
+          type="button"
+          class="back-arrow"
+          data-back="registerConfirmPasscode"
           aria-label="Go back"
         >
           <img src="./images/back-arrow.png" alt="">
@@ -305,141 +465,141 @@
       </div>
     </section>
 
-
     <!-- OTP Verification Page -->
-    <section id="register-otp-page" class="screen register-screen hidden">
-    <div class="register-banner"></div>
+    <section
+      id="register-otp-page"
+      class="screen register-screen hidden"
+    >
+      <div class="register-banner"></div>
 
-    <div class="register-panel">
+      <div class="register-panel">
         <button
-        type="button"
-        class="back-arrow"
-        data-back="registerMobile"
-        aria-label="Go back"
+          type="button"
+          class="back-arrow"
+          data-back="registerMobile"
+          aria-label="Go back"
         >
-        <img src="./images/back-arrow.png" alt="">
+          <img src="./images/back-arrow.png" alt="">
         </button>
 
         <div class="register-form-content">
-        <h2>Confirm your mobile number</h2>
+          <h2>Confirm your mobile number</h2>
+          <p>We sent a verification code to your mobile number.</p>
 
-        <p>We sent a verification code to your mobile number.</p>
-
-        <!-- Original countdown design -->
-        <div class="otp-timer" id="otp-timer" aria-live="polite">
+          <!-- Countdown -->
+          <div class="otp-timer" id="otp-timer" aria-live="polite">
             Code expires in <span id="otp-countdown">60</span>s
-        </div>
+          </div>
 
-        <!-- Five OTP digits -->
-        <div class="otp-boxes" id="otp-boxes">
+          <!-- Five OTP digits -->
+          <div class="otp-boxes" id="otp-boxes">
             <input
-            type="text"
-            class="otp-digit"
-            maxlength="1"
-            inputmode="numeric"
-            pattern="[0-9]*"
-            autocomplete="one-time-code"
-            aria-label="Digit 1"
+              type="text"
+              class="otp-digit"
+              maxlength="1"
+              inputmode="numeric"
+              pattern="[0-9]*"
+              autocomplete="one-time-code"
+              aria-label="Digit 1"
             >
 
             <input
-            type="text"
-            class="otp-digit"
-            maxlength="1"
-            inputmode="numeric"
-            pattern="[0-9]*"
-            aria-label="Digit 2"
+              type="text"
+              class="otp-digit"
+              maxlength="1"
+              inputmode="numeric"
+              pattern="[0-9]*"
+              aria-label="Digit 2"
             >
 
             <input
-            type="text"
-            class="otp-digit"
-            maxlength="1"
-            inputmode="numeric"
-            pattern="[0-9]*"
-            aria-label="Digit 3"
+              type="text"
+              class="otp-digit"
+              maxlength="1"
+              inputmode="numeric"
+              pattern="[0-9]*"
+              aria-label="Digit 3"
             >
 
             <input
-            type="text"
-            class="otp-digit"
-            maxlength="1"
-            inputmode="numeric"
-            pattern="[0-9]*"
-            aria-label="Digit 4"
+              type="text"
+              class="otp-digit"
+              maxlength="1"
+              inputmode="numeric"
+              pattern="[0-9]*"
+              aria-label="Digit 4"
             >
 
             <input
-            type="text"
-            class="otp-digit"
-            maxlength="1"
-            inputmode="numeric"
-            pattern="[0-9]*"
-            aria-label="Digit 5"
+              type="text"
+              class="otp-digit"
+              maxlength="1"
+              inputmode="numeric"
+              pattern="[0-9]*"
+              aria-label="Digit 5"
             >
-        </div>
+          </div>
 
-        <!-- Status and error messages -->
-        <p
+          <!-- Status and error messages -->
+          <p
             id="otp-message"
             class="form-message"
             aria-live="polite"
-        ></p>
+          ></p>
 
-        <p id="otp-expired" class="hidden">
+          <p id="otp-expired" class="hidden">
             Code expired. Please request a new code.
-        </p>
+          </p>
 
-        <!-- Original registration button styling -->
-        <div class="register-actions">
+          <div class="register-actions">
             <button
-            type="button"
-            class="primary-button register-next"
-            id="verify-otp"
+              type="button"
+              class="primary-button register-next"
+              id="verify-otp"
             >
-            Verify code
+              Verify code
             </button>
 
             <button
-            type="button"
-            class="secondary-button"
-            id="resend-otp"
+              type="button"
+              class="secondary-button"
+              id="resend-otp"
             >
-            Resend code
+              Resend code
             </button>
+          </div>
         </div>
-        </div>
-    </div>
+      </div>
     </section>
 
     <!-- Registration Confirmation Overlay -->
     <div
-    id="confirmation-overlay"
-    class="confirmation-overlay hidden"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="confirmation-title"
+      id="confirmation-overlay"
+      class="confirmation-overlay hidden"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="confirmation-title"
     >
-    <div class="confirmation-card">
+      <div class="confirmation-card">
         <div class="success-icon">
-        <img src="./images/success.png" alt="Success">
+          <img src="./images/success.png" alt="Success">
         </div>
 
         <h2 id="confirmation-title">You're All Set!</h2>
 
         <p>
-        Your registration is complete. You can now log in
-        to start using the app.
+          Your registration is complete. You can now log in
+          to start using the app.
         </p>
 
         <button
-        type="button"
-        class="primary-button"
-        id="confirmation-login"
+          type="button"
+          class="primary-button"
+          id="confirmation-login"
         >
-        Go to Login
+          Go to Login
         </button>
-    </div>
+      </div>
     </div>
 
     <!-- Login Page -->
@@ -459,7 +619,7 @@
           Make your complaints and report easy.
         </p>
 
-        <!-- Mobile Number -->
+        <!-- Login Form -->
         <div class="login-form">
           <p
             id="login-message"
@@ -467,6 +627,7 @@
             aria-live="polite"
           ></p>
 
+          <!-- Mobile Number -->
           <input
             id="login-mobile-number"
             type="tel"
@@ -475,6 +636,37 @@
             maxlength="11"
             autocomplete="tel"
           >
+
+          <!-- Passcode -->
+          <div class="login-passcode-field">
+            <div class="passcode-input-wrapper">
+              <input
+                id="login-passcode"
+                class="full-input"
+                type="password"
+                placeholder="Enter your 5-digit passcode"
+                inputmode="numeric"
+                pattern="[0-9]{5}"
+                maxlength="5"
+                autocomplete="current-password"
+                aria-label="Enter your five-digit passcode"
+              >
+
+              <button
+                type="button"
+                id="toggle-login-passcode"
+                class="passcode-toggle"
+                aria-label="Show passcode"
+                aria-pressed="false"
+              >
+                <svg class="eye-icon" viewBox="0 0 24 24"
+                    aria-hidden="true" focusable="false">
+                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
+                  <circle cx="12" cy="12" r="3"/>
+                </svg>
+              </button>
+            </div>
+          </div>
 
           <button
             type="button"
@@ -499,7 +691,7 @@
         <!-- Government Logo -->
         <div class="login-logo">
           <img
-            src="images/gov-logo.png" 
+            src="images/gov-logo.png"
             alt="Government Logo"
           >
         </div>

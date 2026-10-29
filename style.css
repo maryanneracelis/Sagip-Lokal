@@ -1144,6 +1144,116 @@ button:focus-visible {
 }
 
 
+/* ===== Passcode input and eye button ===== */
+
+.passcode-input-wrapper {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+.passcode-input-wrapper input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 14px 48px 14px 15px;
+}
+
+.passcode-toggle {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 4px;
+  border: none;
+  background: transparent;
+  color: #777;
+  cursor: pointer;
+  z-index: 2;
+}
+
+.passcode-toggle .eye-icon {
+  display: block;
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.passcode-toggle:hover {
+  color: #c91d2b;
+}
+
+.passcode-toggle:focus-visible {
+  outline: 2px solid #c91d2b;
+  outline-offset: 2px;
+  border-radius: 5px;
+}
+
+/* Login passcode field: same width as the mobile field */
+.login-passcode-field {
+  display: block;
+  width: 100%;
+  margin: 12px 0 20px;
+}
+
+.login-passcode-field .passcode-input-wrapper {
+  width: 100%;
+}
+
+.login-passcode-field #login-passcode {
+  width: 100%;
+  min-height: 43px;
+  border: 1px solid #c9c9c9;
+  border-radius: 9px;
+  background: #fff;
+  font: inherit;
+}
+
+/* Keep the registration passcode fields consistent */
+#create-passcode-page .passcode-input-wrapper,
+#confirm-passcode-page .passcode-input-wrapper {
+  width: 100%;
+}
+
+
+/* Hide the built-in browser password reveal icon */
+#login-passcode::-ms-reveal,
+#login-passcode::-ms-clear {
+    display: none !important;
+}
+
+#login-passcode::-webkit-credentials-auto-fill-button {
+    display: none !important;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+
+/* Hide browser-generated password reveal icons */
+#create-passcode-input::-ms-reveal,
+#confirm-passcode-input::-ms-reveal,
+#login-passcode::-ms-reveal {
+    display: none !important;
+}
+
+#create-passcode-input::-ms-clear,
+#confirm-passcode-input::-ms-clear,
+#login-passcode::-ms-clear {
+    display: none !important;
+}
+
+
+
 /* IPHONE SE LAYOUT */
 @media (min-width: 600px) {
     body {

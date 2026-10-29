@@ -41,6 +41,23 @@ function hashOtp(mobileNumber, otp) {
         .digest("hex");
 }
 
+
+function hashPasscode(passcode) {
+    return new Promise((resolve, reject) => {
+        const salt = crypto.randomBytes(16);
+
+        crypto.scrypt(passcode, salt, 64, (error, derivedKey) => {
+            if (error) {
+                return reject(error);
+            }
+
+            resolve(
+                `${salt.toString("hex")}:${derivedKey.toString("hex")}`
+            );
+        });
+    });
+}
+
 async function sendOtpSms(mobileNumber, otp) {
     const response = await axios.post(
         "https://unismsapi.com/api/sms",
@@ -94,6 +111,49 @@ app.get("/api/db-health", async (req, res) => {
         res.status(500).json({
             success: false,
             message: "Could not connect to the database. Check the server configuration."
+        });
+    }
+});
+
+// Check whether a mobile number belongs to an active, verified account
+app.post("/api/auth/check-account", async (req, res) => {
+    const { mobileNumber } = req.body;  
+
+    if (!mobileNumber || !/^09\d{9}$/.test(mobileNumber)) {
+        return res.status(400).json({
+            success: false,
+            message: "Please enter a valid 11-digit mobile number."
+        });
+    }
+
+    try {
+        const result = await pool.query(
+            `SELECT id
+             FROM users
+             WHERE mobile_number = $1
+               AND is_mobile_verified = TRUE
+               AND account_status = 'active'
+             LIMIT 1`,
+            [mobileNumber]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "No active, verified account was found for that number."
+            });
+        }
+
+        return res.json({
+            success: true,
+            message: "Account found. Please verify your identity to continue."
+        });
+    } catch (error) {
+        console.error("Account check failed:", error.message);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to check the account right now."
         });
     }
 });
@@ -224,9 +284,10 @@ app.post("/api/auth/send-otp", async (req, res) => {
     }
 });
 
-// Verify the OTP and create the account only after successful verification.
+
+ // Verify the OTP and create the account only after successful verification.
 app.post("/api/auth/verify-otp", async (req, res) => {
-    const { mobileNumber, otp } = req.body;
+    const { mobileNumber, otp, passcode } = req.body;
 
     // Validate the submitted mobile number and OTP.
     if (
@@ -238,6 +299,17 @@ app.post("/api/auth/verify-otp", async (req, res) => {
         return res.status(400).json({
             success: false,
             message: "Enter a valid mobile number and 5-digit verification code."
+        });
+    }
+
+    // Validate the five-digit passcode.
+    if (
+        typeof passcode !== "string" ||
+        !/^\d{5}$/.test(passcode)
+    ) {
+        return res.status(400).json({
+            success: false,
+            message: "Passcode must be exactly 5 digits."
         });
     }
 
@@ -288,7 +360,10 @@ app.post("/api/auth/verify-otp", async (req, res) => {
 
         // Compare OTP hashes without a normal string comparison.
         const expectedHash = Buffer.from(pending.otp_hash, "hex");
-        const submittedHash = Buffer.from(hashOtp(mobileNumber, otp), "hex");
+        const submittedHash = Buffer.from(
+            hashOtp(mobileNumber, otp),
+            "hex"
+        );
 
         if (
             expectedHash.length !== submittedHash.length ||
@@ -315,6 +390,7 @@ app.post("/api/auth/verify-otp", async (req, res) => {
         }
 
         // Create the user only after successful verification.
+        const passcodeHash = await hashPasscode(passcode);
         const client = await pool.connect();
 
         try {
@@ -341,16 +417,19 @@ app.post("/api/auth/verify-otp", async (req, res) => {
                 });
             }
 
+            // TODO: Hash the passcode securely and save it in passcode_hash
+            // before enabling registration in the frontend.
             await client.query(
                 `INSERT INTO users
                     (first_name, last_name, birthday, mobile_number,
-                     is_mobile_verified)
-                 VALUES ($1, $2, $3, $4, TRUE)`,
+                    is_mobile_verified, passcode_hash)
+                VALUES ($1, $2, $3, $4, TRUE, $5)`,
                 [
                     pending.first_name,
                     pending.last_name,
                     pending.birthday,
-                    mobileNumber
+                    mobileNumber,
+                    passcodeHash
                 ]
             );
 
@@ -390,12 +469,103 @@ app.post("/api/auth/verify-otp", async (req, res) => {
 });
 
 // Register a user in PostgreSQL.
-
 app.post("/api/auth/register", (req, res) => {
     return res.status(403).json({
         success: false,
         message: "Please verify your mobile number before registering."
     });
+});
+
+// Verify a user's mobile number and five-digit passcode.
+app.post("/api/auth/login", async (req, res) => {
+    const { mobileNumber, passcode } = req.body;
+
+    if (
+        typeof mobileNumber !== "string" ||
+        !/^09\d{9}$/.test(mobileNumber) ||
+        typeof passcode !== "string" ||
+        !/^\d{5}$/.test(passcode)
+    ) {
+        return res.status(400).json({
+            success: false,
+            message: "Enter a valid mobile number and five-digit passcode."
+        });
+    }
+
+    try {
+        const result = await pool.query(
+            `SELECT id, passcode_hash
+             FROM users
+             WHERE mobile_number = $1
+               AND is_mobile_verified = TRUE
+               AND account_status = 'active'
+             LIMIT 1`,
+            [mobileNumber]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid mobile number or passcode."
+            });
+        }
+
+        const storedHash = result.rows[0].passcode_hash;
+
+        if (typeof storedHash !== "string") {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid mobile number or passcode."
+            });
+        }
+
+        const [saltHex, hashHex] = storedHash.split(":");
+
+        if (
+            !saltHex ||
+            !hashHex ||
+            !/^[a-f0-9]{32}$/i.test(saltHex) ||
+            !/^[a-f0-9]{128}$/i.test(hashHex)
+        ) {
+            throw new Error("Stored passcode hash has an invalid format.");
+        }
+
+        const salt = Buffer.from(saltHex, "hex");
+        const expectedHash = Buffer.from(hashHex, "hex");
+
+        crypto.scrypt(passcode, salt, 64, (error, derivedKey) => {
+            if (error) {
+                console.error("Passcode verification failed:", error.message);
+
+                return res.status(500).json({
+                    success: false,
+                    message: "Unable to sign in right now. Please try again."
+                });
+            }
+
+            if (
+                expectedHash.length !== derivedKey.length ||
+                !crypto.timingSafeEqual(expectedHash, derivedKey)
+            ) {
+                return res.status(401).json({
+                    success: false,
+                    message: "Invalid mobile number or passcode."
+                });
+            }
+
+            return res.status(200).json({
+                success: true,
+                message: "Login successful."
+            });
+        });
+    } catch (error) {
+        console.error("Login error:", error.message);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to sign in right now. Please try again."
+        });
+    }
 });
 
 // Handle malformed JSON request bodies.
@@ -413,7 +583,6 @@ app.use((err, req, res, next) => {
 
     next(err);
 });
-
 
 // Start the server.
 app.listen(PORT, () => {
