@@ -50,6 +50,7 @@
         const params = new URLSearchParams(location.search);
         const reportId = Number(params.get("id"));
 
+        // Reads saved JSON data from localStorage, returning an empty list if it cannot be read.
         function getData(key) {
             try {
                 return JSON.parse(localStorage.getItem(key) || "[]");
@@ -58,10 +59,12 @@
             }
         }
 
+        // Saves the supplied data in localStorage as JSON.
         function saveData(key, data) {
             localStorage.setItem(key, JSON.stringify(data));
         }
 
+        // Escapes special characters so user text can be safely inserted into HTML.
         function escapeHTML(value) {
             return String(value ?? "").replace(/[&<>"']/g, char => ({
                 "&": "&amp;",
@@ -72,6 +75,7 @@
             })[char]);
         }
 
+        // Finds the complaint whose ID is in the current page URL.
         function getReport() {
             return getData(REPORTS_KEY).find(
                 report => Number(report.id) === reportId
@@ -80,6 +84,7 @@
 
         const mediaObjectUrls = [];
 
+        // Opens the browser database used to store complaint attachments.
         function openMediaDatabase() {
             return new Promise((resolve, reject) => {
                 const request = indexedDB.open("sagip-media-db", 1);
@@ -93,6 +98,7 @@
             });
         }
 
+        // Loads one attachment record from the browser database by its ID.
         async function getStoredAttachment(id) {
             const db = await openMediaDatabase();
             return new Promise((resolve, reject) => {
@@ -105,6 +111,7 @@
             });
         }
 
+        // Builds safe HTML for image, video, PDF, and downloadable attachments.
         async function renderAttachments(attachments) {
             const rendered = [];
             for (const item of attachments) {
@@ -136,6 +143,7 @@
             return rendered.join("");
         }
 
+        // Loads the complaint and messages, renders them, and keeps the newest message visible.
         async function loadChat() {
             advanceComplaintStatuses();
             mediaObjectUrls.forEach(url => URL.revokeObjectURL(url));
@@ -182,6 +190,7 @@
             box.innerHTML = renderedMessages.join("");
             if (wasNearBottom) {
                 requestAnimationFrame(() => { box.scrollTop = box.scrollHeight; });
+                // Re-scroll after attachments finish loading so the newest message stays visible.
                 box.querySelectorAll("img, video").forEach(media => {
                     media.addEventListener("loadedmetadata", () => {
                         box.scrollTop = box.scrollHeight;
@@ -193,6 +202,7 @@
             }
         }
 
+        // Saves a new message from the user, then refreshes the conversation.
         document.getElementById("chat-form").addEventListener(
             "submit",
             function(event) {
@@ -226,6 +236,7 @@
             }
         );
 
+        // Deletes this complaint and its messages after the user confirms.
         document.getElementById("delete-report-button").addEventListener(
             "click",
             function() {
@@ -262,6 +273,18 @@
     </script>
 </body>
 </html>
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

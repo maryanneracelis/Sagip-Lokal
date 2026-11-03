@@ -49,13 +49,14 @@
         </ul>
         <nav class="bottom-nav" aria-label="Main navigation">
             <a href="index.html">Complaints</a>
-            <a href="reports.html">Reports</a>
             <a href="notification.html">Notifications</a>
+            <a href="reports.html">Reports</a>
             <a href="menu.html" aria-current="page">Menu</a>
         </nav>
     </div>
 
     <script>
+        // Asks for confirmation, clears the demo data, and returns to the home page.
         function resetDemoData() {
             const confirmed = confirm(
                 "Reset all saved test complaints, messages, notifications, calls, and the current draft? This cannot be undone."
@@ -71,6 +72,7 @@
             alert("Demo data cleared. You can start testing from a clean slate.");
             location.href = "index.html";
         }
+        // Shows or hides the settings options.
         function toggleSettings() {
             const options = document.getElementById('settings-options');
             options.hidden = !options.hidden;
@@ -79,6 +81,9 @@
 
 </body>
 </html>
+
+
+
 
 
 

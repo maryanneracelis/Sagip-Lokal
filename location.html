@@ -66,6 +66,7 @@
         const addressField = document.getElementById("address");
         const barangayField = document.getElementById("barangay");
 
+        // Saves the address and barangay entered for the current complaint.
         function saveLocationDetails() {
             const complaint = JSON.parse(
                 sessionStorage.getItem("sagip_current_complaint") || "{}"
@@ -89,6 +90,7 @@
         locationForm.addEventListener("input", saveLocationDetails);
         locationForm.addEventListener("change", saveLocationDetails);
 
+        // Saves the location and continues to the confirmation page.
         locationForm.addEventListener("submit", function(event) {
             event.preventDefault();
 
@@ -108,4 +110,7 @@
     </script>
 </body>
 </html>
+
+
+
 

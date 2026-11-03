@@ -13,10 +13,12 @@ const DEMO_STATUSES = [
     { status: 'Resolved', afterSeconds: 120, message: 'The complaint has been marked resolved.' }
 ];
 
+// Stores an array in localStorage as JSON under the supplied key.
 function saveData(key, data) {
     localStorage.setItem(key, JSON.stringify(data));
 }
 
+// Reads an array from localStorage and returns an empty array if the saved data is invalid.
 function loadData(key) {
     try {
         const data = JSON.parse(localStorage.getItem(key) || '[]');
@@ -26,6 +28,7 @@ function loadData(key) {
     }
 }
 
+// Advances demo complaints when their timers are due and creates matching notifications and chat messages.
 function advanceComplaintStatuses() {
     const reports = loadData(STORAGE_KEYS.REPORTS);
     const notifications = loadData(STORAGE_KEYS.NOTIFICATIONS);
@@ -85,37 +88,85 @@ function advanceComplaintStatuses() {
     return reportsChanged;
 }
 
-// ========== REPORTS LIST ==========
+// ========== HOME REPORTS LIST ==========
 
+// Escapes saved user text before it is inserted into the report list HTML.
+function escapeHTML(value) {
+    return String(value ?? '').replace(/[&<>"']/g, character => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#039;'
+    })[character]);
+}
+
+// Shows saved complaints and any emergency calls that are still ongoing.
 function loadReports() {
     const searchInput = document.getElementById('search-input');
     const container = document.getElementById('reports-container');
+    const emptyState = document.getElementById('home-empty-state');
 
-    if (!searchInput || !container) return;
+    if (!searchInput || !container || !emptyState) return;
 
     advanceComplaintStatuses();
 
-    const searchQuery = searchInput.value.toLowerCase();
+    const query = searchInput.value.trim().toLowerCase();
     const reports = loadData(STORAGE_KEYS.REPORTS);
-    const filtered = reports.filter(report =>
-        !searchQuery ||
-        (report.reference || '').toLowerCase().includes(searchQuery) ||
-        (report.category || '').toLowerCase().includes(searchQuery) ||
-        (report.location || '').toLowerCase().includes(searchQuery)
+    const activeCalls = loadData(STORAGE_KEYS.CALLS).filter(call =>
+        call.status === 'Ongoing' &&
+        !reports.some(report => Number(report.id) === Number(call.reportId))
     );
+    const entries = [
+        ...activeCalls.map(call => ({ type: 'call', record: call })),
+        ...reports.map(report => ({ type: 'report', record: report }))
+    ];
+    const filtered = entries.filter(({ type, record }) => {
+        const searchable = [
+            record.reference,
+            record.reportReference,
+            record.category,
+            record.reportType,
+            type === 'call' ? 'urgent call emergency call' : '',
+            record.location,
+            record.description,
+            record.status
+        ].join(' ').toLowerCase();
+        return !query || searchable.includes(query);
+    });
+
+    emptyState.hidden = filtered.length > 0;
+    container.hidden = filtered.length === 0;
 
     if (filtered.length === 0) {
-        container.innerHTML = '<p>No reports found.</p>';
+        const message = entries.length > 0 && query
+            ? 'No matching complaints or emergency calls.'
+            : 'You have no complaints or emergency calls yet. Tap “Create Complaint” or “Urgent Call” to submit one.';
+        emptyState.querySelector('p').textContent = message;
         return;
     }
 
-    container.innerHTML = filtered.map(report => `
-        <div class="report-item" onclick="location.href='chat.html?id=${encodeURIComponent(report.id)}'">
-            <strong>${report.category || 'Complaint'}</strong><br>
-            Ref: ${report.reference || 'Not available'}<br>
-            Status: ${report.status || 'Received'}<br>
-            <small>${report.location || ''}</small>
-        </div>
-    `).join('');
+    container.innerHTML = filtered.map(({ type, record }) => {
+        const isCall = type === 'call';
+        const title = escapeHTML(record.category || record.reportType || (isCall ? 'Urgent Call' : 'Complaint'));
+        const reference = escapeHTML(record.reference || record.reportReference || 'Not available');
+        const status = escapeHTML(record.status || 'Received');
+        const location = escapeHTML(record.location || (isCall ? 'Emergency call' : ''));
+        const content = `
+            <strong>${title}</strong>
+            <span class="report-status">${status}</span>
+            <small>Ref: ${reference}</small>
+            ${location ? `<small>${location}</small>` : ''}
+        `;
+
+        return isCall
+            ? `<article class="report-item active-call-item">${content}</article>`
+            : `<a class="report-item" href="chat.html?id=${encodeURIComponent(record.id)}">${content}</a>`;
+    }).join('');
 }
+
+
+
+
+
 

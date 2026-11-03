@@ -53,6 +53,7 @@
         let activeReportReference = null;
         let callEnded = false;
 
+        // Reads an array of saved records from localStorage and returns an empty array if the data is missing or invalid.
         function loadData(key) {
             try {
                 const data = JSON.parse(localStorage.getItem(key) || '[]');
@@ -62,10 +63,12 @@
             }
         }
 
+        // Stores an array in localStorage as JSON under the supplied key.
         function saveData(key, data) {
             localStorage.setItem(key, JSON.stringify(data));
         }
 
+        // Adds a new call or complaint update to the saved notifications.
         function addNotification(title, message, reportId, status) {
             const notifications = loadData(STORAGE_KEYS.NOTIFICATIONS);
             notifications.unshift({
@@ -80,6 +83,7 @@
             saveData(STORAGE_KEYS.NOTIFICATIONS, notifications);
         }
 
+        // Creates a demo emergency call record, updates the screen, and starts the call timer.
         function startUrgentCall() {
             const now = new Date();
             activeReportId = Date.now();
@@ -115,6 +119,7 @@
             }, 3000);
         }
 
+        // Stops the timer and saves the completed call as an emergency report with its messages and notification.
         function endCall() {
             if (callEnded) return;
             callEnded = true;
@@ -188,6 +193,12 @@
 
 </body>
 </html>
+
+
+
+
+
+
 
 
 

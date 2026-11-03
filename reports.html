@@ -23,8 +23,8 @@
 
         <nav class="bottom-nav" aria-label="Main navigation">
             <a href="index.html">Complaints</a>
-            <a href="reports.html" aria-current="page">Reports</a>
             <a href="notification.html">Notifications</a>
+            <a href="reports.html" aria-current="page">Reports</a>
             <a href="menu.html">Menu</a>
         </nav>
     </main>
@@ -33,6 +33,7 @@
     <script>
         const REPORTS_KEY = "sagip_reports";
 
+        // Reads saved complaint reports from localStorage, returning an empty list if needed.
         function loadSavedReports() {
             try {
                 const data = JSON.parse(localStorage.getItem(REPORTS_KEY) || "[]");
@@ -42,6 +43,7 @@
             }
         }
 
+        // Escapes special characters before report details are inserted into HTML.
         function escapeHTML(value) {
             return String(value ?? "").replace(/[&<>"']/g, char => ({
                 "&": "&amp;",
@@ -52,12 +54,14 @@
             })[char]);
         }
 
+        // Converts a saved date into a readable local date and time.
         function formatDate(value) {
             if (!value) return "Date not available";
             const date = new Date(value);
             return Number.isNaN(date.getTime()) ? "Date not available" : date.toLocaleString();
         }
 
+        // Filters and displays complaint receipts, including their details and attachments.
         function renderReceipts() {
             advanceComplaintStatuses();
             const query = document.getElementById("report-search").value.trim().toLowerCase();
@@ -119,5 +123,10 @@
     </script>
 </body>
 </html>
+
+
+
+
+
 
 
