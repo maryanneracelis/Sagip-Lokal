@@ -233,21 +233,30 @@ hr {
     margin: 14px 0;
     background: #fff;
 }
-
 .receipt-topline {
     display: flex;
     justify-content: space-between;
     gap: 12px;
-    align-items: center;
+    align-items: flex-start;
 }
 
-.receipt-label,
+.receipt-label {
+    font-size: 0.9rem;
+    color: #555;
+    flex-shrink: 0;
+}
+
+.receipt-status-group {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+    margin-left: auto;
+}
+
 .receipt-status {
     font-size: 0.9rem;
     color: #555;
-}
-
-.receipt-status {
     border-radius: 999px;
     background: #fff2d8;
     padding: 4px 10px;
@@ -294,6 +303,17 @@ hr {
     margin-top: 12px;
     color: #8f3e0d;
     font-weight: 600;
+}
+
+.receipt-actions {
+    display: flex;
+    justify-content: flex-start;
+    margin-top: 10px;
+    margin-bottom: 12px;
+}
+
+.delete-report-button {
+    display: block;
 }
 
 @media (max-width: 480px) {

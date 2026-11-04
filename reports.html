@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -29,7 +30,9 @@
         </nav>
     </main>
 
+    <script src="libs/jspdf.umd.min.js"></script>
     <script src="script.js"></script>
+
     <script>
         const REPORTS_KEY = "sagip_reports";
 
@@ -54,16 +57,24 @@
 
         function formatDate(value) {
             if (!value) return "Date not available";
+
             const date = new Date(value);
-            return Number.isNaN(date.getTime()) ? "Date not available" : date.toLocaleString();
+
+            return Number.isNaN(date.getTime())
+                ? "Date not available"
+                : date.toLocaleString();
         }
 
         function renderReceipts() {
             advanceComplaintStatuses();
+
             const query = document.getElementById("report-search").value.trim().toLowerCase();
             const container = document.getElementById("report-receipts");
+
             const reports = loadSavedReports()
-                .sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0))
+                .sort((a, b) =>
+                    new Date(b.timestamp || 0) - new Date(a.timestamp || 0)
+                )
                 .filter(report => {
                     const searchable = [
                         report.reference,
@@ -71,6 +82,7 @@
                         report.location,
                         report.description
                     ].join(" ").toLowerCase();
+
                     return !query || searchable.includes(query);
                 });
 
@@ -83,41 +95,248 @@
 
             container.innerHTML = reports.map(report => {
                 const attachments = Array.isArray(report.media) ? report.media : [];
+
                 const attachmentNames = attachments.length
                     ? attachments.map(item => escapeHTML(item.name)).join(", ")
                     : "None";
+
                 return `
                     <article class="receipt-card">
+
                         <div class="receipt-topline">
-                            <span class="receipt-label">${escapeHTML(report.reportType || "Complaint")}</span>
-                            <span class="receipt-status">${escapeHTML(report.status || "Received")}</span>
+                            <span class="receipt-label">
+                                ${escapeHTML(report.reportType || "Complaint")}
+                            </span>
+
+                            <div class="receipt-status-group">
+                                <span class="receipt-status">
+                                    ${escapeHTML(report.status || "Received")}
+                                </span>
+
+                                <button
+                                    type="button"
+                                    class="delete-report-button"
+                                    data-report-id="${escapeHTML(report.id)}">
+                                    Delete Report
+                                </button>
+                            </div>
                         </div>
+
                         <h2>${escapeHTML(report.category || "Complaint")}</h2>
-                        <p class="receipt-reference">Reference <strong>${escapeHTML(report.reference || "Not available")}</strong></p>
-                        <p class="receipt-date">Submitted ${escapeHTML(formatDate(report.timestamp))}</p>
+
+                        <p class="receipt-reference">
+                            Reference
+                            <strong>${escapeHTML(report.reference || "Not available")}</strong>
+                        </p>
+
+                        <p class="receipt-date">
+                            Submitted ${escapeHTML(formatDate(report.timestamp))}
+                        </p>
 
                         <details>
                             <summary>View receipt details</summary>
+
                             <dl class="receipt-details">
-                                <dt>Name</dt><dd>${escapeHTML(report.name || "Anonymous")}</dd>
-                                <dt>Contact</dt><dd>${escapeHTML(report.contact || "Not provided")}</dd>
-                                <dt>Preferred follow-up</dt><dd>${escapeHTML(report.followup || "Not provided")}</dd>
-                                <dt>Description</dt><dd>${escapeHTML(report.description || "Not provided")}</dd>
-                                <dt>Location</dt><dd>${escapeHTML(report.location || "Not provided")}</dd>
-                                <dt>Attachments</dt><dd>${attachmentNames}</dd>
+                                <dt>Name</dt>
+                                <dd>${escapeHTML(report.name || "Anonymous")}</dd>
+
+                                <dt>Contact</dt>
+                                <dd>${escapeHTML(report.contact || "Not provided")}</dd>
+
+                                <dt>Preferred follow-up</dt>
+                                <dd>${escapeHTML(report.followup || "Not provided")}</dd>
+
+                                <dt>Description</dt>
+                                <dd>${escapeHTML(report.description || "Not provided")}</dd>
+
+                                <dt>Location</dt>
+                                <dd>${escapeHTML(report.location || "Not provided")}</dd>
+
+                                <dt>Attachments</dt>
+                                <dd>${attachmentNames}</dd>
                             </dl>
                         </details>
 
-                        <a class="receipt-chat-link" href="chat.html?id=${encodeURIComponent(report.id)}">Open complaint chat</a>
+                        <button
+                            type="button"
+                            class="download-receipt-button"
+                            data-report-id="${escapeHTML(report.id)}">
+                            Download Receipt
+                        </button>
+
                     </article>
                 `;
             }).join("");
         }
 
-        document.getElementById("report-search").addEventListener("input", renderReceipts);
+        // DELETE REPORT FROM POSTGRESQL
+        async function deleteReport(reportId) {
+            console.log("DELETE FUNCTION CALLED. Report ID:", reportId);
+
+            const confirmed = confirm(
+                "Are you sure you want to delete this report?"
+            );
+
+            if (!confirmed) return;
+
+            console.log("Confirmation accepted. Sending DELETE request...");
+
+            try {
+                const response = await fetch(
+                    `http://localhost:4000/api/reports/${encodeURIComponent(reportId)}`,
+                    {
+                        method: "DELETE"
+                    }
+                );
+
+                console.log("DELETE response status:", response.status);
+
+                const responseText = await response.text();
+                console.log("DELETE response body:", responseText);
+
+                let result = {};
+
+                try {
+                    result = responseText ? JSON.parse(responseText) : {};
+                } catch {
+                    result = {};
+                }
+
+                if (!response.ok) {
+                    throw new Error(
+                        result.error ||
+                        result.message ||
+                        `Delete failed with status ${response.status}.`
+                    );
+                }
+
+                // Update localStorage only after the backend confirms deletion.
+                const updatedReports = loadSavedReports().filter(report =>
+                    String(report.id) !== String(reportId)
+                );
+
+                localStorage.setItem(
+                    REPORTS_KEY,
+                    JSON.stringify(updatedReports)
+                );
+
+                renderReceipts();
+
+                console.log("Report successfully deleted from PostgreSQL.");
+
+                alert("Report successfully deleted from the database.");
+
+            } catch (error) {
+                console.error("DELETE ERROR:", error);
+
+                alert("Delete failed: " + error.message);
+            }
+        }
+
+        // DOWNLOAD PDF RECEIPT
+        function downloadReceipt(report) {
+            if (!window.jspdf || !window.jspdf.jsPDF) {
+                alert("The PDF library did not load. Please refresh the page.");
+                return;
+            }
+
+            const { jsPDF } = window.jspdf;
+            const pdf = new jsPDF();
+
+            const fields = [
+                ["Reference", report.reference],
+                ["Submission Date", formatDate(report.timestamp)],
+                ["Status", report.status || "Received"],
+                ["Name", report.name || "Anonymous"],
+                ["Contact", report.contact || "Not provided"],
+                ["Preferred Follow-up", report.followup || "Not provided"],
+                ["Report Type", report.reportType || "Not provided"],
+                ["Category", report.category || "Not provided"],
+                ["Description", report.description || "Not provided"],
+                ["Location", report.location || "Not provided"],
+                [
+                    "Attachments",
+                    Array.isArray(report.media) && report.media.length
+                        ? report.media.map(file => file.name).join(", ")
+                        : "None"
+                ]
+            ];
+
+            pdf.setFont("helvetica", "bold");
+            pdf.setFontSize(18);
+            pdf.text("SAGIP LOKAL", 15, 20);
+
+            pdf.setFont("helvetica", "normal");
+            pdf.setFontSize(14);
+            pdf.text("Report Submission Receipt", 15, 30);
+
+            let y = 45;
+            pdf.setFontSize(10);
+
+            fields.forEach(([label, value]) => {
+                const lines = pdf.splitTextToSize(
+                    `${label}: ${value || "Not provided"}`,
+                    175
+                );
+
+                const lineHeight = 6;
+                const requiredHeight = lines.length * lineHeight + 4;
+
+                if (y + requiredHeight > 280) {
+                    pdf.addPage();
+                    y = 20;
+                }
+
+                pdf.text(lines, 15, y);
+                y += requiredHeight;
+            });
+
+            const safeReference = String(
+                report.reference || report.id || "Report"
+            ).replace(/[^a-z0-9-_]/gi, "-");
+
+            pdf.save(`SagipLokal-Receipt-${safeReference}.pdf`);
+        }
+
+        // SEARCH REPORTS
+        document.getElementById("report-search")
+            .addEventListener("input", renderReceipts);
+
+        // DOWNLOAD AND DELETE BUTTON EVENTS
+        document.getElementById("report-receipts")
+            .addEventListener("click", function(event) {
+
+                const downloadButton = event.target.closest(
+                    ".download-receipt-button"
+                );
+
+                if (downloadButton) {
+                    const reportId = downloadButton.dataset.reportId;
+
+                    const report = loadSavedReports().find(item =>
+                        String(item.id) === String(reportId)
+                    );
+
+                    if (report) {
+                        downloadReceipt(report);
+                    } else {
+                        alert("Report not found.");
+                    }
+
+                    return;
+                }
+
+                const deleteButton = event.target.closest(
+                    ".delete-report-button"
+                );
+
+                if (deleteButton) {
+                    deleteReport(deleteButton.dataset.reportId);
+                }
+            });
+
+        // INITIAL DISPLAY
         renderReceipts();
     </script>
 </body>
 </html>
-
-

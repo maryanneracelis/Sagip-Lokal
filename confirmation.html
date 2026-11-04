@@ -40,110 +40,222 @@
         </div>
     </main>
 
-    <script>
-        const savedComplaint = sessionStorage.getItem("sagip_current_complaint");
+    
+<script>
+    const savedComplaint = sessionStorage.getItem("sagip_current_complaint");
 
-        if (!savedComplaint) {
-            alert("No complaint details found. Please complete the form first.");
-            location.href = "create-complaint.html";
-        } else {
-            const complaint = JSON.parse(savedComplaint);
+    if (!savedComplaint) {
+        alert("No complaint details found. Please complete the form first.");
+        location.href = "create-complaint.html";
+    }
 
-            document.getElementById("review-name").textContent =
-                complaint.name || "Anonymous";
+    const complaint = savedComplaint ? JSON.parse(savedComplaint) : null;
 
-            document.getElementById("review-contact").textContent =
-                complaint.contact || "Not provided";
+    if (complaint) {
+        document.getElementById("review-name").textContent =
+            complaint.name || "Anonymous";
 
-            document.getElementById("review-followup").textContent =
-                complaint.followup || "SMS";
+        document.getElementById("review-contact").textContent =
+            complaint.contact || "Not provided";
 
-            document.getElementById("review-type").textContent =
-                complaint.reportType || "Direct";
+        document.getElementById("review-followup").textContent =
+            complaint.followup || "SMS";
 
-            const categoryLabel = complaint.category === "Other" && complaint.categoryOther
+        document.getElementById("review-type").textContent =
+            complaint.reportType || "Direct";
+
+        const categoryLabel =
+            complaint.category === "Other" && complaint.categoryOther
                 ? "Other: " + complaint.categoryOther
                 : (complaint.category || "Not specified");
-            document.getElementById("review-category").textContent = categoryLabel;
-            const media = Array.isArray(complaint.media) ? complaint.media : [];
-            document.getElementById("review-media").textContent = media.length
+
+        document.getElementById("review-category").textContent =
+            categoryLabel;
+
+        const media = Array.isArray(complaint.media)
+            ? complaint.media
+            : [];
+
+        document.getElementById("review-media").textContent =
+            media.length
                 ? media.map(item => item.name).join(", ")
                 : "None";
 
-            document.getElementById("review-description").textContent =
-                complaint.description || "Not provided";
+        document.getElementById("review-description").textContent =
+            complaint.description || "Not provided";
 
-            document.getElementById("review-address").textContent =
-                complaint.address || "Not provided";
+        document.getElementById("review-address").textContent =
+            complaint.address || "Not provided";
 
-            document.getElementById("review-barangay").textContent =
-                complaint.barangay || "Not specified";
-        }
+        document.getElementById("review-barangay").textContent =
+            complaint.barangay || "Not specified";
+    }
 
-        const submitButton = document.getElementById("submit-complaint");
-        let isSubmitting = false;
+    // Open the existing IndexedDB database containing uploaded files.
+    function openMediaDatabase() {
+        return new Promise((resolve, reject) => {
+            const request = indexedDB.open("sagip-media-db");
 
-        submitButton.addEventListener("click", function() {
-            if (isSubmitting) return;
-            isSubmitting = true;
-            submitButton.disabled = true;
-            const raw = sessionStorage.getItem("sagip_current_complaint");
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+        });
+    }
 
-            if (!raw) {
-                alert("Complaint details are missing. Please start again.");
-                location.href = "create-complaint.html";
-                return;
-            }
+    // Retrieve an uploaded file using its saved IndexedDB ID.
+    async function getMediaFile(fileId) {
+        const db = await openMediaDatabase();
 
-            const complaint = JSON.parse(raw);
-            const reports = JSON.parse(
-                localStorage.getItem("sagip_reports") || "[]"
+        return new Promise((resolve, reject) => {
+            const transaction = db.transaction(
+                "attachments",
+                "readonly"
             );
 
-            const reference = "CN-" + new Date().getFullYear() + "-" + Date.now();
+            const store = transaction.objectStore("attachments");
+            const request = store.get(fileId);
 
+            request.onsuccess = () => {
+                resolve(request.result || null);
+                db.close();
+            };
+
+            request.onerror = () => {
+                reject(request.error);
+                db.close();
+            };
+        });
+    }
+
+    const submitButton = document.getElementById("submit-complaint");
+    let isSubmitting = false;
+
+    submitButton.addEventListener("click", async function () {
+        if (isSubmitting) return;
+
+        const raw = sessionStorage.getItem("sagip_current_complaint");
+
+        if (!raw) {
+            alert("Complaint details are missing. Please start again.");
+            location.href = "create-complaint.html";
+            return;
+        }
+
+        isSubmitting = true;
+        submitButton.disabled = true;
+        submitButton.textContent = "Submitting...";
+
+        try {
+            const complaint = JSON.parse(raw);
+            const media = Array.isArray(complaint.media)
+                ? complaint.media
+                : [];
+
+            // Prepare the report fields for the backend.
+            const formData = new FormData();
+
+            formData.append("name", complaint.name || "Anonymous");
+            formData.append("contact", complaint.contact || "");
+            formData.append("followup", complaint.followup || "SMS");
+            formData.append("reportType", complaint.reportType || "Direct");
+            formData.append("category", complaint.category || "");
+            formData.append("categoryOther", complaint.categoryOther || "");
+            formData.append("description", complaint.description || "");
+            formData.append("address", complaint.address || "");
+            formData.append("barangay", complaint.barangay || "");
+
+            // Retrieve the actual file contents from IndexedDB.
+            for (const item of media) {
+                const savedFile = await getMediaFile(item.id);
+
+                if (!savedFile || !savedFile.blob) {
+                    throw new Error(
+                        `The attachment "${item.name}" could not be retrieved. Please go back and upload it again.`
+                    );
+                }
+
+                formData.append(
+                    "attachments",
+                    savedFile.blob,
+                    savedFile.name || item.name
+                );
+            }
+
+            // Save the report and attachments in PostgreSQL.
+            const response = await fetch(
+                "http://localhost:4000/api/reports",
+                {
+                    method: "POST",
+                    body: formData
+                }
+            );
+
+            const result = await response.json();
+
+            if (!response.ok || !result.success) {
+                throw new Error(
+                    result.message || "The report could not be submitted."
+                );
+            }
+
+            const savedReport = result.report;
+            const submittedAt = savedReport.created_at;
+
+            // Use the ID and reference generated by the backend.
             const report = {
-                id: Date.now(),
-                reference: reference,
+                id: savedReport.id,
+                reference: savedReport.reference,
                 name: complaint.name || "Anonymous",
                 contact: complaint.contact || "Not provided",
                 followup: complaint.followup || "SMS",
                 reportType: complaint.reportType || "Direct",
-                category: complaint.category === "Other" && complaint.categoryOther
-                    ? "Other: " + complaint.categoryOther
-                    : complaint.category,
+                category:
+                    complaint.category === "Other" && complaint.categoryOther
+                        ? "Other: " + complaint.categoryOther
+                        : complaint.category,
                 categoryChoice: complaint.category,
                 categoryOther: complaint.categoryOther || "",
-                media: Array.isArray(complaint.media) ? complaint.media : [],
+                media: media,
                 description: complaint.description,
                 address: complaint.address,
                 barangay: complaint.barangay,
-                location: complaint.address + ", " + complaint.barangay,
-                status: "Received",
+                location: [
+                    complaint.address,
+                    complaint.barangay
+                ].filter(Boolean).join(", "),
+                status: savedReport.status || "Received",
                 progressIndex: 0,
-                demoProgressStartedAt: new Date().toISOString(),
-                timestamp: new Date().toISOString()
+                demoProgressStartedAt: submittedAt,
+                timestamp: submittedAt
             };
 
-            reports.unshift(report);
-            localStorage.setItem("sagip_reports", JSON.stringify(reports));
+            // Keep the existing local report list in sync for the demo.
+            const reports = JSON.parse(
+                localStorage.getItem("sagip_reports") || "[]"
+            );
 
+            reports.unshift(report);
+
+            localStorage.setItem(
+                "sagip_reports",
+                JSON.stringify(reports)
+            );
+
+            // Keep the existing chat messages.
             const messages = JSON.parse(
                 localStorage.getItem("sagip_messages") || "[]"
             );
 
-            const submittedAt = new Date().toISOString();
             const detailsText = [
                 "Complaint details submitted",
-                `Reference: ${reference}`,
+                `Reference: ${report.reference}`,
                 `Name: ${report.name}`,
                 `Contact: ${report.contact}`,
                 `Report type: ${report.reportType}`,
                 `Follow-up: ${report.followup}`,
                 `Category: ${report.category || "Not specified"}`,
                 `Description: ${report.description}`,
-                `Address: ${report.address}`,
-                `Barangay: ${report.barangay}`
+                `Address: ${report.address || "Not provided"}`,
+                `Barangay: ${report.barangay || "Not specified"}`
             ].join("\n");
 
             messages.push({
@@ -153,7 +265,10 @@
                 attachments: report.media,
                 time: submittedAt
             });
-            const receivedMessage = `Your report ${reference} has been received. Our team will respond shortly.`;
+
+            const receivedMessage =
+                `Your report ${report.reference} has been received. Our team will respond shortly.`;
+
             messages.push({
                 reportId: report.id,
                 sender: "system",
@@ -161,8 +276,12 @@
                 time: submittedAt
             });
 
-            localStorage.setItem("sagip_messages", JSON.stringify(messages));
+            localStorage.setItem(
+                "sagip_messages",
+                JSON.stringify(messages)
+            );
 
+            // Keep the existing notifications.
             const notifications = JSON.parse(
                 localStorage.getItem("sagip_notifs") || "[]"
             );
@@ -177,14 +296,38 @@
                 time: submittedAt
             });
 
-            localStorage.setItem("sagip_notifs", JSON.stringify(notifications));
+            localStorage.setItem(
+                "sagip_notifs",
+                JSON.stringify(notifications)
+            );
 
-            sessionStorage.setItem("sagip_submitted_reference", reference);
+            // Save the reference for the success page.
+            sessionStorage.setItem(
+                "sagip_submitted_reference",
+                report.reference
+            );
+
+            // Clear the draft only after successful database submission.
             sessionStorage.removeItem("sagip_current_complaint");
 
             location.href = "sucessful.html";
-        });
-    </script>
+
+        } catch (error) {
+            console.error("Report submission error:", error);
+
+            alert(
+                error.message ||
+                "Something went wrong while submitting your report. Please try again."
+            );
+
+            // Allow the user to try again.
+            isSubmitting = false;
+            submitButton.disabled = false;
+            submitButton.textContent = "Submit Complaint";
+        }
+    });
+</script>
+
 </body>
 </html>
 

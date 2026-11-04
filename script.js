@@ -1,8 +1,10 @@
+
 const STORAGE_KEYS = {
     REPORTS: 'sagip_reports',
     MESSAGES: 'sagip_messages',
     NOTIFICATIONS: 'sagip_notifs',
-    CALLS: 'sagip_calls'
+    CALLS: 'sagip_calls',
+    DELETED_CHATS: 'sagip_deleted_chats'
 };
 
 const DEMO_STATUSES = [
@@ -40,18 +42,25 @@ function advanceComplaintStatuses() {
         if (!report.demoProgressStartedAt || !Number.isInteger(report.progressIndex)) return;
 
         const elapsedSeconds = (now - new Date(report.demoProgressStartedAt).getTime()) / 1000;
-        while (report.progressIndex + 1 < DEMO_STATUSES.length &&
-               elapsedSeconds >= DEMO_STATUSES[report.progressIndex + 1].afterSeconds) {
+
+        while (
+            report.progressIndex + 1 < DEMO_STATUSES.length &&
+            elapsedSeconds >= DEMO_STATUSES[report.progressIndex + 1].afterSeconds
+        ) {
             report.progressIndex += 1;
+
             const stage = DEMO_STATUSES[report.progressIndex];
+
             const stageTime = new Date(
                 new Date(report.demoProgressStartedAt).getTime() + stage.afterSeconds * 1000
             ).toISOString();
+
             const updateId = `${report.id}-${report.progressIndex}`;
             const updateMessage = `${report.reference} — ${stage.message}`;
 
             report.status = stage.status;
             report.updatedAt = stageTime;
+
             notifications.unshift({
                 id: updateId,
                 title: 'Complaint Status Update',
@@ -71,6 +80,7 @@ function advanceComplaintStatuses() {
                     statusUpdateId: updateId,
                     time: stageTime
                 });
+
                 messagesChanged = true;
             }
 
@@ -82,6 +92,7 @@ function advanceComplaintStatuses() {
     if (reportsChanged) saveData(STORAGE_KEYS.REPORTS, reports);
     if (notificationsChanged) saveData(STORAGE_KEYS.NOTIFICATIONS, notifications);
     if (messagesChanged) saveData(STORAGE_KEYS.MESSAGES, messages);
+
     return reportsChanged;
 }
 
@@ -96,8 +107,21 @@ function loadReports() {
     advanceComplaintStatuses();
 
     const searchQuery = searchInput.value.toLowerCase();
+
+    // Load all report receipts. Do not delete or modify this list.
     const reports = loadData(STORAGE_KEYS.REPORTS);
-    const filtered = reports.filter(report =>
+
+    // Load IDs of chats that the user has deleted.
+    const deletedChats = loadData(STORAGE_KEYS.DELETED_CHATS)
+        .map(id => String(id));
+
+    // Hide deleted chats from the Complaints page only.
+    const visibleComplaints = reports.filter(report =>
+        !deletedChats.includes(String(report.id))
+    );
+
+    // Apply the search to the remaining visible complaints.
+    const filtered = visibleComplaints.filter(report =>
         !searchQuery ||
         (report.reference || '').toLowerCase().includes(searchQuery) ||
         (report.category || '').toLowerCase().includes(searchQuery) ||
@@ -105,12 +129,13 @@ function loadReports() {
     );
 
     if (filtered.length === 0) {
-        container.innerHTML = '<p>No reports found.</p>';
+        container.innerHTML = '<p>No complaints found.</p>';
         return;
     }
 
     container.innerHTML = filtered.map(report => `
-        <div class="report-item" onclick="location.href='chat.html?id=${encodeURIComponent(report.id)}'">
+        <div class="report-item"
+             onclick="location.href='chat.html?id=${encodeURIComponent(report.id)}'">
             <strong>${report.category || 'Complaint'}</strong><br>
             Ref: ${report.reference || 'Not available'}<br>
             Status: ${report.status || 'Received'}<br>
@@ -118,4 +143,3 @@ function loadReports() {
         </div>
     `).join('');
 }
-

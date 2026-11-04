@@ -6,14 +6,18 @@ const cors = require("cors");
 const { Pool } = require("pg");
 const axios = require("axios");
 const crypto = require("crypto");
+const multer = require("multer");
 
 const app = express();
-const PORT = 3000;
+const PORT = 4000;
 
 // Configure CORS once, before all API routes.
 app.use(cors({
-    origin: "http://127.0.0.1:5500",
-    methods: ["GET", "POST", "OPTIONS"],
+    origin: [
+        "http://127.0.0.1:5500",
+        "http://127.0.0.1:5501"
+    ],
+    methods: ["GET", "POST", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type"]
 }));
 
@@ -40,7 +44,6 @@ function hashOtp(mobileNumber, otp) {
         .update(`${mobileNumber}:${otp}`)
         .digest("hex");
 }
-
 
 function hashPasscode(passcode) {
     return new Promise((resolve, reject) => {
@@ -87,6 +90,15 @@ const pool = new Pool({
     password: process.env.DB_PASSWORD
 });
 
+// Configure report attachment uploads.
+const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: {
+        fileSize: 10 * 1024 * 1024,
+        files: 5
+    }
+});
+
 // Check that the backend is running.
 app.get("/api/health", (req, res) => {
     res.json({
@@ -115,9 +127,9 @@ app.get("/api/db-health", async (req, res) => {
     }
 });
 
-// Check whether a mobile number belongs to an active, verified account
+// Check whether a mobile number belongs to an active, verified account.
 app.post("/api/auth/check-account", async (req, res) => {
-    const { mobileNumber } = req.body;  
+    const { mobileNumber } = req.body;
 
     if (!mobileNumber || !/^09\d{9}$/.test(mobileNumber)) {
         return res.status(400).json({
@@ -162,7 +174,7 @@ app.post("/api/auth/check-account", async (req, res) => {
   Request a registration OTP.
   Note: SMS delivery uses real provider credits, so don't test with
   a real phone number until the route's safeguards have been reviewed.
- */
+*/
 app.post("/api/auth/send-otp", async (req, res) => {
     const { firstName, lastName, birthday, mobileNumber } = req.body;
 
@@ -261,7 +273,6 @@ app.post("/api/auth/send-otp", async (req, res) => {
         try {
             await sendOtpSms(mobileNumber, otp);
         } catch (smsError) {
-            
             console.error("SMS delivery failed:", smsError.message);
 
             return res.status(502).json({
@@ -284,12 +295,10 @@ app.post("/api/auth/send-otp", async (req, res) => {
     }
 });
 
-
- // Verify the OTP and create the account only after successful verification.
+// Verify the OTP and create the account only after successful verification.
 app.post("/api/auth/verify-otp", async (req, res) => {
     const { mobileNumber, otp, passcode } = req.body;
 
-    // Validate the submitted mobile number and OTP.
     if (
         typeof mobileNumber !== "string" ||
         !/^09\d{9}$/.test(mobileNumber) ||
@@ -302,7 +311,6 @@ app.post("/api/auth/verify-otp", async (req, res) => {
         });
     }
 
-    // Validate the five-digit passcode.
     if (
         typeof passcode !== "string" ||
         !/^\d{5}$/.test(passcode)
@@ -314,7 +322,6 @@ app.post("/api/auth/verify-otp", async (req, res) => {
     }
 
     try {
-        // Find the pending registration.
         const result = await pool.query(
             `SELECT first_name, last_name, birthday, otp_hash,
                     expires_at, attempts
@@ -332,7 +339,6 @@ app.post("/api/auth/verify-otp", async (req, res) => {
 
         const pending = result.rows[0];
 
-        // Enforce the attempt limit.
         if (pending.attempts >= 5) {
             await pool.query(
                 "DELETE FROM registration_otps WHERE mobile_number = $1",
@@ -345,7 +351,6 @@ app.post("/api/auth/verify-otp", async (req, res) => {
             });
         }
 
-        // Reject expired codes.
         if (new Date(pending.expires_at).getTime() <= Date.now()) {
             await pool.query(
                 "DELETE FROM registration_otps WHERE mobile_number = $1",
@@ -358,7 +363,6 @@ app.post("/api/auth/verify-otp", async (req, res) => {
             });
         }
 
-        // Compare OTP hashes without a normal string comparison.
         const expectedHash = Buffer.from(pending.otp_hash, "hex");
         const submittedHash = Buffer.from(
             hashOtp(mobileNumber, otp),
@@ -389,14 +393,12 @@ app.post("/api/auth/verify-otp", async (req, res) => {
             });
         }
 
-        // Create the user only after successful verification.
         const passcodeHash = await hashPasscode(passcode);
         const client = await pool.connect();
 
         try {
             await client.query("BEGIN");
 
-            // Lock and recheck the pending code to reduce race conditions.
             const locked = await client.query(
                 `SELECT mobile_number
                  FROM registration_otps
@@ -417,13 +419,12 @@ app.post("/api/auth/verify-otp", async (req, res) => {
                 });
             }
 
-            // TODO: Hash the passcode securely and save it in passcode_hash
-            // before enabling registration in the frontend.
+            // Store the securely hashed passcode.
             await client.query(
                 `INSERT INTO users
                     (first_name, last_name, birthday, mobile_number,
-                    is_mobile_verified, passcode_hash)
-                VALUES ($1, $2, $3, $4, TRUE, $5)`,
+                     is_mobile_verified, passcode_hash)
+                 VALUES ($1, $2, $3, $4, TRUE, $5)`,
                 [
                     pending.first_name,
                     pending.last_name,
@@ -564,6 +565,256 @@ app.post("/api/auth/login", async (req, res) => {
         return res.status(500).json({
             success: false,
             message: "Unable to sign in right now. Please try again."
+        });
+    }
+});
+
+// Create a report and save its attachments in PostgreSQL.
+app.post("/api/reports", upload.array("attachments", 5), async (req, res) => {
+    const {
+        name,
+        contact,
+        followup,
+        reportType,
+        category,
+        categoryOther,
+        description,
+        address,
+        barangay
+    } = req.body;
+
+    if (
+        typeof reportType !== "string" || !reportType.trim() ||
+        typeof category !== "string" || !category.trim() ||
+        typeof description !== "string" || !description.trim()
+    ) {
+        return res.status(400).json({
+            success: false,
+            message: "Please complete the required report fields."
+        });
+    }
+
+    const optionalFields = [
+        ["name", name, 150],
+        ["contact", contact, 30],
+        ["followup", followup, 30],
+        ["categoryOther", categoryOther, 150],
+        ["address", address, 10000],
+        ["barangay", barangay, 150]
+    ];
+
+    for (const [field, value, maxLength] of optionalFields) {
+        if (
+            value !== undefined &&
+            (typeof value !== "string" || value.length > maxLength)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: `The ${field} field is invalid or too long.`
+            });
+        }
+    }
+
+    if (
+        reportType.length > 50 ||
+        category.length > 100 ||
+        description.length > 20000
+    ) {
+        return res.status(400).json({
+            success: false,
+            message: "One or more report fields are too long."
+        });
+    }
+
+    const files = req.files || [];
+
+    const allowedMimeTypes = new Set([
+        "image/jpeg", "image/png", "image/gif", "image/webp",
+        "video/mp4", "video/webm", "video/quicktime",
+        "application/pdf",
+        "application/msword",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.ms-excel",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.ms-powerpoint",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "text/plain", "text/csv",
+        "application/zip", "application/x-zip-compressed"
+    ]);
+
+    for (const file of files) {
+        if (!allowedMimeTypes.has(file.mimetype)) {
+            return res.status(400).json({
+                success: false,
+                message: `The file type of "${file.originalname}" is not supported.`
+            });
+        }
+    }
+
+    const client = await pool.connect();
+
+    try {
+        await client.query("BEGIN");
+
+        const year = new Date().getFullYear();
+        const reference =
+            `CN-${year}-${crypto.randomBytes(5).toString("hex").toUpperCase()}`;
+
+        const reportResult = await client.query(
+            `INSERT INTO public.reports (
+                reference, name, contact, followup,
+                report_type, category, category_other,
+                description, address, barangay
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+            RETURNING id, reference, status, created_at`,
+            [
+                reference,
+                name?.trim() || null,
+                contact?.trim() || null,
+                followup?.trim() || null,
+                reportType.trim(),
+                category.trim(),
+                categoryOther?.trim() || null,
+                description.trim(),
+                address?.trim() || null,
+                barangay?.trim() || null
+            ]
+        );
+
+        const report = reportResult.rows[0];
+
+        for (const file of files) {
+            await client.query(
+                `INSERT INTO public.report_attachments (
+                    report_id, original_name, mime_type,
+                    file_size, file_data
+                )
+                VALUES ($1, $2, $3, $4, $5)`,
+                [
+                    report.id,
+                    file.originalname,
+                    file.mimetype,
+                    file.size,
+                    file.buffer
+                ]
+            );
+        }
+
+        await client.query("COMMIT");
+
+        return res.status(201).json({
+            success: true,
+            message: "Report submitted successfully.",
+            report: {
+                ...report,
+                attachments: files.map(file => ({
+                    name: file.originalname,
+                    type: file.mimetype,
+                    size: file.size
+                }))
+            }
+        });
+    } catch (error) {
+        await client.query("ROLLBACK");
+        console.error("Report submission failed:", error.message);
+
+        return res.status(500).json({
+            success: false,
+            message: "The report could not be saved. Please try again."
+        });
+    } finally {
+        client.release();
+    }
+});
+
+// Retrieve all reports and their attachment details from PostgreSQL.
+app.get("/api/reports", async (req, res) => {
+    try {
+        const result = await pool.query(`
+            SELECT
+                r.id,
+                r.reference,
+                r.name,
+                r.contact,
+                r.followup,
+                r.report_type AS "reportType",
+                r.category,
+                r.category_other AS "categoryOther",
+                r.description,
+                r.address,
+                r.barangay,
+                r.status,
+                r.created_at AS timestamp,
+                COALESCE(
+                    json_agg(
+                        json_build_object(
+                            'id', a.id,
+                            'name', a.original_name,
+                            'type', a.mime_type,
+                            'size', a.file_size
+                        )
+                    ) FILTER (WHERE a.id IS NOT NULL),
+                    '[]'
+                ) AS media
+            FROM public.reports r
+            LEFT JOIN public.report_attachments a
+                ON a.report_id = r.id
+            GROUP BY r.id
+            ORDER BY r.created_at DESC
+        `);
+
+        return res.json({
+            success: true,
+            reports: result.rows
+        });
+    } catch (error) {
+        console.error("Get reports error:", error.message);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to retrieve reports."
+        });
+    }
+});
+
+// Delete a report from PostgreSQL.
+// Its attachment records are also deleted through ON DELETE CASCADE.
+app.delete("/api/reports/:id", async (req, res) => {
+    try {
+        const reportId = Number(req.params.id);
+
+        if (!Number.isInteger(reportId) || reportId <= 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid report ID."
+            });
+        }
+
+        const result = await pool.query(
+            `DELETE FROM public.reports
+             WHERE id = $1
+             RETURNING id`,
+            [reportId]
+        );
+
+        if (result.rowCount === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "Report not found."
+            });
+        }
+
+        return res.json({
+            success: true,
+            message: "Report deleted successfully."
+        });
+    } catch (error) {
+        console.error("Delete report error:", error.message);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to delete report."
         });
     }
 });
