@@ -38,6 +38,7 @@
 
     <script>
         const REPORTS_KEY = "sagip_reports";
+        let requestedEditId = new URLSearchParams(location.search).get("edit");
 
         // Reads saved complaint reports from localStorage.
         function loadSavedReports() {
@@ -72,6 +73,49 @@
             return Number.isNaN(date.getTime())
                 ? "Date not available"
                 : date.toLocaleString();
+        }
+
+        function renderEditForm(report) {
+            const reportTypes = ["Direct", "Witness Reporting", "Representative", "Anonymous"];
+            const categories = [
+                "Noise Complaint", "Waste Management", "Road and Infrastructure",
+                "Water and Drainage", "Public Safety", "Environmental Concern",
+                "Disaster or Emergency Hazard", "Other"
+            ];
+            const selectedCategory = report.categoryChoice || report.category || "";
+
+            return `
+                <form class="edit-report-form" data-report-id="${escapeHTML(report.id)}" hidden>
+                    <h3>Edit Complaint Details</h3>
+                    <label>Name</label>
+                    <input name="name" type="text" maxlength="150" value="${escapeHTML(report.name === "Anonymous" ? "" : report.name || "")}">
+                    <label>Contact number</label>
+                    <input name="contact" type="tel" maxlength="30" value="${escapeHTML(report.contact || "")}">
+                    <label>Preferred follow-up</label>
+                    <select name="followup" required>
+                        ${["Phone Call", "SMS", "Message"].map(option => `<option${(report.followup || "SMS") === option ? " selected" : ""}>${option}</option>`).join("")}
+                    </select>
+                    <label>Report type</label>
+                    <select name="reportType" required>
+                        ${reportTypes.map(option => `<option${(report.reportType || "Direct") === option ? " selected" : ""}>${option}</option>`).join("")}
+                    </select>
+                    <label>Category</label>
+                    <select name="category" required>
+                        ${categories.map(option => `<option value="${escapeHTML(option)}"${selectedCategory === option ? " selected" : ""}>${escapeHTML(option)}</option>`).join("")}
+                    </select>
+                    <label>Other category (if applicable)</label>
+                    <input name="categoryOther" type="text" maxlength="150" value="${escapeHTML(report.categoryOther || "")}">
+                    <label>Description</label>
+                    <textarea name="description" rows="5" maxlength="20000" required>${escapeHTML(report.description || "")}</textarea>
+                    <label>Incident address</label>
+                    <input name="address" type="text" maxlength="10000" value="${escapeHTML(report.address || "")}">
+                    <label>Barangay / Area</label>
+                    <input name="barangay" type="text" maxlength="150" value="${escapeHTML(report.barangay || "")}">
+                    <button type="submit">Save Changes</button>
+                    <button type="button" class="cancel-edit-button">Cancel</button>
+                    <p class="edit-report-message" role="status" aria-live="polite"></p>
+                </form>
+            `;
         }
 
         // Filters and displays complaint receipts.
@@ -133,6 +177,12 @@
                                     ${escapeHTML(report.status || "Received")}
                                 </span>
 
+                                ${(report.status || "Received") === "Received" ? `
+                                    <button type="button" class="edit-report-button" data-report-id="${escapeHTML(report.id)}">
+                                        Edit Complaint
+                                    </button>
+                                ` : ""}
+
                                 <button
                                     type="button"
                                     class="delete-report-button"
@@ -188,74 +238,38 @@
                             Download Receipt
                         </button>
 
+                        ${(report.status || "Received") === "Received" ? renderEditForm(report) : ""}
+
                     </article>
                 `;
             }).join("");
+
+            if (requestedEditId) {
+                const editForm = Array.from(container.querySelectorAll(".edit-report-form"))
+                    .find(form => form.dataset.reportId === requestedEditId);
+                if (editForm) {
+                    editForm.hidden = false;
+                } else if (loadSavedReports().some(report => String(report.id) === requestedEditId)) {
+                    alert("This complaint can only be edited while its status is Received.");
+                }
+                requestedEditId = null;
+            }
         }
 
-        // Deletes a report from PostgreSQL.
-        async function deleteReport(reportId) {
-            console.log("DELETE FUNCTION CALLED. Report ID:", reportId);
-
+        // Deletes a saved report.
+        function deleteReport(reportId) {
             const confirmed = confirm(
                 "Are you sure you want to delete this report?"
             );
 
             if (!confirmed) return;
 
-            console.log("Confirmation accepted. Sending DELETE request...");
-
-            try {
-                const response = await fetch(
-                    `http://localhost:4000/api/reports/${encodeURIComponent(reportId)}`,
-                    {
-                        method: "DELETE"
-                    }
-                );
-
-                console.log("DELETE response status:", response.status);
-
-                const responseText = await response.text();
-
-                console.log("DELETE response body:", responseText);
-
-                let result = {};
-
-                try {
-                    result = responseText ? JSON.parse(responseText) : {};
-                } catch {
-                    result = {};
-                }
-
-                if (!response.ok) {
-                    throw new Error(
-                        result.error ||
-                        result.message ||
-                        `Delete failed with status ${response.status}.`
-                    );
-                }
-
-                // Update localStorage only after backend confirms deletion.
-                const updatedReports = loadSavedReports().filter(report =>
-                    String(report.id) !== String(reportId)
-                );
-
-                localStorage.setItem(
-                    REPORTS_KEY,
-                    JSON.stringify(updatedReports)
-                );
-
-                renderReceipts();
-
-                console.log("Report successfully deleted from PostgreSQL.");
-
-                alert("Report successfully deleted from the database.");
-
-            } catch (error) {
-                console.error("DELETE ERROR:", error);
-
-                alert("Delete failed: " + error.message);
-            }
+            const updatedReports = loadSavedReports().filter(report =>
+                String(report.id) !== String(reportId)
+            );
+            localStorage.setItem(REPORTS_KEY, JSON.stringify(updatedReports));
+            renderReceipts();
+            alert("Report deleted.");
         }
 
         // Downloads a PDF receipt.
@@ -327,9 +341,23 @@
         document.getElementById("report-search")
             .addEventListener("input", renderReceipts);
 
-        // Handle download and delete button clicks.
+        // Handle edit, download, and delete actions.
         document.getElementById("report-receipts")
             .addEventListener("click", function(event) {
+
+                const editButton = event.target.closest(".edit-report-button");
+                if (editButton) {
+                    const form = Array.from(document.querySelectorAll(".edit-report-form"))
+                        .find(item => item.dataset.reportId === editButton.dataset.reportId);
+                    if (form) form.hidden = !form.hidden;
+                    return;
+                }
+
+                const cancelButton = event.target.closest(".cancel-edit-button");
+                if (cancelButton) {
+                    cancelButton.closest(".edit-report-form").hidden = true;
+                    return;
+                }
 
                 const downloadButton = event.target.closest(
                     ".download-receipt-button"
@@ -360,8 +388,60 @@
                 }
             });
 
+        document.getElementById("report-receipts")
+            .addEventListener("submit", async event => {
+                const form = event.target.closest(".edit-report-form");
+                if (!form) return;
+                event.preventDefault();
+
+                advanceComplaintStatuses();
+                const reportId = form.dataset.reportId;
+                const reports = loadSavedReports();
+                const report = reports.find(item => String(item.id) === String(reportId));
+                const message = form.querySelector(".edit-report-message");
+                if (!report || (report.status || "Received") !== "Received") {
+                    alert("This complaint can only be edited while its status is Received.");
+                    renderReceipts();
+                    return;
+                }
+
+                const values = Object.fromEntries(new FormData(form).entries());
+                const payload = {
+                    ...values,
+                    categoryOther: values.category === "Other" ? values.categoryOther.trim() : ""
+                };
+                message.textContent = "Saving changes…";
+
+                try {
+                    Object.assign(report, {
+                        name: payload.name.trim() || "Anonymous",
+                        contact: payload.contact.trim() || "Not provided",
+                        followup: payload.followup,
+                        reportType: payload.reportType,
+                        categoryChoice: payload.category,
+                        categoryOther: payload.categoryOther,
+                        category: payload.category === "Other" && payload.categoryOther
+                            ? `Other: ${payload.categoryOther}`
+                            : payload.category,
+                        description: payload.description.trim(),
+                        address: payload.address.trim(),
+                        barangay: payload.barangay.trim(),
+                        location: [payload.address.trim(), payload.barangay.trim()].filter(Boolean).join(", "),
+                        lastEditedAt: new Date().toISOString()
+                    });
+                    localStorage.setItem(REPORTS_KEY, JSON.stringify(reports));
+                    renderReceipts();
+                } catch (error) {
+                    message.textContent = error.message || "Could not save the complaint details.";
+                }
+            });
+
         // Initial display.
         renderReceipts();
+
+        setInterval(() => {
+            if (advanceComplaintStatuses()) renderReceipts();
+        }, 5000);
     </script>
 </body>
 </html>

@@ -15,7 +15,7 @@ const DEMO_STATUSES = [
     },
     {
         status: 'Under Review',
-        afterSeconds: 15,
+        afterSeconds: 35,
         message: 'Barangay staff are reviewing your complaint.'
     },
     {

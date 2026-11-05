@@ -28,6 +28,65 @@
             <strong id="chat-reference">Loading...</strong>
         </p>
 
+        <button type="button" class="secondary"
+                id="edit-complaint-button" hidden>
+            Edit Complaint
+        </button>
+
+        <section id="edit-complaint-panel" hidden aria-labelledby="edit-complaint-heading">
+            <h2 id="edit-complaint-heading">Edit Complaint Details</h2>
+            <form id="edit-complaint-form">
+                <label for="edit-name">Name</label>
+                <input id="edit-name" name="name" type="text" maxlength="150">
+
+                <label for="edit-contact">Contact number</label>
+                <input id="edit-contact" name="contact" type="tel" maxlength="30">
+
+                <label for="edit-followup">Preferred follow-up</label>
+                <select id="edit-followup" name="followup" required>
+                    <option>Phone Call</option>
+                    <option>SMS</option>
+                    <option>Message</option>
+                </select>
+
+                <label for="edit-report-type">Report type</label>
+                <select id="edit-report-type" name="reportType" required>
+                    <option>Direct</option>
+                    <option>Witness Reporting</option>
+                    <option>Representative</option>
+                    <option>Anonymous</option>
+                </select>
+
+                <label for="edit-category">Category</label>
+                <select id="edit-category" name="category" required>
+                    <option>Noise Complaint</option>
+                    <option>Waste Management</option>
+                    <option>Road and Infrastructure</option>
+                    <option>Water and Drainage</option>
+                    <option>Public Safety</option>
+                    <option>Environmental Concern</option>
+                    <option>Disaster or Emergency Hazard</option>
+                    <option>Other</option>
+                </select>
+
+                <label for="edit-category-other">Other category (if applicable)</label>
+                <input id="edit-category-other" name="categoryOther" type="text" maxlength="150">
+
+                <label for="edit-description">Description</label>
+                <textarea id="edit-description" name="description" rows="5" maxlength="20000" required></textarea>
+
+                <label for="edit-address">Incident address</label>
+                <input id="edit-address" name="address" type="text" maxlength="10000">
+
+                <label for="edit-barangay">Barangay / Area</label>
+                <input id="edit-barangay" name="barangay" type="text" maxlength="150">
+
+                <button type="submit">Save Changes</button>
+                <button type="button" class="secondary" id="cancel-edit-complaint">Cancel</button>
+                <p id="edit-complaint-message" role="status" aria-live="polite"></p>
+            </form>
+        </section>
+
         <section id="chat-messages-box" class="chat-messages">
             <p>Loading messages...</p>
         </section>
@@ -51,7 +110,7 @@
         const DELETED_CHATS_KEY = "sagip_deleted_chats";
 
         const params = new URLSearchParams(location.search);
-        const reportId = Number(params.get("id"));
+        const reportId = params.get("id");
 
         // Reads saved JSON data from localStorage, returning an empty list if it cannot be read.
         function getData(key) {
@@ -82,7 +141,7 @@
         // Finds the complaint whose ID is in the current page URL.
         function getReport() {
             return getData(REPORTS_KEY).find(
-                report => Number(report.id) === reportId
+                report => String(report.id) === String(reportId)
             );
         }
 
@@ -220,8 +279,16 @@
 
                 document.getElementById("chat-form").hidden = true;
                 document.getElementById("delete-report-button").disabled = true;
+                document.getElementById("edit-complaint-button").hidden = true;
+                document.getElementById("edit-complaint-panel").hidden = true;
 
                 return;
+            }
+
+            const editButton = document.getElementById("edit-complaint-button");
+            editButton.hidden = (report.status || "Received") !== "Received";
+            if (editButton.hidden) {
+                document.getElementById("edit-complaint-panel").hidden = true;
             }
 
             document.getElementById("chat-title").textContent =
@@ -231,7 +298,7 @@
                 report.reference || "Not available";
 
             const messages = getData(MESSAGES_KEY).filter(
-                message => Number(message.reportId) === reportId
+                message => String(message.reportId) === String(reportId)
             );
 
             const box = document.getElementById("chat-messages-box");
@@ -291,6 +358,94 @@
             }
         }
 
+        document.getElementById("edit-complaint-button").addEventListener("click", function() {
+            advanceComplaintStatuses();
+            const report = getReport();
+            if (!report || (report.status || "Received") !== "Received") {
+                alert("This complaint can only be edited while its status is Received.");
+                loadChat();
+                return;
+            }
+
+            document.getElementById("edit-name").value = report.name === "Anonymous" ? "" : report.name || "";
+            document.getElementById("edit-contact").value = report.contact === "Not provided" ? "" : report.contact || "";
+            document.getElementById("edit-followup").value = report.followup || "SMS";
+            document.getElementById("edit-report-type").value = report.reportType || "Direct";
+            document.getElementById("edit-category").value = report.categoryChoice || report.category || "";
+            document.getElementById("edit-category-other").value = report.categoryOther || "";
+            document.getElementById("edit-description").value = report.description || "";
+            document.getElementById("edit-address").value = report.address || "";
+            document.getElementById("edit-barangay").value = report.barangay || "";
+            document.getElementById("edit-complaint-message").textContent = "";
+            const panel = document.getElementById("edit-complaint-panel");
+            panel.hidden = false;
+            panel.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+
+        document.getElementById("cancel-edit-complaint").addEventListener("click", () => {
+            document.getElementById("edit-complaint-panel").hidden = true;
+        });
+
+        document.getElementById("edit-complaint-form").addEventListener("submit", event => {
+            event.preventDefault();
+            advanceComplaintStatuses();
+
+            const report = getReport();
+            const message = document.getElementById("edit-complaint-message");
+            if (!report || (report.status || "Received") !== "Received") {
+                message.textContent = "This complaint can only be edited while its status is Received.";
+                document.getElementById("edit-complaint-panel").hidden = true;
+                loadChat();
+                return;
+            }
+
+            const values = Object.fromEntries(
+                new FormData(event.currentTarget).entries()
+            );
+            const reports = getData(REPORTS_KEY);
+            const reportIndex = reports.findIndex(item =>
+                String(item.id) === String(reportId)
+            );
+            if (reportIndex < 0) {
+                message.textContent = "This complaint could not be found.";
+                return;
+            }
+
+            const categoryOther = values.category === "Other"
+                ? values.categoryOther.trim()
+                : "";
+            Object.assign(reports[reportIndex], {
+                name: values.name.trim() || "Anonymous",
+                contact: values.contact.trim() || "Not provided",
+                followup: values.followup,
+                reportType: values.reportType,
+                categoryChoice: values.category,
+                categoryOther,
+                category: values.category === "Other" && categoryOther
+                    ? `Other: ${categoryOther}`
+                    : values.category,
+                description: values.description.trim(),
+                address: values.address.trim(),
+                barangay: values.barangay.trim(),
+                location: [values.address.trim(), values.barangay.trim()].filter(Boolean).join(", "),
+                lastEditedAt: new Date().toISOString()
+            });
+            saveData(REPORTS_KEY, reports);
+
+            const messages = getData(MESSAGES_KEY);
+            messages.push({
+                reportId,
+                sender: "system",
+                text: "Complaint details were updated.",
+                time: new Date().toISOString()
+            });
+            saveData(MESSAGES_KEY, messages);
+
+            document.getElementById("edit-complaint-panel").hidden = true;
+            document.getElementById("chat-title").textContent = reports[reportIndex].category;
+            loadChat();
+        });
+
         // ========== SEND MESSAGE ==========
         document.getElementById("chat-form").addEventListener(
             "submit",
@@ -345,7 +500,7 @@
 
                 // Delete only messages belonging to this report.
                 const messages = getData(MESSAGES_KEY).filter(
-                    message => Number(message.reportId) !== reportId
+                    message => String(message.reportId) !== String(reportId)
                 );
 
                 saveData(MESSAGES_KEY, messages);
@@ -353,7 +508,7 @@
                 // Mark this chat as deleted.
                 const deletedChats = getData(DELETED_CHATS_KEY);
 
-                if (!deletedChats.some(id => Number(id) === reportId)) {
+                if (!deletedChats.some(id => String(id) === String(reportId))) {
                     deletedChats.push(reportId);
                 }
 

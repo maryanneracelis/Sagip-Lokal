@@ -48,20 +48,46 @@
             const box = document.getElementById('notifications-box');
             notifications.sort((a, b) => new Date(b.time || 0) - new Date(a.time || 0));
 
+            let assignedIds = false;
+            notifications.forEach((notification, index) => {
+                if (!notification.id) {
+                    notification.id = `notification-${Date.now()}-${index}`;
+                    assignedIds = true;
+                }
+            });
+            if (assignedIds) saveData(NOTIFICATIONS_KEY, notifications);
+
             if (notifications.length === 0) {
                 box.innerHTML = '<p>No notifications yet.</p>';
                 return;
             }
 
             box.innerHTML = notifications.map(notification => `
-                <article class="notification">
+                <article class="notification ${notification.read === true ? '' : 'unread'}">
                     <h3>${escapeHTML(notification.title || 'Notification')}</h3>
                     <p>${escapeHTML(notification.message || '')}</p>
                     ${notification.status ? `<p><strong>Status:</strong> ${escapeHTML(notification.status)}</p>` : ''}
                     <small>${escapeHTML(notification.time ? new Date(notification.time).toLocaleString() : '')}</small>
+                    ${notification.read === true
+                        ? '<p><small>Read</small></p>'
+                        : `<button type="button" class="mark-read-button" data-notification-id="${escapeHTML(notification.id)}">Mark as read</button>`}
                 </article>
             `).join('');
         }
+
+        document.getElementById('notifications-box').addEventListener('click', event => {
+            const button = event.target.closest('.mark-read-button');
+            if (!button) return;
+
+            const notificationId = button.dataset.notificationId;
+            const notifications = loadData(NOTIFICATIONS_KEY);
+            const notification = notifications.find(item => String(item.id) === notificationId);
+            if (!notification) return;
+
+            notification.read = true;
+            saveData(NOTIFICATIONS_KEY, notifications);
+            loadNotifications();
+        });
 
         loadNotifications();
         setInterval(loadNotifications, 5000);

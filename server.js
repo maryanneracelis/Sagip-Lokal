@@ -14,10 +14,12 @@ const PORT = 4000;
 // Configure CORS once, before all API routes.
 app.use(cors({
     origin: [
+        "http://localhost:5500",
+        "http://localhost:5501",
         "http://127.0.0.1:5500",
         "http://127.0.0.1:5501"
     ],
-    methods: ["GET", "POST", "DELETE", "OPTIONS"],
+    methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type"]
 }));
 
@@ -56,6 +58,32 @@ function hashPasscode(passcode) {
 
             resolve(
                 `${salt.toString("hex")}:${derivedKey.toString("hex")}`
+            );
+        });
+    });
+}
+
+function verifyPasscode(passcode, storedHash) {
+    if (typeof storedHash !== "string") return Promise.resolve(false);
+
+    const [saltHex, hashHex] = storedHash.split(":");
+    if (
+        !saltHex ||
+        !hashHex ||
+        !/^[a-f0-9]{32}$/i.test(saltHex) ||
+        !/^[a-f0-9]{128}$/i.test(hashHex)
+    ) {
+        return Promise.resolve(false);
+    }
+
+    return new Promise((resolve, reject) => {
+        crypto.scrypt(passcode, Buffer.from(saltHex, "hex"), 64, (error, derivedKey) => {
+            if (error) return reject(error);
+
+            const expectedHash = Buffer.from(hashHex, "hex");
+            resolve(
+                expectedHash.length === derivedKey.length &&
+                crypto.timingSafeEqual(expectedHash, derivedKey)
             );
         });
     });
@@ -569,6 +597,87 @@ app.post("/api/auth/login", async (req, res) => {
     }
 });
 
+// Update a registered account's profile after verifying its current five-digit passcode.
+app.patch("/api/account/profile", async (req, res) => {
+    const { mobileNumber, firstName, lastName, newMobileNumber } = req.body;
+
+    if (
+        typeof mobileNumber !== "string" || !/^09\d{9}$/.test(mobileNumber) ||
+        typeof firstName !== "string" || !firstName.trim() || firstName.trim().length > 100 ||
+        typeof lastName !== "string" || !lastName.trim() || lastName.trim().length > 100 ||
+        typeof newMobileNumber !== "string" || !/^09\d{9}$/.test(newMobileNumber)
+    ) {
+        return res.status(400).json({ success: false, message: "Enter valid account details and an 11-digit contact number." });
+    }
+
+    try {
+        const account = await pool.query(
+            `SELECT id FROM users
+             WHERE mobile_number = $1
+               AND is_mobile_verified = TRUE
+               AND account_status = 'active'
+             LIMIT 1`,
+            [mobileNumber]
+        );
+
+        if (!account.rows.length) {
+            return res.status(404).json({ success: false, message: "Account could not be found." });
+        }
+
+        const updated = await pool.query(
+            `UPDATE users
+             SET first_name = $1, last_name = $2, mobile_number = $3
+             WHERE id = $4
+             RETURNING first_name, last_name, mobile_number`,
+            [firstName.trim(), lastName.trim(), newMobileNumber, account.rows[0].id]
+        );
+
+        return res.json({ success: true, message: "Profile updated successfully.", profile: updated.rows[0] });
+    } catch (error) {
+        if (error.code === "23505") {
+            return res.status(409).json({ success: false, message: "That contact number is already registered." });
+        }
+        console.error("Profile update failed:", error.message);
+        return res.status(500).json({ success: false, message: "Unable to update the profile right now." });
+    }
+});
+
+// Change a registered account's five-digit passcode after checking the current one.
+app.patch("/api/account/passcode", async (req, res) => {
+    const { mobileNumber, currentPasscode, newPasscode } = req.body;
+
+    if (
+        typeof mobileNumber !== "string" || !/^09\d{9}$/.test(mobileNumber) ||
+        typeof currentPasscode !== "string" || !/^\d{5}$/.test(currentPasscode) ||
+        typeof newPasscode !== "string" || !/^\d{5}$/.test(newPasscode)
+    ) {
+        return res.status(400).json({ success: false, message: "Enter a valid registered number and five-digit passcodes." });
+    }
+
+    try {
+        const account = await pool.query(
+            `SELECT id, passcode_hash FROM users
+             WHERE mobile_number = $1
+               AND is_mobile_verified = TRUE
+               AND account_status = 'active'
+             LIMIT 1`,
+            [mobileNumber]
+        );
+
+        if (!account.rows.length || !(await verifyPasscode(currentPasscode, account.rows[0].passcode_hash))) {
+            return res.status(401).json({ success: false, message: "Invalid registered number or current passcode." });
+        }
+
+        const passcodeHash = await hashPasscode(newPasscode);
+        await pool.query("UPDATE users SET passcode_hash = $1 WHERE id = $2", [passcodeHash, account.rows[0].id]);
+
+        return res.json({ success: true, message: "Passcode updated successfully." });
+    } catch (error) {
+        console.error("Passcode update failed:", error.message);
+        return res.status(500).json({ success: false, message: "Unable to update the passcode right now." });
+    }
+});
+
 // Create a report and save its attachments in PostgreSQL.
 app.post("/api/reports", upload.array("attachments", 5), async (req, res) => {
     const {
@@ -775,6 +884,68 @@ app.get("/api/reports", async (req, res) => {
             success: false,
             message: "Unable to retrieve reports."
         });
+    }
+});
+
+// Update report details only while it remains Received (first 35 seconds).
+app.patch("/api/reports/:id", async (req, res) => {
+    const reportId = Number(req.params.id);
+    const {
+        name, contact, followup, reportType, category,
+        categoryOther, description, address, barangay
+    } = req.body;
+
+    if (!Number.isInteger(reportId) || reportId <= 0) {
+        return res.status(400).json({ success: false, message: "Invalid report ID." });
+    }
+    if (
+        typeof reportType !== "string" || !reportType.trim() || reportType.length > 50 ||
+        typeof category !== "string" || !category.trim() || category.length > 100 ||
+        typeof description !== "string" || !description.trim() || description.length > 20000
+    ) {
+        return res.status(400).json({ success: false, message: "Complete the required complaint details." });
+    }
+
+    const optionalFields = [
+        ["name", name, 150], ["contact", contact, 30], ["followup", followup, 30],
+        ["categoryOther", categoryOther, 150], ["address", address, 10000], ["barangay", barangay, 150]
+    ];
+    for (const [field, value, maxLength] of optionalFields) {
+        if (typeof value !== "string" || value.length > maxLength) {
+            return res.status(400).json({ success: false, message: `The ${field} field is invalid or too long.` });
+        }
+    }
+
+    try {
+        const updated = await pool.query(
+            `UPDATE public.reports
+             SET name = $1, contact = $2, followup = $3, report_type = $4,
+                 category = $5, category_other = $6, description = $7,
+                 address = $8, barangay = $9
+             WHERE id = $10
+               AND status = 'Received'
+               AND created_at > NOW() - INTERVAL '35 seconds'
+             RETURNING id, status`,
+            [
+                name.trim() || null, contact.trim() || null, followup.trim() || null,
+                reportType.trim(), category.trim(), categoryOther.trim() || null,
+                description.trim(), address.trim() || null, barangay.trim() || null,
+                reportId
+            ]
+        );
+
+        if (updated.rowCount === 0) {
+            const existing = await pool.query("SELECT id FROM public.reports WHERE id = $1", [reportId]);
+            if (existing.rowCount === 0) {
+                return res.status(404).json({ success: false, message: "Report not found." });
+            }
+            return res.status(409).json({ success: false, message: "This complaint can only be edited while its status is Received." });
+        }
+
+        return res.json({ success: true, message: "Complaint updated successfully." });
+    } catch (error) {
+        console.error("Report update failed:", error.message);
+        return res.status(500).json({ success: false, message: "Unable to update the complaint." });
     }
 });
 
