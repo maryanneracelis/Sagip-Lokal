@@ -24,8 +24,8 @@
 
         <nav class="bottom-nav" aria-label="Main navigation">
             <a href="index.html">Complaints</a>
-            <a href="reports.html">Reports</a>
             <a href="notification.html" aria-current="page">Notifications</a>
+            <a href="reports.html">Reports</a>
             <a href="menu.html">Menu</a>
         </nav>
     </main>
@@ -34,12 +34,14 @@
     <script>
         const NOTIFICATIONS_KEY = "sagip_notifs";
 
+        // Escapes special characters before notification text is inserted into HTML.
         function escapeHTML(value) {
             return String(value ?? '').replace(/[&<>"']/g, char => ({
                 '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'
             })[char]);
         }
 
+        // Updates complaint statuses and displays saved notifications in time order.
         function loadNotifications() {
             advanceComplaintStatuses();
             const notifications = loadData(NOTIFICATIONS_KEY);
@@ -66,6 +68,9 @@
     </script>
 </body>
 </html>
+
+
+
 
 
 

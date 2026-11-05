@@ -1,54 +1,149 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#ffffff">
     <title>SAGIP LOKAL - Home</title>
     <link rel="stylesheet" href="style.css">
 </head>
-<body>
-    <main class="page">
-        <h1>SAGIP LOKAL</h1>
-        <p>Community Complaint and Emergency Reporting</p>
 
-        <section>
-            <h2>Quick Actions</h2>
-            <button onclick="location.href='create-complaint.html'">
-                Create a Complaint
-            </button>
-            <button class="danger" onclick="location.href='call.html'">
-                Urgent Call 🚨
-            </button>
+<body class="home-screen">
+    <main class="home-page">
+
+        <header class="home-header">
+            <a class="brand-mark" href="index.html" aria-label="Sagip Lokal home">
+                <img src="photos/Logo-horizontal.png" alt="Sagip Lokal">
+            </a>
+        </header>
+
+        <section class="home-actions" aria-label="Quick actions">
+            <a class="action-card action-card-create" href="create-complaint.html">
+                <img
+                    class="action-card-icon"
+                    src="phosphor-icons/PNGs/fill/file-plus-fill.png"
+                    alt=""
+                >
+                <span>Create a<br>complaint</span>
+            </a>
+
+            <a class="action-card action-card-urgent" href="call.html">
+                <img
+                    class="action-card-icon"
+                    src="phosphor-icons/PNGs/fill/phone-call-fill.png"
+                    alt=""
+                >
+                <span>Urgent Call</span>
+            </a>
         </section>
 
-        <section>
-            <h2>Your Reports</h2>
+        <label class="conversation-search">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="10.8" cy="10.8" r="6.5"/>
+                <path d="m16 16 4.5 4.5"/>
+            </svg>
+
             <input
                 type="search"
                 id="search-input"
-                placeholder="Search by reference, category, or location..."
+                placeholder="Search complaints or calls"
+                aria-label="Search complaints or calls"
             >
-            <div id="reports-container">
-                <p>Loading reports...</p>
-            </div>
+        </label>
+
+        <section
+            class="home-empty-state"
+            id="home-empty-state"
+            aria-label="No active reports"
+        >
+            <svg
+                class="empty-illustration"
+                viewBox="0 0 180 120"
+                role="img"
+                aria-label="An empty complaint box"
+            >
+                <g
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.4"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                >
+                    <path d="M30 35 46 100h97l14-65zM46 100l10-17h77l10 17M45 52l13 5m-12 0 13-5m22 4 13 5m-13 0 13-5"/>
+                    <path d="M85 75c4-10 17-10 22 0M81 84h29M73 35l8-13 9 13m-13-5 8-7 8 7M130 35l10-16 11 16zM135 30l5-8 5 8m-5-1v3"/>
+                    <path d="M52 21q-7-7 0-13m7 18q-5-5 0-10m36 5q6-6 0-12m6 17q5-5 0-10m21 8q5-5 0-10"/>
+                    <path d="m84 29 5-5m-5 0 5 5m8-3 4-4m-4 0 4 4"/>
+                </g>
+            </svg>
+
+            <p>
+                You have no complaints or emergency calls yet.
+                Tap<br class="desktop-break">
+                “Create Complaint” or “Urgent Call” to<br class="desktop-break">
+                submit one.
+            </p>
         </section>
 
-        <nav class="bottom-nav" aria-label="Main navigation">
-            <a href="index.html" aria-current="page">Complaints</a>
-            <a href="reports.html">Reports</a>
-            <a href="notification.html">Notifications</a>
-            <a href="menu.html">Menu</a>
+        <section
+            id="reports-container"
+            class="home-report-list"
+            aria-label="Saved complaints and emergency calls"
+            hidden
+        ></section>
+
+        <nav class="home-bottom-nav" aria-label="Main navigation">
+
+            <a
+                class="home-nav-item is-current"
+                href="index.html"
+                aria-current="page"
+            >
+                <img
+                    src="phosphor-icons/PNGs/fill/chat-circle-dots-fill.png"
+                    alt=""
+                >
+                <span>Complaints</span>
+            </a>
+
+            <a class="home-nav-item" href="notification.html">
+                <img
+                    src="phosphor-icons/PNGs/fill/bell-fill.png"
+                    alt=""
+                >
+                <span>Notifications</span>
+            </a>
+
+            <a class="home-nav-item" href="reports.html">
+                <img
+                    src="phosphor-icons/PNGs/fill/file-text-fill.png"
+                    alt=""
+                >
+                <span>Reports</span>
+            </a>
+
+            <a class="home-nav-item" href="menu.html">
+                <img
+                    src="phosphor-icons/PNGs/bold/list-dashes-bold.png"
+                    alt=""
+                >
+                <span>Menu</span>
+            </a>
+
         </nav>
     </main>
 
     <script src="script.js"></script>
+
     <script>
         document.addEventListener("DOMContentLoaded", function () {
-            loadReports();
+            const searchInput = document.getElementById("search-input");
 
-            document.getElementById("search-input")
-                .addEventListener("input", loadReports);
+            searchInput.addEventListener("input", loadReports);
+
+            loadReports();
         });
     </script>
+
 </body>
 </html>

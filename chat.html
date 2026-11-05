@@ -53,6 +53,7 @@
         const params = new URLSearchParams(location.search);
         const reportId = Number(params.get("id"));
 
+        // Reads saved JSON data from localStorage, returning an empty list if it cannot be read.
         function getData(key) {
             try {
                 const data = JSON.parse(localStorage.getItem(key) || "[]");
@@ -62,10 +63,12 @@
             }
         }
 
+        // Saves the supplied data in localStorage as JSON.
         function saveData(key, data) {
             localStorage.setItem(key, JSON.stringify(data));
         }
 
+        // Escapes special characters so user text can be safely inserted into HTML.
         function escapeHTML(value) {
             return String(value ?? "").replace(/[&<>"']/g, char => ({
                 "&": "&amp;",
@@ -76,6 +79,7 @@
             })[char]);
         }
 
+        // Finds the complaint whose ID is in the current page URL.
         function getReport() {
             return getData(REPORTS_KEY).find(
                 report => Number(report.id) === reportId
@@ -274,6 +278,7 @@
                     box.scrollTop = box.scrollHeight;
                 });
 
+                // Re-scroll after attachments finish loading so the newest message stays visible.
                 box.querySelectorAll("img, video").forEach(media => {
                     media.addEventListener("loadedmetadata", () => {
                         box.scrollTop = box.scrollHeight;
@@ -287,7 +292,6 @@
         }
 
         // ========== SEND MESSAGE ==========
-
         document.getElementById("chat-form").addEventListener(
             "submit",
             function(event) {
@@ -322,7 +326,6 @@
         );
 
         // ========== DELETE CHAT ONLY ==========
-
         document.getElementById("delete-report-button").addEventListener(
             "click",
             function() {

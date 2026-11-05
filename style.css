@@ -325,4 +325,369 @@ hr {
     .receipt-details dd {
         margin-bottom: 8px;
     }
+
+}
+
+/* Home dashboard */
+.home-screen {
+    margin: 0;
+    min-height: 100vh;
+    color: #111;
+    background: #f3f3f3;
+    font-family: Arial, Helvetica, sans-serif;
+}
+
+.home-page {
+    position: relative;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    width: min(100%, 402px);
+    min-height: 100vh;
+    min-height: 100dvh;
+    height: 100vh;
+    height: 100dvh;
+    margin: 0 auto;
+    padding: 22px 19px calc(82px + env(safe-area-inset-bottom));
+    overflow: hidden;
+    background: #fff;
+}
+
+.home-header {
+    margin: 38px 1px 12px;
+}
+
+.brand-mark {
+    display: inline-block;
+    color: #ff792e;
+    font-size: 16px;
+    font-weight: 900;
+    letter-spacing: 1.1px;
+    text-decoration: none;
+}
+
+.brand-mark span {
+    color: #d10b12;
+}
+
+.home-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+}
+
+.action-card {
+    box-sizing: border-box;
+    min-height: 79px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    border: 1px solid #aaa;
+    border-radius: 9px;
+    color: #080808;
+    font-size: 11px;
+    line-height: 1.05;
+    text-align: center;
+    text-decoration: none;
+}
+
+.action-card svg {
+    width: 27px;
+    height: 27px;
+    fill: currentColor;
+}
+
+.action-card svg .icon-cutout {
+    fill: none;
+    stroke: white;
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+
+.action-card-urgent {
+    color: white;
+    background: #d90000;
+    border-color: #d90000;
+}
+
+.action-card-urgent svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.action-card-urgent svg path:first-child {
+    fill: currentColor;
+    stroke: currentColor;
+}
+
+.conversation-search {
+    height: 31px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 14px -4px 0;
+    padding: 0 14px;
+    border-radius: 18px;
+    color: #888;
+    background: #ececec;
+}
+
+.conversation-search svg {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+}
+
+.conversation-search input {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    color: #555;
+    background: transparent;
+    font: inherit;
+    font-size: 10px;
+}
+
+.conversation-search input::placeholder {
+    color: #777;
+    opacity: 1;
+}
+
+.home-empty-state {
+    flex: 1;
+    min-height: 245px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: #a0a0a0;
+    text-align: center;
+}
+
+.empty-illustration {
+    width: 110px;
+    height: 88px;
+    margin-top: -6px;
+}
+
+.home-empty-state p {
+    margin: 1px 0 0;
+    font-size: 9px;
+    line-height: 1.35;
+}
+
+.home-bottom-nav {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    align-items: end;
+    padding: 10px 8px calc(17px + env(safe-area-inset-bottom));
+    background: #fff;
+}
+
+.home-nav-item {
+    display: grid;
+    grid-template-rows: 39px auto;
+    justify-items: center;
+    align-content: start;
+    gap: 3px;
+    color: #888;
+    font-size: 11px;
+    line-height: 1;
+    text-decoration: none;
+}
+
+.home-nav-item svg {
+    width: 23px;
+    height: 23px;
+    fill: #888;
+    stroke: #888;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.home-nav-item:first-child svg {
+    fill: #080808;
+    stroke: #080808;
+}
+
+.home-nav-item.is-current {
+    color: #111;
+}
+
+.home-nav-item:nth-child(3) svg,
+.home-nav-item:nth-child(4) svg {
+    fill: none;
+}
+
+@media (min-width: 600px) {
+    .home-page {
+        min-height: min(900px, 100vh);
+        box-shadow: 0 0 20px #00000010;
+    }
+}
+
+/* Downloaded Google Sans family */
+@font-face {
+    font-family: "Google Sans";
+    src: url("Google_Sans/static/GoogleSans-Regular.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Google Sans";
+    src: url("Google_Sans/static/GoogleSans-Medium.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 500;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "Google Sans";
+    src: url("Google_Sans/static/GoogleSans-Bold.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 700 900;
+    font-display: swap;
+}
+
+body, button, input, select, textarea {
+    font-family: "Google Sans", Arial, sans-serif;
+}
+
+.brand-mark img {
+    display: block;
+    width: 170px;
+    height: auto;
+}
+
+.action-card-icon {
+    width: 27px;
+    height: 27px;
+    object-fit: contain;
+}
+
+.action-card-urgent .action-card-icon {
+    filter: brightness(0) invert(1);
+}
+
+.home-nav-item img {
+    object-fit: contain;
+    align-self: center;
+    justify-self: center;
+}
+
+.home-nav-item:nth-child(1) img {
+    width: 38px;
+    height: 35px;
+}
+
+.home-nav-item:nth-child(2) img {
+    width: 33.8px;
+    height: 38.87px;
+}
+
+.home-nav-item:nth-child(3) img {
+    width: 35.49px;
+    height: 27.04px;
+}
+
+.home-nav-item:nth-child(4) img {
+    width: 34px;
+    height: 34px;
+}
+
+.home-nav-item {
+    color: #888;
+}
+
+.home-nav-item.is-current {
+    color: #111;
+}
+
+.home-nav-item:first-child img {
+    filter: brightness(0);
+}
+
+.home-nav-item img {
+    opacity: .55;
+}
+
+.home-nav-item:first-child img {
+    opacity: 1;
+    filter: brightness(0);
+}
+
+.home-empty-state[hidden],
+.home-report-list[hidden] {
+    display: none;
+}
+
+.home-empty-state {
+    width: 100%;
+}
+
+.home-report-list {
+    box-sizing: border-box;
+    display: grid;
+    flex: 1;
+    min-height: 0;
+    align-content: start;
+    gap: 8px;
+    width: 100%;
+    padding: 10px 0 14px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.home-report-list .report-item {
+    position: relative;
+    display: grid;
+    gap: 4px;
+    margin: 0;
+    padding: 11px 12px;
+    border: 1px solid #e3e3e3;
+    border-radius: 10px;
+    color: #222;
+    background: #fff;
+    font-size: 11px;
+    line-height: 1.35;
+    text-decoration: none;
+}
+
+.home-report-list .report-item:hover {
+    background: #f8f8f8;
+}
+
+.home-report-list .report-item small {
+    color: #777;
+    font-size: 9px;
+}
+
+.home-report-list .report-status {
+    position: absolute;
+    top: 10px;
+    right: 11px;
+    color: #777;
+    font-size: 9px;
+}
+
+.active-call-item {
+    border-color: #d90000 !important;
 }

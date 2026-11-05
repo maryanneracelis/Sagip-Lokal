@@ -15,8 +15,11 @@
         </header>
 
         <label for="report-search">Search reports</label>
-        <input type="search" id="report-search"
-               placeholder="Reference, category, or location">
+        <input
+            type="search"
+            id="report-search"
+            placeholder="Reference, category, or location"
+        >
 
         <section id="report-receipts" aria-live="polite">
             <p>Loading reports...</p>
@@ -24,8 +27,8 @@
 
         <nav class="bottom-nav" aria-label="Main navigation">
             <a href="index.html">Complaints</a>
-            <a href="reports.html" aria-current="page">Reports</a>
             <a href="notification.html">Notifications</a>
+            <a href="reports.html" aria-current="page">Reports</a>
             <a href="menu.html">Menu</a>
         </nav>
     </main>
@@ -36,15 +39,20 @@
     <script>
         const REPORTS_KEY = "sagip_reports";
 
+        // Reads saved complaint reports from localStorage.
         function loadSavedReports() {
             try {
-                const data = JSON.parse(localStorage.getItem(REPORTS_KEY) || "[]");
+                const data = JSON.parse(
+                    localStorage.getItem(REPORTS_KEY) || "[]"
+                );
+
                 return Array.isArray(data) ? data : [];
             } catch {
                 return [];
             }
         }
 
+        // Escapes special characters before inserting values into HTML.
         function escapeHTML(value) {
             return String(value ?? "").replace(/[&<>"']/g, char => ({
                 "&": "&amp;",
@@ -55,6 +63,7 @@
             })[char]);
         }
 
+        // Converts a saved date into a readable local date and time.
         function formatDate(value) {
             if (!value) return "Date not available";
 
@@ -65,15 +74,21 @@
                 : date.toLocaleString();
         }
 
+        // Filters and displays complaint receipts.
         function renderReceipts() {
             advanceComplaintStatuses();
 
-            const query = document.getElementById("report-search").value.trim().toLowerCase();
+            const query = document
+                .getElementById("report-search")
+                .value.trim()
+                .toLowerCase();
+
             const container = document.getElementById("report-receipts");
 
             const reports = loadSavedReports()
                 .sort((a, b) =>
-                    new Date(b.timestamp || 0) - new Date(a.timestamp || 0)
+                    new Date(b.timestamp || 0) -
+                    new Date(a.timestamp || 0)
                 )
                 .filter(report => {
                     const searchable = [
@@ -90,14 +105,19 @@
                 container.innerHTML = query
                     ? "<p>No matching reports found.</p>"
                     : "<p>No report receipts yet. Submit a complaint to create your first receipt.</p>";
+
                 return;
             }
 
             container.innerHTML = reports.map(report => {
-                const attachments = Array.isArray(report.media) ? report.media : [];
+                const attachments = Array.isArray(report.media)
+                    ? report.media
+                    : [];
 
                 const attachmentNames = attachments.length
-                    ? attachments.map(item => escapeHTML(item.name)).join(", ")
+                    ? attachments
+                        .map(item => escapeHTML(item.name))
+                        .join(", ")
                     : "None";
 
                 return `
@@ -122,11 +142,15 @@
                             </div>
                         </div>
 
-                        <h2>${escapeHTML(report.category || "Complaint")}</h2>
+                        <h2>
+                            ${escapeHTML(report.category || "Complaint")}
+                        </h2>
 
                         <p class="receipt-reference">
                             Reference
-                            <strong>${escapeHTML(report.reference || "Not available")}</strong>
+                            <strong>
+                                ${escapeHTML(report.reference || "Not available")}
+                            </strong>
                         </p>
 
                         <p class="receipt-date">
@@ -169,7 +193,7 @@
             }).join("");
         }
 
-        // DELETE REPORT FROM POSTGRESQL
+        // Deletes a report from PostgreSQL.
         async function deleteReport(reportId) {
             console.log("DELETE FUNCTION CALLED. Report ID:", reportId);
 
@@ -192,6 +216,7 @@
                 console.log("DELETE response status:", response.status);
 
                 const responseText = await response.text();
+
                 console.log("DELETE response body:", responseText);
 
                 let result = {};
@@ -210,7 +235,7 @@
                     );
                 }
 
-                // Update localStorage only after the backend confirms deletion.
+                // Update localStorage only after backend confirms deletion.
                 const updatedReports = loadSavedReports().filter(report =>
                     String(report.id) !== String(reportId)
                 );
@@ -233,7 +258,7 @@
             }
         }
 
-        // DOWNLOAD PDF RECEIPT
+        // Downloads a PDF receipt.
         function downloadReceipt(report) {
             if (!window.jspdf || !window.jspdf.jsPDF) {
                 alert("The PDF library did not load. Please refresh the page.");
@@ -298,11 +323,11 @@
             pdf.save(`SagipLokal-Receipt-${safeReference}.pdf`);
         }
 
-        // SEARCH REPORTS
+        // Search reports.
         document.getElementById("report-search")
             .addEventListener("input", renderReceipts);
 
-        // DOWNLOAD AND DELETE BUTTON EVENTS
+        // Handle download and delete button clicks.
         document.getElementById("report-receipts")
             .addEventListener("click", function(event) {
 
@@ -335,7 +360,7 @@
                 }
             });
 
-        // INITIAL DISPLAY
+        // Initial display.
         renderReceipts();
     </script>
 </body>

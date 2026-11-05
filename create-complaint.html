@@ -97,6 +97,7 @@
         const MEDIA_STORE_NAME = "attachments";
         const DOCUMENT_EXTENSIONS = ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "csv", "zip"];
 
+        // Opens the browser database and creates the attachment store the first time it is needed.
         function openMediaDatabase() {
             return new Promise((resolve, reject) => {
                 const request = indexedDB.open(MEDIA_DB_NAME, 1);
@@ -111,14 +112,17 @@
             });
         }
 
+        // Reads the complaint draft currently saved for this browser session.
         function getCurrentComplaint() {
             return JSON.parse(sessionStorage.getItem("sagip_current_complaint") || "{}");
         }
 
+        // Saves the current complaint draft in sessionStorage.
         function saveCurrentComplaint(complaint) {
             sessionStorage.setItem("sagip_current_complaint", JSON.stringify(complaint));
         }
 
+        // Copies the form fields into the saved complaint draft.
         function saveComplaintDetails() {
             const complaint = getCurrentComplaint();
             complaint.name = complaintFields.fullname.value.trim();
@@ -131,6 +135,7 @@
             saveCurrentComplaint(complaint);
         }
 
+        // Stores an uploaded file and its details in the browser database.
         async function saveMediaFile(file, record) {
             const db = await openMediaDatabase();
             return new Promise((resolve, reject) => {
@@ -141,6 +146,7 @@
             });
         }
 
+        // Removes one uploaded file from the browser database.
         async function deleteMediaFile(id) {
             const db = await openMediaDatabase();
             return new Promise((resolve, reject) => {
@@ -151,6 +157,7 @@
             });
         }
 
+        // Removes all stored files that belong to a specified draft.
         async function deleteDraftMedia(draftId) {
             if (!draftId) return;
             const db = await openMediaDatabase();
@@ -169,11 +176,13 @@
             });
         }
 
+        // Converts a file size in bytes into a readable KB or MB label.
         function formatFileSize(size) {
             if (size < 1024 * 1024) return `${Math.max(1, Math.round(size / 1024))} KB`;
             return `${(size / (1024 * 1024)).toFixed(1)} MB`;
         }
 
+        // Displays the draft attachments and provides a remove button for each one.
         function renderMediaList() {
             const complaint = getCurrentComplaint();
             mediaList.replaceChildren();
@@ -193,6 +202,7 @@
                 const removeButton = document.createElement("button");
                 removeButton.type = "button";
                 removeButton.textContent = "Remove";
+                // Removes this attachment from storage and updates the draft.
                 removeButton.addEventListener("click", async () => {
                     await deleteMediaFile(item.id);
                     const updatedComplaint = getCurrentComplaint();
@@ -205,12 +215,14 @@
             });
         }
 
+        // Checks whether a selected file is an image, video, or supported document.
         function isAllowedMediaFile(file) {
             if (file.type.startsWith("image/") || file.type.startsWith("video/")) return true;
             const extension = file.name.split(".").pop().toLowerCase();
             return DOCUMENT_EXTENSIONS.includes(extension);
         }
 
+        // Saves selected attachments to the draft and refreshes the attachment list.
         mediaInput.addEventListener("change", async () => {
             const files = Array.from(mediaInput.files || []);
             const allowedFiles = files.filter(isAllowedMediaFile);
@@ -262,12 +274,14 @@
             saveCurrentComplaint(savedComplaint);
         }
 
+        // Makes name and contact fields optional for anonymous complaints.
         function updateRequiredFields() {
             const isAnonymous = complaintFields.reporttype.value === "Anonymous";
             complaintFields.fullname.required = !isAnonymous;
             complaintFields.contact.required = !isAnonymous;
         }
 
+        // Shows and requires the extra category field only when Other is selected.
         function updateOtherCategoryField() {
             const isOther = complaintFields.category.value === "Other";
             otherCategoryWrapper.hidden = !isOther;
@@ -282,6 +296,7 @@
         complaintForm.addEventListener("input", saveComplaintDetails);
         complaintForm.addEventListener("change", saveComplaintDetails);
 
+        // Discards the current draft and its attachments when the user cancels.
         document.getElementById("cancel-complaint").addEventListener("click", async () => {
             const complaint = getCurrentComplaint();
             await deleteDraftMedia(complaint.draftId);
@@ -289,6 +304,7 @@
             location.href = "index.html";
         });
 
+        // Validates and saves the complaint form before moving to the next step.
         complaintForm.addEventListener("submit", function(event) {
             event.preventDefault();
 
@@ -321,6 +337,23 @@
     </script>
 </body>
 </html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
