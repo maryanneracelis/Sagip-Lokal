@@ -35,11 +35,10 @@
         document.getElementById("reference-number").textContent =
             reference || "No reference available";
 
-        if (sessionStorage.getItem("sagip_local_only_submission") === "true") {
-            document.getElementById("submission-status").textContent =
-                "Your complaint was submitted successfully and is ready for review.";
-        }
-        sessionStorage.removeItem("sagip_local_only_submission");
+        document.getElementById("submission-status").textContent =
+            reference
+                ? "Your complaint was saved successfully and is ready for review."
+                : "Your complaint was submitted successfully.";
     </script>
 </body>
 </html>

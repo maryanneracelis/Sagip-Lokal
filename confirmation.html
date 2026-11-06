@@ -40,8 +40,9 @@
         </div>
     </main>
 
-    
-<script>
+
+<script src="script.js"></script>
+    <script>
     const savedComplaint = sessionStorage.getItem("sagip_current_complaint");
 
     if (!savedComplaint) {
@@ -126,180 +127,45 @@
         });
     }
 
+    async function removeStoredMedia(ids) {
+        if (!ids.length) return;
+        const db = await openMediaDatabase();
+        await new Promise((resolve, reject) => {
+            const tx = db.transaction("attachments", "readwrite");
+            const store = tx.objectStore("attachments");
+            ids.forEach(id => store.delete(id));
+            tx.oncomplete = resolve;
+            tx.onerror = () => reject(tx.error);
+        });
+        db.close();
+    }
     const submitButton = document.getElementById("submit-complaint");
     let isSubmitting = false;
-
-    submitButton.addEventListener("click", async function () {
+    submitButton.addEventListener("click", async () => {
         if (isSubmitting) return;
-
         const raw = sessionStorage.getItem("sagip_current_complaint");
-
-        if (!raw) {
-            alert("Complaint details are missing. Please start again.");
-            location.href = "create-complaint.html";
-            return;
-        }
-
-        isSubmitting = true;
-        submitButton.disabled = true;
-        submitButton.textContent = "Submitting...";
-
+        if (!raw) { alert("Complaint details are missing. Please start again."); location.href = "create-complaint.html"; return; }
+        isSubmitting = true; submitButton.disabled = true; submitButton.textContent = "Submitting...";
         try {
             const complaint = JSON.parse(raw);
-            const media = Array.isArray(complaint.media)
-                ? complaint.media
-                : [];
-
-            // Save this report and its reference for the current app session.
-            const submittedAt = new Date().toISOString();
-            const year = new Date(submittedAt).getFullYear();
-            const savedReport = {
-                id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-                reference: `CN-${year}-${Math.random().toString(36).slice(2, 10).toUpperCase()}`,
-                status: "Received",
-                created_at: submittedAt
-            };
-
-            const report = {
-                id: savedReport.id,
-                reference: savedReport.reference,
-                name: complaint.name || "Anonymous",
-                contact: complaint.contact || "Not provided",
-                followup: complaint.followup || "SMS",
-                reportType: complaint.reportType || "Direct",
-                category:
-                    complaint.category === "Other" && complaint.categoryOther
-                        ? "Other: " + complaint.categoryOther
-                        : complaint.category,
-                categoryChoice: complaint.category,
-                categoryOther: complaint.categoryOther || "",
-                media: media,
-                description: complaint.description,
-                address: complaint.address,
-                barangay: complaint.barangay,
-                location: [
-                    complaint.address,
-                    complaint.barangay
-                ].filter(Boolean).join(", "),
-                status: savedReport.status || "Received",
-                progressIndex: 0,
-                demoProgressStartedAt: submittedAt,
-                timestamp: submittedAt,
-                localOnly: true
-            };
-
-            // Keep the report list in sync.
-            const reports = JSON.parse(
-                localStorage.getItem("sagip_reports") || "[]"
-            );
-
-            reports.unshift(report);
-
-            localStorage.setItem(
-                "sagip_reports",
-                JSON.stringify(reports)
-            );
-
-            // Keep the existing chat messages.
-            const messages = JSON.parse(
-                localStorage.getItem("sagip_messages") || "[]"
-            );
-
-            const detailsText = [
-                "Complaint details submitted",
-                `Reference: ${report.reference}`,
-                `Name: ${report.name}`,
-                `Contact: ${report.contact}`,
-                `Report type: ${report.reportType}`,
-                `Follow-up: ${report.followup}`,
-                `Category: ${report.category || "Not specified"}`,
-                `Description: ${report.description}`,
-                `Address: ${report.address || "Not provided"}`,
-                `Barangay: ${report.barangay || "Not specified"}`
-            ].join("\n");
-
-            messages.push({
-                reportId: report.id,
-                sender: "user",
-                text: detailsText,
-                attachments: report.media,
-                time: submittedAt
-            });
-
-            const receivedMessage =
-                `Your report ${report.reference} has been received. Our team will respond shortly.`;
-
-            messages.push({
-                reportId: report.id,
-                sender: "system",
-                text: receivedMessage,
-                time: submittedAt
-            });
-
-            localStorage.setItem(
-                "sagip_messages",
-                JSON.stringify(messages)
-            );
-
-            // Keep the existing notifications.
-            const notifications = JSON.parse(
-                localStorage.getItem("sagip_notifs") || "[]"
-            );
-
-            notifications.unshift({
-                id: `${report.id}-received`,
-                title: "Report Received",
-                message: receivedMessage,
-                status: "Received",
-                reportId: report.id,
-                read: false,
-                time: submittedAt
-            });
-
-            localStorage.setItem(
-                "sagip_notifs",
-                JSON.stringify(notifications)
-            );
-
-            // Save the reference for the success page.
-            sessionStorage.setItem(
-                "sagip_submitted_reference",
-                report.reference
-            );
-
-            // Clear the draft after the report is saved.
+            const form = new FormData();
+            for (const [key, value] of Object.entries({name: complaint.name || "", contact: complaint.contact || "", followup: complaint.followup || "SMS", reportType: complaint.reportType || "Direct", category: complaint.category || "", categoryOther: complaint.categoryOther || "", description: complaint.description || "", address: complaint.address || "", barangay: complaint.barangay || ""})) form.append(key, value);
+            for (const item of (complaint.media || [])) {
+                const file = await getMediaFile(item.id);
+                if (!file || !file.blob) throw new Error(`Could not load attachment: ${item.name}`);
+                form.append("attachments", file.blob, item.name || file.name || "attachment");
+            }
+            const result = await sagipApi("/api/reports", {method: "POST", body: form});
+            sessionStorage.setItem("sagip_submitted_reference", result.report.reference);
+            try { await removeStoredMedia((complaint.media || []).map(item => item.id)); } catch (cleanupError) { console.warn("Uploaded attachments remain in browser draft storage.", cleanupError); }
             sessionStorage.removeItem("sagip_current_complaint");
-
-            sessionStorage.setItem("sagip_local_only_submission", "true");
-
             location.href = "sucessful.html";
-
         } catch (error) {
             console.error("Report submission error:", error);
-
-            alert(
-                error.message ||
-                "Something went wrong while submitting your report. Please try again."
-            );
-
-            // Allow the user to try again.
-            isSubmitting = false;
-            submitButton.disabled = false;
-            submitButton.textContent = "Submit Complaint";
+            alert(error.message || "The complaint could not be saved. Please try again.");
+            isSubmitting = false; submitButton.disabled = false; submitButton.textContent = "Submit Complaint";
         }
-    });
-</script>
+    });</script>
 
 </body>
 </html>
-
-
-
-
-
-
-
-
-
-
-

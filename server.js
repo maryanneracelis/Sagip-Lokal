@@ -118,6 +118,97 @@ const pool = new Pool({
     password: process.env.DB_PASSWORD
 });
 
+function logDatabaseError(context, error) {
+    console.error(context, {
+        name: error?.name || "UnknownError",
+        code: error?.code || "no-code",
+        message: error?.message || "no-message",
+        syscall: error?.syscall,
+        address: error?.address,
+        port: error?.port
+    });
+}
+
+async function ensureCommunicationTables() {
+    await pool.query(`
+        CREATE TABLE IF NOT EXISTS public.report_chat_messages (
+            id BIGSERIAL PRIMARY KEY,
+            report_id BIGINT NOT NULL REFERENCES public.reports(id) ON DELETE CASCADE,
+            sender VARCHAR(20) NOT NULL CHECK (sender IN ('user', 'system')),
+            message_text TEXT NOT NULL,
+            attachments JSONB NOT NULL DEFAULT '[]'::jsonb,
+            status VARCHAR(50),
+            status_update_id TEXT UNIQUE,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+        CREATE TABLE IF NOT EXISTS public.report_notifications (
+            id BIGSERIAL PRIMARY KEY,
+            report_id BIGINT NOT NULL REFERENCES public.reports(id) ON DELETE CASCADE,
+            title VARCHAR(150) NOT NULL,
+            message TEXT NOT NULL,
+            status VARCHAR(50),
+            is_read BOOLEAN NOT NULL DEFAULT FALSE,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+        CREATE TABLE IF NOT EXISTS public.report_chat_state (
+            report_id BIGINT PRIMARY KEY REFERENCES public.reports(id) ON DELETE CASCADE,
+            is_hidden BOOLEAN NOT NULL DEFAULT FALSE
+        );
+    `);
+}
+
+const STATUS_STAGES = [
+    { status: "Received", afterSeconds: 0, message: "Your complaint has been received." },
+    { status: "Under Review", afterSeconds: 35, message: "Barangay staff are reviewing your complaint." },
+    { status: "Team Dispatched", afterSeconds: 40, message: "A barangay response team has been dispatched." },
+    { status: "Team Arrived", afterSeconds: 70, message: "The barangay response team has arrived at the reported location." },
+    { status: "Resolved", afterSeconds: 120, message: "The complaint has been marked resolved." }
+];
+
+async function advanceReportStatuses() {
+    await ensureCommunicationTables();
+    const reports = await pool.query(
+        "SELECT id, reference, status, created_at FROM public.reports ORDER BY created_at ASC"
+    );
+    const now = Date.now();
+
+    for (const report of reports.rows) {
+        const elapsedSeconds = (now - new Date(report.created_at).getTime()) / 1000;
+        const targetIndex = STATUS_STAGES.reduce((latest, stage, index) =>
+            elapsedSeconds >= stage.afterSeconds ? index : latest, 0);
+        let currentIndex = STATUS_STAGES.findIndex(stage => stage.status === report.status);
+        if (currentIndex < 0) currentIndex = 0;
+
+        for (let index = currentIndex + 1; index <= targetIndex; index++) {
+            const stage = STATUS_STAGES[index];
+            const stageTime = new Date(new Date(report.created_at).getTime() + stage.afterSeconds * 1000);
+            await pool.query(
+                `UPDATE public.reports SET status = $1 WHERE id = $2 AND status = $3`,
+                [stage.status, report.id, STATUS_STAGES[index - 1].status]
+            );
+            const message = `${report.reference} — ${stage.message}`;
+            const statusUpdateId = `${report.id}-${index}`;
+            await pool.query(
+                `INSERT INTO public.report_chat_messages
+                    (report_id, sender, message_text, status, status_update_id, created_at)
+                 VALUES ($1, 'system', $2, $3, $4, $5)
+                 ON CONFLICT (status_update_id) DO NOTHING`,
+                [report.id, message, stage.status, statusUpdateId, stageTime]
+            );
+            await pool.query(
+                `INSERT INTO public.report_notifications
+                    (report_id, title, message, status, created_at)
+                 SELECT $1, 'Complaint Status Update', $2, $3, $4
+                 WHERE NOT EXISTS (
+                     SELECT 1 FROM public.report_notifications
+                     WHERE report_id = $1 AND status = $3
+                 )`,
+                [report.id, message, stage.status, stageTime]
+            );
+        }
+    }
+}
+
 // Configure report attachment uploads.
 const upload = multer({
     storage: multer.memoryStorage(),
@@ -146,7 +237,7 @@ app.get("/api/db-health", async (req, res) => {
             databaseTime: result.rows[0].current_time
         });
     } catch (error) {
-        console.error("Database connection failed:", error.message);
+        logDatabaseError("Database connection failed:", error);
 
         res.status(500).json({
             success: false,
@@ -763,6 +854,7 @@ app.post("/api/reports", upload.array("attachments", 5), async (req, res) => {
     const client = await pool.connect();
 
     try {
+        await ensureCommunicationTables();
         await client.query("BEGIN");
 
         const year = new Date().getFullYear();
@@ -793,13 +885,15 @@ app.post("/api/reports", upload.array("attachments", 5), async (req, res) => {
 
         const report = reportResult.rows[0];
 
+        const attachmentRecords = [];
         for (const file of files) {
-            await client.query(
+            const attachmentResult = await client.query(
                 `INSERT INTO public.report_attachments (
                     report_id, original_name, mime_type,
                     file_size, file_data
                 )
-                VALUES ($1, $2, $3, $4, $5)`,
+                VALUES ($1, $2, $3, $4, $5)
+                RETURNING id`,
                 [
                     report.id,
                     file.originalname,
@@ -808,7 +902,25 @@ app.post("/api/reports", upload.array("attachments", 5), async (req, res) => {
                     file.buffer
                 ]
             );
+            attachmentRecords.push({
+                id: attachmentResult.rows[0].id,
+                name: file.originalname,
+                type: file.mimetype,
+                size: file.size
+            });
         }
+
+        const receivedMessage = `Your report ${report.reference} has been received. Our team will respond shortly.`;
+        await client.query(
+            `INSERT INTO public.report_chat_messages (report_id, sender, message_text, attachments, status)
+             VALUES ($1, 'system', $2, $3::jsonb, 'Received')`,
+            [report.id, receivedMessage, JSON.stringify(attachmentRecords)]
+        );
+        await client.query(
+            `INSERT INTO public.report_notifications (report_id, title, message, status)
+             VALUES ($1, 'Report Received', $2, 'Received')`,
+            [report.id, receivedMessage]
+        );
 
         await client.query("COMMIT");
 
@@ -817,11 +929,7 @@ app.post("/api/reports", upload.array("attachments", 5), async (req, res) => {
             message: "Report submitted successfully.",
             report: {
                 ...report,
-                attachments: files.map(file => ({
-                    name: file.originalname,
-                    type: file.mimetype,
-                    size: file.size
-                }))
+                attachments: attachmentRecords
             }
         });
     } catch (error) {
@@ -840,6 +948,7 @@ app.post("/api/reports", upload.array("attachments", 5), async (req, res) => {
 // Retrieve all reports and their attachment details from PostgreSQL.
 app.get("/api/reports", async (req, res) => {
     try {
+        await advanceReportStatuses();
         const result = await pool.query(`
             SELECT
                 r.id,
@@ -855,6 +964,7 @@ app.get("/api/reports", async (req, res) => {
                 r.barangay,
                 r.status,
                 r.created_at AS timestamp,
+                COALESCE(cs.is_hidden, FALSE) AS "chatHidden",
                 COALESCE(
                     json_agg(
                         json_build_object(
@@ -869,6 +979,7 @@ app.get("/api/reports", async (req, res) => {
             FROM public.reports r
             LEFT JOIN public.report_attachments a
                 ON a.report_id = r.id
+            LEFT JOIN public.report_chat_state cs ON cs.report_id = r.id
             GROUP BY r.id
             ORDER BY r.created_at DESC
         `);
@@ -878,12 +989,101 @@ app.get("/api/reports", async (req, res) => {
             reports: result.rows
         });
     } catch (error) {
-        console.error("Get reports error:", error.message);
+        logDatabaseError("Get reports error:", error);
 
         return res.status(500).json({
             success: false,
             message: "Unable to retrieve reports."
         });
+    }
+});
+
+// Chat, notification, and attachment records are persisted with their report in PostgreSQL.
+app.get("/api/reports/:id/messages", async (req, res) => {
+    const reportId = Number(req.params.id);
+    if (!Number.isInteger(reportId) || reportId <= 0) return res.status(400).json({ success: false, message: "Invalid report ID." });
+    try {
+        await advanceReportStatuses();
+        const exists = await pool.query("SELECT id FROM public.reports WHERE id = $1", [reportId]);
+        if (!exists.rowCount) return res.status(404).json({ success: false, message: "Report not found." });
+        const result = await pool.query(`SELECT id, report_id AS "reportId", sender, message_text AS text, attachments, status, created_at AS time FROM public.report_chat_messages WHERE report_id = $1 ORDER BY created_at, id`, [reportId]);
+        res.json({ success: true, messages: result.rows });
+    } catch (error) {
+        console.error("Get chat messages failed:", error.message);
+        res.status(500).json({ success: false, message: "Unable to retrieve chat messages." });
+    }
+});
+
+app.post("/api/reports/:id/messages", async (req, res) => {
+    const reportId = Number(req.params.id);
+    const text = typeof req.body.text === "string" ? req.body.text.trim() : "";
+    if (!Number.isInteger(reportId) || reportId <= 0 || !text || text.length > 5000) return res.status(400).json({ success: false, message: "Enter a message up to 5,000 characters." });
+    try {
+        const inserted = await pool.query(`INSERT INTO public.report_chat_messages (report_id, sender, message_text) SELECT id, 'user', $2 FROM public.reports WHERE id = $1 RETURNING id, report_id AS "reportId", sender, message_text AS text, attachments, created_at AS time`, [reportId, text]);
+        if (!inserted.rowCount) return res.status(404).json({ success: false, message: "Report not found." });
+        res.status(201).json({ success: true, message: inserted.rows[0] });
+    } catch (error) {
+        console.error("Save chat message failed:", error.message);
+        res.status(500).json({ success: false, message: "Unable to save your message." });
+    }
+});
+
+app.delete("/api/reports/:id/messages", async (req, res) => {
+    const reportId = Number(req.params.id);
+    if (!Number.isInteger(reportId) || reportId <= 0) return res.status(400).json({ success: false, message: "Invalid report ID." });
+    try {
+        const client = await pool.connect();
+        try {
+            await client.query("BEGIN");
+            const exists = await client.query("SELECT id FROM public.reports WHERE id = $1", [reportId]);
+            if (!exists.rowCount) { await client.query("ROLLBACK"); return res.status(404).json({ success: false, message: "Report not found." }); }
+            await client.query("DELETE FROM public.report_chat_messages WHERE report_id = $1", [reportId]);
+            await client.query("INSERT INTO public.report_chat_state(report_id, is_hidden) VALUES ($1, TRUE) ON CONFLICT(report_id) DO UPDATE SET is_hidden = TRUE", [reportId]);
+            await client.query("COMMIT");
+            res.json({ success: true });
+        } catch (error) { await client.query("ROLLBACK"); throw error; }
+        finally { client.release(); }
+    } catch (error) {
+        console.error("Delete chat failed:", error.message);
+        res.status(500).json({ success: false, message: "Unable to delete this chat." });
+    }
+});
+
+app.get("/api/notifications", async (req, res) => {
+    try {
+        await advanceReportStatuses();
+        const result = await pool.query(`SELECT id, report_id AS "reportId", title, message, status, is_read AS read, created_at AS time FROM public.report_notifications ORDER BY created_at DESC, id DESC`);
+        res.json({ success: true, notifications: result.rows });
+    } catch (error) {
+        console.error("Get notifications failed:", error.message);
+        res.status(500).json({ success: false, message: "Unable to retrieve notifications." });
+    }
+});
+
+app.patch("/api/notifications/:id/read", async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ success: false, message: "Invalid notification ID." });
+    try {
+        const result = await pool.query("UPDATE public.report_notifications SET is_read = TRUE WHERE id = $1 RETURNING id", [id]);
+        if (!result.rowCount) return res.status(404).json({ success: false, message: "Notification not found." });
+        res.json({ success: true });
+    } catch (error) {
+        console.error("Mark notification read failed:", error.message);
+        res.status(500).json({ success: false, message: "Unable to update the notification." });
+    }
+});
+
+app.get("/api/attachments/:id", async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.sendStatus(400);
+    try {
+        const result = await pool.query("SELECT original_name, mime_type, file_data FROM public.report_attachments WHERE id = $1", [id]);
+        if (!result.rowCount) return res.sendStatus(404);
+        const file = result.rows[0];
+        res.type(file.mime_type).set("Content-Disposition", `inline; filename*=UTF-8''${encodeURIComponent(file.original_name)}`).send(file.file_data);
+    } catch (error) {
+        console.error("Get attachment failed:", error.message);
+        res.sendStatus(500);
     }
 });
 
@@ -941,6 +1141,12 @@ app.patch("/api/reports/:id", async (req, res) => {
             }
             return res.status(409).json({ success: false, message: "This complaint can only be edited while its status is Received." });
         }
+
+        await pool.query(
+            `INSERT INTO public.report_chat_messages (report_id, sender, message_text)
+             VALUES ($1, 'system', 'Complaint details were updated.')`,
+            [reportId]
+        );
 
         return res.json({ success: true, message: "Complaint updated successfully." });
     } catch (error) {

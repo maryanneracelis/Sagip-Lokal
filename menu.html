@@ -28,6 +28,9 @@
             <h3>Manage Profile</h3>
             <p>Update your profile information.</p>
             <form id="profile-form">
+                <label for="profile-current-phone">Currently registered number</label>
+                <input id="profile-current-phone" name="mobileNumber" type="tel" inputmode="numeric" pattern="09[0-9]{9}" maxlength="11" placeholder="09XXXXXXXXX" required>
+
                 <label for="profile-first-name">First name</label>
                 <input id="profile-first-name" name="firstName" type="text" maxlength="100" required>
 
@@ -95,185 +98,16 @@
         </nav>
     </div>
 
+    <script src="script.js"></script>
     <script>
-        const PROFILE_STORAGE_KEY = "sagip_demo_profile";
-        const DEMO_PASSCODE_KEY = "sagip_demo_passcode";
-        const OTHER_ACCOUNT_MOBILE = "09345955367";
-        const UNKNOWN_ACCOUNT_MOBILE = "09929323977";
-        const savedProfile = JSON.parse(localStorage.getItem(PROFILE_STORAGE_KEY) || "null");
-        const initialProfile = savedProfile || { firstName: "Jose", lastName: "Velasquez", phone: "" };
-        document.getElementById("profile-first-name").value = initialProfile.firstName || "";
-        document.getElementById("profile-last-name").value = initialProfile.lastName || "";
-        document.getElementById("profile-name").textContent = `${initialProfile.firstName || ""} ${initialProfile.lastName || ""}`.trim();
-        const profilePhone = document.getElementById("profile-phone");
-        const profilePhoneInput = document.getElementById("profile-phone-input");
-        if (savedProfile?.phone) {
-            profilePhone.textContent = savedProfile.phone;
-            profilePhoneInput.value = savedProfile.phone;
-        }
-
-        function addPhoneFormatMessage(input) {
-            const validate = () => {
-                input.setCustomValidity(
-                    input.value && !/^09\d{9}$/.test(input.value)
-                        ? "Enter an 11-digit mobile number starting with 09."
-                        : ""
-                );
-            };
-            input.addEventListener("input", validate);
-            input.addEventListener("blur", validate);
-        }
-
-        addPhoneFormatMessage(profilePhoneInput);
-        addPhoneFormatMessage(document.getElementById("passcode-mobile"));
-
-        document.getElementById("profile-form").addEventListener("submit", event => {
-            event.preventDefault();
-            const message = document.getElementById("profile-message");
-            const profile = {
-                firstName: document.getElementById("profile-first-name").value.trim(),
-                lastName: document.getElementById("profile-last-name").value.trim(),
-                phone: profilePhoneInput.value.trim()
-            };
-            if (!/^09\d{9}$/.test(profile.phone)) {
-                message.textContent = "Enter an 11-digit contact number starting with 09.";
-                return;
-            }
-            if (
-                profile.phone === OTHER_ACCOUNT_MOBILE &&
-                profile.phone !== (savedProfile?.phone || "")
-            ) {
-                message.textContent = "This contact number is already registered to another account.";
-                return;
-            }
-
-            localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profile));
-            const demoPasscode = JSON.parse(localStorage.getItem(DEMO_PASSCODE_KEY) || "null");
-            if (demoPasscode) {
-                demoPasscode.mobileNumber = profile.phone;
-                localStorage.setItem(DEMO_PASSCODE_KEY, JSON.stringify(demoPasscode));
-            }
-            document.getElementById("profile-name").textContent = `${profile.firstName} ${profile.lastName}`;
-            profilePhone.textContent = profile.phone;
-            message.textContent = "Profile updated.";
-        });
-
-        function randomSaltHex() {
-            return Array.from(crypto.getRandomValues(new Uint8Array(16)), value =>
-                value.toString(16).padStart(2, "0")
-            ).join("");
-        }
-
-        async function hashDemoPasscode(passcode, saltHex) {
-            const key = await crypto.subtle.importKey(
-                "raw",
-                new TextEncoder().encode(passcode),
-                "PBKDF2",
-                false,
-                ["deriveBits"]
-            );
-            const bits = await crypto.subtle.deriveBits(
-                {
-                    name: "PBKDF2",
-                    salt: Uint8Array.from(saltHex.match(/.{2}/g), byte => parseInt(byte, 16)),
-                    iterations: 120000,
-                    hash: "SHA-256"
-                },
-                key,
-                256
-            );
-            return Array.from(new Uint8Array(bits), value =>
-                value.toString(16).padStart(2, "0")
-            ).join("");
-        }
-
-        document.getElementById("passcode-form").addEventListener("submit", async event => {
-            event.preventDefault();
-            const form = event.currentTarget;
-            const values = Object.fromEntries(new FormData(form).entries());
-            const message = document.getElementById("passcode-message");
-            if (values.newPasscode !== values.confirmPasscode) {
-                message.textContent = "The new passcodes do not match.";
-                return;
-            }
-
-            try {
-                if (values.mobileNumber === OTHER_ACCOUNT_MOBILE) {
-                    message.textContent = "This number is registered to another account.";
-                    return;
-                }
-                if (values.mobileNumber === UNKNOWN_ACCOUNT_MOBILE) {
-                    message.textContent = "Account not found.";
-                    return;
-                }
-
-                let stored = JSON.parse(localStorage.getItem(DEMO_PASSCODE_KEY) || "null");
-                if (!stored) {
-                    const initialSalt = randomSaltHex();
-                    stored = {
-                        mobileNumber: values.mobileNumber,
-                        salt: initialSalt,
-                        hash: await hashDemoPasscode(values.currentPasscode, initialSalt)
-                    };
-                }
-
-                const currentHash = await hashDemoPasscode(values.currentPasscode, stored.salt);
-                if (
-                    values.mobileNumber !== stored.mobileNumber ||
-                    currentHash !== stored.hash
-                ) {
-                    message.textContent = "The mobile number or current passcode is incorrect.";
-                    return;
-                }
-
-                const newSalt = randomSaltHex();
-                stored.salt = newSalt;
-                stored.hash = await hashDemoPasscode(values.newPasscode, newSalt);
-                localStorage.setItem(DEMO_PASSCODE_KEY, JSON.stringify(stored));
-                form.reset();
-                message.textContent = "Passcode updated successfully.";
-            } catch (error) {
-                message.textContent = "Could not update the passcode. Please try again.";
-            }
-        });
-
-        // Asks for confirmation, clears saved app data, and returns to the home page.
-        function resetDemoData() {
-            const confirmed = confirm(
-                "Reset all saved complaints, messages, notifications, calls, and the current draft? This cannot be undone."
-            );
-            if (!confirmed) return;
-
-            ["sagip_reports", "sagip_messages", "sagip_notifs", "sagip_calls", PROFILE_STORAGE_KEY, DEMO_PASSCODE_KEY]
-                .forEach(key => localStorage.removeItem(key));
-            sessionStorage.removeItem("sagip_current_complaint");
-            sessionStorage.removeItem("sagip_submitted_reference");
-            indexedDB.deleteDatabase("sagip-media-db");
-
-            alert("Saved data cleared.");
-            location.href = "index.html";
-        }
-        // Shows or hides the settings options.
-        function toggleSettings() {
-            const options = document.getElementById('settings-options');
-            options.hidden = !options.hidden;
-        }
-
-        function toggleSection(sectionId, button) {
-            const section = document.getElementById(sectionId);
-            section.hidden = !section.hidden;
-            button.setAttribute("aria-expanded", String(!section.hidden));
-        }
-    </script>
+function toggleSettings(){const x=document.getElementById('settings-options');x.hidden=!x.hidden;}
+function toggleSection(id,button){const x=document.getElementById(id);x.hidden=!x.hidden;button.setAttribute('aria-expanded',String(!x.hidden));}
+function setPhoneValidation(input){input.addEventListener('input',()=>input.setCustomValidity(input.value&&!/^09\d{9}$/.test(input.value)?'Enter an 11-digit mobile number starting with 09.':''));}
+for(const id of ['profile-current-phone','profile-phone-input','passcode-mobile']){const el=document.getElementById(id);if(el)setPhoneValidation(el);}
+document.getElementById('profile-form').addEventListener('submit',async e=>{e.preventDefault();const msg=document.getElementById('profile-message');const values=Object.fromEntries(new FormData(e.currentTarget).entries());const payload={mobileNumber:values.mobileNumber.trim(),firstName:values.firstName.trim(),lastName:values.lastName.trim(),newMobileNumber:values.phone.trim()};msg.textContent='Saving profile…';try{const {profile}=await sagipApi('/api/account/profile',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const name=`${profile.first_name} ${profile.last_name}`;document.getElementById('profile-name').textContent=name;document.getElementById('profile-phone').textContent=profile.mobile_number;document.getElementById('profile-first-name').value=profile.first_name;document.getElementById('profile-last-name').value=profile.last_name;document.getElementById('profile-current-phone').value=profile.mobile_number;document.getElementById('profile-phone-input').value=profile.mobile_number;msg.textContent='Profile updated successfully.';}catch(err){msg.textContent=err.message;}});
+document.getElementById('passcode-form').addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget;const v=Object.fromEntries(new FormData(f).entries());const msg=document.getElementById('passcode-message');if(v.newPasscode!==v.confirmPasscode){msg.textContent='The new passcodes do not match.';return;}msg.textContent='Updating passcode…';try{const result=await sagipApi('/api/account/passcode',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({mobileNumber:v.mobileNumber.trim(),currentPasscode:v.currentPasscode,newPasscode:v.newPasscode})});msg.textContent=result.message;f.reset();}catch(err){msg.textContent=err.message;}});
+function resetDemoData(){if(!confirm('Clear the unsent complaint draft stored in this browser? Submitted records in the database will not be removed.'))return;sessionStorage.removeItem('sagip_current_complaint');sessionStorage.removeItem('sagip_submitted_reference');alert('Unsent draft cleared.');location.href='index.html';}
+</script>
 
 </body>
 </html>
-
-
-
-
-
-
-
-
-
