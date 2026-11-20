@@ -20,11 +20,11 @@ app.use(cors({
         "http://127.0.0.1:5501"
     ],
     methods: ["GET", "POST", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type"]
+    allowedHeaders: ["Content-Type", "Authorization"]
 }));
 
 // Read JSON request bodies.
-app.use(express.json({ strict: false }));
+app.use(express.json({ strict: false, limit: "64kb" }));
 
 if (!process.env.UNISMS_API_KEY) {
     throw new Error("UNISMS_API_KEY is missing. Check your .env file.");
@@ -63,6 +63,168 @@ function hashPasscode(passcode) {
     });
 }
 
+function verifyPasscode(passcode, encodedHash) {
+    return new Promise((resolve, reject) => {
+        const [saltHex, hashHex] = String(encodedHash || "").split(":");
+
+        if (
+            !saltHex ||
+            !hashHex ||
+            !/^[a-f0-9]{32}$/i.test(saltHex) ||
+            !/^[a-f0-9]{128}$/i.test(hashHex)
+        ) {
+            return reject(new Error("Stored passcode hash has an invalid format."));
+        }
+
+        const expectedHash = Buffer.from(hashHex, "hex");
+        crypto.scrypt(passcode, Buffer.from(saltHex, "hex"), 64, (error, derivedKey) => {
+            if (error) return reject(error);
+
+            resolve(
+                expectedHash.length === derivedKey.length &&
+                crypto.timingSafeEqual(expectedHash, derivedKey)
+            );
+        });
+    });
+}
+
+const rateLimitBuckets = new Map();
+
+function rateLimit({ windowMs, max, keyForRequest, message }) {
+    return (req, res, next) => {
+        const now = Date.now();
+        const key = keyForRequest(req);
+        let bucket = rateLimitBuckets.get(key);
+
+        if (!bucket || bucket.resetAt <= now) {
+            bucket = { count: 0, resetAt: now + windowMs };
+            rateLimitBuckets.set(key, bucket);
+        }
+
+        bucket.count += 1;
+
+        if (rateLimitBuckets.size > 5000) {
+            for (const [bucketKey, value] of rateLimitBuckets) {
+                if (value.resetAt <= now) rateLimitBuckets.delete(bucketKey);
+            }
+            while (rateLimitBuckets.size > 4000) {
+                rateLimitBuckets.delete(rateLimitBuckets.keys().next().value);
+            }
+        }
+
+        if (bucket.count > max) {
+            res.set("Retry-After", String(Math.max(1, Math.ceil((bucket.resetAt - now) / 1000))));
+            return res.status(429).json({ success: false, message });
+        }
+
+        return next();
+    };
+}
+
+const otpRequestIpRateLimit = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+    keyForRequest: req => `otp:ip:${req.ip}`,
+    message: "Too many verification requests. Please try again later."
+});
+
+const otpRequestMobileRateLimit = rateLimit({
+    windowMs: 60 * 60 * 1000,
+    max: 3,
+    keyForRequest: req => `otp:mobile:${/^09\d{9}$/.test(req.body?.mobileNumber || "") ? req.body.mobileNumber : "invalid"}`,
+    message: "Too many verification requests for this number. Please try again later."
+});
+
+const otpVerifyIpRateLimit = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 30,
+    keyForRequest: req => `otp-verify:ip:${req.ip}`,
+    message: "Too many code verification attempts. Please try again later."
+});
+
+const otpVerifyMobileRateLimit = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+    keyForRequest: req => `otp-verify:mobile:${/^09\d{9}$/.test(req.body?.mobileNumber || "") ? req.body.mobileNumber : "invalid"}`,
+    message: "Too many code verification attempts for this number. Please try again later."
+});
+
+const loginIpRateLimit = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 30,
+    keyForRequest: req => `login:ip:${req.ip}`,
+    message: "Too many sign-in attempts. Please try again later."
+});
+
+const loginMobileRateLimit = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 8,
+    keyForRequest: req => `login:mobile:${/^09\d{9}$/.test(req.body?.mobileNumber || "") ? req.body.mobileNumber : "invalid"}`,
+    message: "Too many sign-in attempts for this number. Please try again later."
+});
+
+const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+function createSessionToken() {
+    return crypto.randomBytes(32).toString("base64url");
+}
+
+function hashSessionToken(token) {
+    return crypto.createHash("sha256").update(token).digest("hex");
+}
+
+async function requireAuth(req, res, next) {
+    const authorization = req.get("authorization") || "";
+    const match = authorization.match(/^Bearer ([A-Za-z0-9_-]{43})$/);
+
+    if (!match) {
+        return res.status(401).json({ success: false, message: "Authentication required." });
+    }
+
+    try {
+        const result = await pool.query(
+            `SELECT u.id, u.role
+             FROM public.account_sessions s
+             JOIN public.users u ON u.id = s.user_id
+             WHERE s.token_hash = $1
+               AND s.expires_at > NOW()
+               AND u.is_mobile_verified = TRUE
+               AND u.account_status = 'active'
+             LIMIT 1`,
+            [hashSessionToken(match[1])]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(401).json({ success: false, message: "Authentication required." });
+        }
+
+        req.auth = { userId: result.rows[0].id, role: result.rows[0].role };
+        return next();
+    } catch (error) {
+        console.error("Session verification failed:", error.code || "database error");
+        return res.status(503).json({ success: false, message: "Authentication is temporarily unavailable." });
+    }
+}
+
+function requireAdministrator(req, res, next) {
+    if (req.auth?.role !== "admin") {
+        return res.status(403).json({ success: false, message: "Administrator access required." });
+    }
+
+    return next();
+}
+
+function validateReportId(req, res, next) {
+    const reportId = Number(req.params.id);
+
+    if (!Number.isInteger(reportId) || reportId <= 0) {
+        return res.status(400).json({ success: false, message: "Invalid report ID." });
+    }
+
+    req.reportId = reportId;
+    return next();
+}
+
 async function sendOtpSms(mobileNumber, otp) {
     const response = await axios.post(
         "https://unismsapi.com/api/sms",
@@ -86,12 +248,21 @@ async function sendOtpSms(mobileNumber, otp) {
 // Connect to PostgreSQL. Neon supplies a connection URL and requires TLS;
 // retain the individual DB_* settings for existing deployments.
 const databaseUrl = process.env.DATABASE_URL;
-const isNeon = databaseUrl
-    ? databaseUrl.includes(".neon.tech")
-    : (process.env.DB_HOST || "").includes(".neon.tech");
+const databaseHost = databaseUrl
+    ? new URL(databaseUrl).hostname
+    : (process.env.DB_HOST || "");
+const isNeon = databaseHost.endsWith(".neon.tech");
+let verifiedNeonUrl = databaseUrl;
+
+if (databaseUrl && isNeon) {
+    const parsedNeonUrl = new URL(databaseUrl);
+    parsedNeonUrl.searchParams.set("sslmode", "verify-full");
+    verifiedNeonUrl = parsedNeonUrl.toString();
+}
+
 const pool = new Pool(databaseUrl
     ? {
-        connectionString: databaseUrl,
+        connectionString: verifiedNeonUrl,
         ...(isNeon ? { ssl: { rejectUnauthorized: true } } : {})
     }
     : {
@@ -162,16 +333,9 @@ app.post("/api/auth/check-account", async (req, res) => {
             [mobileNumber]
         );
 
-        if (result.rows.length === 0) {
-            return res.status(404).json({
-                success: false,
-                message: "No active, verified account was found for that number."
-            });
-        }
-
         return res.json({
             success: true,
-            message: "Account found. Please verify your identity to continue."
+            message: "If an eligible account exists, you can continue with verification."
         });
     } catch (error) {
         console.error("Account check failed:", error.message);
@@ -188,7 +352,7 @@ app.post("/api/auth/check-account", async (req, res) => {
   Note: SMS delivery uses real provider credits, so don't test with
   a real phone number until the route's safeguards have been reviewed.
 */
-app.post("/api/auth/send-otp", async (req, res) => {
+app.post("/api/auth/send-otp", otpRequestIpRateLimit, otpRequestMobileRateLimit, async (req, res) => {
     const { firstName, lastName, birthday, mobileNumber } = req.body;
 
     if (
@@ -309,7 +473,7 @@ app.post("/api/auth/send-otp", async (req, res) => {
 });
 
 // Verify the OTP and create the account only after successful verification.
-app.post("/api/auth/verify-otp", async (req, res) => {
+app.post("/api/auth/verify-otp", otpVerifyIpRateLimit, otpVerifyMobileRateLimit, async (req, res) => {
     const { mobileNumber, otp, passcode } = req.body;
 
     if (
@@ -334,151 +498,76 @@ app.post("/api/auth/verify-otp", async (req, res) => {
         });
     }
 
+    const client = await pool.connect();
+
     try {
-        const result = await pool.query(
+        await client.query("BEGIN");
+        const result = await client.query(
             `SELECT first_name, last_name, birthday, otp_hash,
-                    expires_at, attempts
-             FROM registration_otps
-             WHERE mobile_number = $1`,
+                    expires_at, attempts, expires_at > NOW() AS is_valid
+             FROM public.registration_otps
+             WHERE mobile_number = $1
+             FOR UPDATE`,
             [mobileNumber]
         );
 
         if (result.rows.length === 0) {
-            return res.status(400).json({
-                success: false,
-                message: "No pending verification was found. Please request a new code."
-            });
+            await client.query("ROLLBACK");
+            return res.status(400).json({ success: false, message: "No pending verification was found. Please request a new code." });
         }
 
         const pending = result.rows[0];
-
         if (pending.attempts >= 5) {
-            await pool.query(
-                "DELETE FROM registration_otps WHERE mobile_number = $1",
-                [mobileNumber]
-            );
-
-            return res.status(429).json({
-                success: false,
-                message: "Too many attempts. Please request a new code."
-            });
+            await client.query("DELETE FROM public.registration_otps WHERE mobile_number = $1", [mobileNumber]);
+            await client.query("COMMIT");
+            return res.status(429).json({ success: false, message: "Too many attempts. Please request a new code." });
         }
 
-        if (new Date(pending.expires_at).getTime() <= Date.now()) {
-            await pool.query(
-                "DELETE FROM registration_otps WHERE mobile_number = $1",
-                [mobileNumber]
-            );
-
-            return res.status(400).json({
-                success: false,
-                message: "Your code has expired. Please request a new one."
-            });
+        if (!pending.is_valid) {
+            await client.query("DELETE FROM public.registration_otps WHERE mobile_number = $1", [mobileNumber]);
+            await client.query("COMMIT");
+            return res.status(400).json({ success: false, message: "Your code has expired. Please request a new one." });
         }
 
         const expectedHash = Buffer.from(pending.otp_hash, "hex");
-        const submittedHash = Buffer.from(
-            hashOtp(mobileNumber, otp),
-            "hex"
-        );
+        const submittedHash = Buffer.from(hashOtp(mobileNumber, otp), "hex");
+        const otpMatches = expectedHash.length === submittedHash.length &&
+            crypto.timingSafeEqual(expectedHash, submittedHash);
 
-        if (
-            expectedHash.length !== submittedHash.length ||
-            !crypto.timingSafeEqual(expectedHash, submittedHash)
-        ) {
-            const updated = await pool.query(
-                `UPDATE registration_otps
+        if (!otpMatches) {
+            const updated = await client.query(
+                `UPDATE public.registration_otps
                  SET attempts = attempts + 1
                  WHERE mobile_number = $1
-                   AND attempts < 5
                  RETURNING attempts`,
                 [mobileNumber]
             );
-
-            const attemptsLeft = Math.max(
-                0,
-                5 - (updated.rows[0]?.attempts ?? 5)
-            );
-
-            return res.status(400).json({
-                success: false,
-                message: `Incorrect code. Attempts remaining: ${attemptsLeft}.`
-            });
+            await client.query("COMMIT");
+            const attemptsLeft = Math.max(0, 5 - updated.rows[0].attempts);
+            return res.status(400).json({ success: false, message: `Incorrect code. Attempts remaining: ${attemptsLeft}.` });
         }
 
         const passcodeHash = await hashPasscode(passcode);
-        const client = await pool.connect();
+        await client.query(
+            `INSERT INTO public.users
+                (first_name, last_name, birthday, mobile_number,
+                 is_mobile_verified, passcode_hash, role)
+             VALUES ($1, $2, $3, $4, TRUE, $5, 'resident')`,
+            [pending.first_name, pending.last_name, pending.birthday, mobileNumber, passcodeHash]
+        );
+        await client.query("DELETE FROM public.registration_otps WHERE mobile_number = $1", [mobileNumber]);
+        await client.query("COMMIT");
 
-        try {
-            await client.query("BEGIN");
-
-            const locked = await client.query(
-                `SELECT mobile_number
-                 FROM registration_otps
-                 WHERE mobile_number = $1
-                   AND otp_hash = $2
-                   AND expires_at > NOW()
-                   AND attempts < 5
-                 FOR UPDATE`,
-                [mobileNumber, pending.otp_hash]
-            );
-
-            if (locked.rows.length === 0) {
-                await client.query("ROLLBACK");
-
-                return res.status(400).json({
-                    success: false,
-                    message: "The code is no longer valid. Please request a new one."
-                });
-            }
-
-            // Store the securely hashed passcode.
-            await client.query(
-                `INSERT INTO users
-                    (first_name, last_name, birthday, mobile_number,
-                     is_mobile_verified, passcode_hash)
-                 VALUES ($1, $2, $3, $4, TRUE, $5)`,
-                [
-                    pending.first_name,
-                    pending.last_name,
-                    pending.birthday,
-                    mobileNumber,
-                    passcodeHash
-                ]
-            );
-
-            await client.query(
-                "DELETE FROM registration_otps WHERE mobile_number = $1",
-                [mobileNumber]
-            );
-
-            await client.query("COMMIT");
-
-            return res.status(201).json({
-                success: true,
-                message: "Mobile number verified and account created."
-            });
-        } catch (error) {
-            await client.query("ROLLBACK");
-
-            if (error.code === "23505") {
-                return res.status(409).json({
-                    success: false,
-                    message: "An account already exists for this mobile number."
-                });
-            }
-
-            throw error;
-        } finally {
-            client.release();
-        }
+        return res.status(201).json({ success: true, message: "Mobile number verified and account created." });
     } catch (error) {
-        console.error("OTP verification error:", error.message);
-
-        return res.status(500).json({
-            success: false,
-            message: "Verification failed due to a server error. Please try again."
-        });
+        await client.query("ROLLBACK");
+        if (error.code === "23505") {
+            return res.status(409).json({ success: false, message: "An account already exists for this mobile number." });
+        }
+        console.error("OTP verification error:", error.code || "database error");
+        return res.status(500).json({ success: false, message: "Verification failed due to a server error. Please try again." });
+    } finally {
+        client.release();
     }
 });
 
@@ -491,7 +580,7 @@ app.post("/api/auth/register", (req, res) => {
 });
 
 // Verify a user's mobile number and five-digit passcode.
-app.post("/api/auth/login", async (req, res) => {
+app.post("/api/auth/login", loginIpRateLimit, loginMobileRateLimit, async (req, res) => {
     const { mobileNumber, passcode } = req.body;
 
     if (
@@ -509,7 +598,7 @@ app.post("/api/auth/login", async (req, res) => {
     try {
         const result = await pool.query(
             `SELECT id, passcode_hash
-             FROM users
+             FROM public.users
              WHERE mobile_number = $1
                AND is_mobile_verified = TRUE
                AND account_status = 'active'
@@ -524,61 +613,56 @@ app.post("/api/auth/login", async (req, res) => {
             });
         }
 
-        const storedHash = result.rows[0].passcode_hash;
-
-        if (typeof storedHash !== "string") {
-            return res.status(401).json({
-                success: false,
-                message: "Invalid mobile number or passcode."
-            });
+        const isValidPasscode = await verifyPasscode(passcode, result.rows[0].passcode_hash);
+        if (!isValidPasscode) {
+            return res.status(401).json({ success: false, message: "Invalid mobile number or passcode." });
         }
 
-        const [saltHex, hashHex] = storedHash.split(":");
+        const token = createSessionToken();
+        const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
+        await pool.query(
+            `DELETE FROM public.account_sessions
+             WHERE user_id = $1 AND expires_at <= NOW()`,
+            [result.rows[0].id]
+        );
+        await pool.query(
+            `INSERT INTO public.account_sessions (token_hash, user_id, expires_at)
+             VALUES ($1, $2, $3)`,
+            [hashSessionToken(token), result.rows[0].id, expiresAt]
+        );
 
-        if (
-            !saltHex ||
-            !hashHex ||
-            !/^[a-f0-9]{32}$/i.test(saltHex) ||
-            !/^[a-f0-9]{128}$/i.test(hashHex)
-        ) {
-            throw new Error("Stored passcode hash has an invalid format.");
-        }
-
-        const salt = Buffer.from(saltHex, "hex");
-        const expectedHash = Buffer.from(hashHex, "hex");
-
-        crypto.scrypt(passcode, salt, 64, (error, derivedKey) => {
-            if (error) {
-                console.error("Passcode verification failed:", error.message);
-
-                return res.status(500).json({
-                    success: false,
-                    message: "Unable to sign in right now. Please try again."
-                });
-            }
-
-            if (
-                expectedHash.length !== derivedKey.length ||
-                !crypto.timingSafeEqual(expectedHash, derivedKey)
-            ) {
-                return res.status(401).json({
-                    success: false,
-                    message: "Invalid mobile number or passcode."
-                });
-            }
-
-            return res.status(200).json({
-                success: true,
-                message: "Login successful."
-            });
+        res.set("Cache-Control", "no-store");
+        return res.status(200).json({
+            success: true,
+            message: "Login successful.",
+            token,
+            expiresAt: expiresAt.toISOString()
         });
     } catch (error) {
-        console.error("Login error:", error.message);
+        console.error("Login error:", error.code || "authentication error");
 
         return res.status(500).json({
             success: false,
             message: "Unable to sign in right now. Please try again."
         });
+    }
+});
+
+app.get("/api/auth/me", requireAuth, (req, res) => {
+    return res.json({ success: true, authenticated: true });
+});
+
+app.post("/api/auth/logout", requireAuth, async (req, res) => {
+    try {
+        const token = req.get("authorization").slice("Bearer ".length);
+        await pool.query(
+            "DELETE FROM public.account_sessions WHERE token_hash = $1",
+            [hashSessionToken(token)]
+        );
+        return res.json({ success: true, message: "Signed out." });
+    } catch (error) {
+        console.error("Logout error:", error.code || "database error");
+        return res.status(500).json({ success: false, message: "Unable to sign out right now." });
     }
 });
 
@@ -793,22 +877,13 @@ app.get("/api/reports", async (req, res) => {
 
 // Delete a report from PostgreSQL.
 // Its attachment records are also deleted through ON DELETE CASCADE.
-app.delete("/api/reports/:id", async (req, res) => {
+app.delete("/api/reports/:id", validateReportId, requireAuth, requireAdministrator, async (req, res) => {
     try {
-        const reportId = Number(req.params.id);
-
-        if (!Number.isInteger(reportId) || reportId <= 0) {
-            return res.status(400).json({
-                success: false,
-                message: "Invalid report ID."
-            });
-        }
-
         const result = await pool.query(
             `DELETE FROM public.reports
              WHERE id = $1
              RETURNING id`,
-            [reportId]
+            [req.reportId]
         );
 
         if (result.rowCount === 0) {
@@ -848,13 +923,16 @@ app.use((err, req, res, next) => {
     next(err);
 });
 
-// Start the server.
-app.listen(PORT, () => {
-    console.log(`Sagip Lokal backend running at http://localhost:${PORT}`);
-});
+// Start the server when run directly. Export the app and pool for integration checks.
+if (require.main === module) {
+    app.listen(PORT, () => {
+        console.log(`Sagip Lokal backend running at http://localhost:${PORT}`);
+    });
 
-// Close the database connection pool when needed.
-process.on("SIGINT", async () => {
-    await pool.end();
-    process.exit(0);
-});
+    process.on("SIGINT", async () => {
+        await pool.end();
+        process.exit(0);
+    });
+}
+
+module.exports = { app, pool };
