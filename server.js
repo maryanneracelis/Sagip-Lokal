@@ -14,6 +14,8 @@ const PORT = 4000;
 // Configure CORS once, before all API routes.
 app.use(cors({
     origin: [
+        "http://localhost:5500",
+        "http://localhost:5501",
         "http://127.0.0.1:5500",
         "http://127.0.0.1:5501"
     ],
@@ -81,14 +83,25 @@ async function sendOtpSms(mobileNumber, otp) {
     return response.data;
 }
 
-// Connect to the Sagip Lokal PostgreSQL database.
-const pool = new Pool({
-    host: process.env.DB_HOST,
-    port: Number(process.env.DB_PORT || 5432),
-    database: process.env.DB_NAME,
-    user: process.env.DB_USER,
-    password: process.env.DB_PASSWORD
-});
+// Connect to PostgreSQL. Neon supplies a connection URL and requires TLS;
+// retain the individual DB_* settings for existing deployments.
+const databaseUrl = process.env.DATABASE_URL;
+const isNeon = databaseUrl
+    ? databaseUrl.includes(".neon.tech")
+    : (process.env.DB_HOST || "").includes(".neon.tech");
+const pool = new Pool(databaseUrl
+    ? {
+        connectionString: databaseUrl,
+        ...(isNeon ? { ssl: { rejectUnauthorized: true } } : {})
+    }
+    : {
+        host: process.env.DB_HOST,
+        port: Number(process.env.DB_PORT || 5432),
+        database: process.env.DB_NAME,
+        user: process.env.DB_USER,
+        password: process.env.DB_PASSWORD,
+        ...(isNeon ? { ssl: { rejectUnauthorized: true } } : {})
+    });
 
 // Configure report attachment uploads.
 const upload = multer({

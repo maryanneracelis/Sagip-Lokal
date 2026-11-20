@@ -38,6 +38,7 @@
 
     <script>
         const REPORTS_KEY = "sagip_reports";
+        let databaseReports = [];
 
         // Reads saved complaint reports from localStorage.
         function loadSavedReports() {
@@ -46,7 +47,24 @@
                     localStorage.getItem(REPORTS_KEY) || "[]"
                 );
 
-                return Array.isArray(data) ? data : [];
+                const savedReports = Array.isArray(data) ? data : [];
+                const reportsByReference = new Map();
+
+                savedReports.forEach(report => {
+                    reportsByReference.set(
+                        report.reference || `local:${report.id}`,
+                        report
+                    );
+                });
+
+                databaseReports.forEach(report => {
+                    reportsByReference.set(
+                        report.reference || `database:${report.id}`,
+                        report
+                    );
+                });
+
+                return Array.from(reportsByReference.values());
             } catch {
                 return [];
             }
@@ -236,6 +254,9 @@
                 }
 
                 // Update localStorage only after backend confirms deletion.
+                databaseReports = databaseReports.filter(report =>
+                    String(report.id) !== String(reportId)
+                );
                 const updatedReports = loadSavedReports().filter(report =>
                     String(report.id) !== String(reportId)
                 );
@@ -360,8 +381,43 @@
                 }
             });
 
-        // Initial display.
+        // Load database reports while retaining any older browser-saved receipts.
+        async function loadDatabaseReports() {
+            try {
+                const response = await fetch(
+                    "http://localhost:4000/api/reports"
+                );
+                const result = await response.json();
+
+                if (!response.ok || !result.success || !Array.isArray(result.reports)) {
+                    throw new Error("The report service returned an invalid response.");
+                }
+
+                databaseReports = result.reports.map(report => ({
+                    ...report,
+                    category:
+                        report.category === "Other" && report.categoryOther
+                            ? `Other: ${report.categoryOther}`
+                            : report.category,
+                    location: [report.address, report.barangay]
+                        .filter(Boolean)
+                        .join(", "),
+                    media: Array.isArray(report.media) ? report.media : []
+                }));
+                renderReceipts();
+            } catch (error) {
+                console.error("Unable to load database reports:", error);
+
+                if (loadSavedReports().length === 0) {
+                    document.getElementById("report-receipts").innerHTML =
+                        "<p>Unable to load reports. Check that the backend is running.</p>";
+                }
+            }
+        }
+
+        // Initial display, followed by the authoritative database report list.
         renderReceipts();
+        loadDatabaseReports();
     </script>
 </body>
 </html>
