@@ -1,0 +1,1461 @@
+<!DOCTYPE html>
+<!-- SAGIP LOKAL DISPATCHER FRONT-END DEMO
+     EDIT GUIDE: Structure and page elements are in this HTML file.
+     Styling is in style.css; interactions are in script.js. -->
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SAGIP LOKAL | Dispatcher System</title>
+
+    <link rel="stylesheet" href="style.css">
+    <script src="script.js" defer></script>
+</head>
+<body>
+
+<!-- ==========================================
+     1. DISPATCHER LOGIN PAGE
+========================================== -->
+
+<main class="login-card" id="loginPage" aria-label="SAGIP LOKAL dispatcher login">
+
+    <div class="brand">
+        <img
+            src="materials/sagip lokal-logo.png"
+            alt="SAGIP LOKAL"
+            onerror="this.style.display='none'; document.getElementById('fallbackBrand').style.display='block';"
+        >
+
+        <span
+            id="fallbackBrand"
+            style="display:none;font-weight:900;letter-spacing:2px;font-size:20px;"
+        >
+            SAGIP LOKAL
+        </span>
+    </div>
+
+    <form id="loginForm" autocomplete="on">
+
+        <div class="field">
+
+            <input
+                type="text"
+                id="dispatchId"
+                name="dispatchId"
+                placeholder="Dispatch ID"
+                autocomplete="username"
+                aria-label="Dispatch ID"
+                required
+            >
+
+            <svg class="field-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M12 12a4.2 4.2 0 1 0 0-8.4 4.2 4.2 0 0 0 0 8.4Zm0 2c-4.1 0-7.4 2.1-7.4 4.7V21h14.8v-2.3c0-2.6-3.3-4.7-7.4-4.7Z"/>
+            </svg>
+
+        </div>
+
+        <div class="field">
+
+            <input
+                type="password"
+                id="password"
+                name="password"
+                placeholder="Password"
+                autocomplete="current-password"
+                aria-label="Password"
+                required
+            >
+
+            <button
+                class="password-toggle"
+                type="button"
+                id="togglePassword"
+                aria-label="Show password"
+            >
+                Show
+            </button>
+
+        </div>
+
+        <div class="options">
+
+            <label class="remember">
+                <input type="checkbox" id="rememberMe">
+                <span>Remember me</span>
+            </label>
+
+            <a href="#" id="forgotPassword">Forgot password?</a>
+
+        </div>
+
+        <button class="login-button" id="loginButton" type="submit">
+            Login
+        </button>
+
+        <div
+            class="message"
+            id="loginMessage"
+            role="status"
+            aria-live="polite"
+        ></div>
+
+    </form>
+
+</main>
+
+
+<!-- ==========================================
+     2. DISPATCHER DASHBOARD
+========================================== -->
+
+<div id="dashboardPage" class="dashboard-page hidden">
+
+
+    <!-- TOP NAVIGATION -->
+
+    <header class="topbar">
+
+        <div class="logo">
+            <img src="materials/sagip lokal-logo.png" alt="SAGIP LOKAL">
+        </div>
+
+        <div class="top-actions">
+
+            <button class="top-btn" id="profileBtn" type="button">
+                Profile
+            </button>
+
+            <button class="top-btn" id="settingsBtn" type="button">
+                Settings
+            </button>
+
+            <button class="top-btn signout-btn" id="signoutBtn" type="button">
+                ⇥ Sign out
+            </button>
+
+            <div class="avatar" id="topAvatar">
+                ME
+            </div>
+
+        </div>
+
+    </header>
+
+
+    <!-- DISPATCHER INFORMATION -->
+
+    <section class="user-bar">
+
+        <div class="user-info">
+
+            <div class="user-initials" id="userInitials">
+                ME
+            </div>
+
+            <div>
+                <h2 id="dispatcherName">D202410192</h2>
+            </div>
+
+        </div>
+
+        <div class="datetime">
+            <span id="currentDate"></span>
+            <span id="currentTime"></span>
+        </div>
+
+    </section>
+
+    <div class="orange-divider"></div>
+
+
+    <!-- DASHBOARD CONTENT -->
+
+    <main class="dashboard-container">
+
+
+        <!-- STATISTICS CARDS (each one opens a side panel) -->
+
+        <section class="stats-grid">
+
+            <div class="stat-card" data-panel="unassigned" role="button" tabindex="0">
+                <div class="stat-heading">
+                    <span>Unassigned Complaints</span>
+                    <span class="stat-icon">📄</span>
+                </div>
+                <h2 id="unassignedCount">0</h2>
+                <small>0 new in last hour</small>
+            </div>
+
+            <div class="stat-card" data-panel="active" role="button" tabindex="0">
+                <div class="stat-heading">
+                    <span>Active Dispatches</span>
+                    <span class="stat-icon">🟢</span>
+                </div>
+                <h2 id="activeCount">0</h2>
+                <small>En route: 0 | On-site: 0</small>
+            </div>
+
+            <div class="stat-card" data-panel="tanods" role="button" tabindex="0">
+                <div class="stat-heading">
+                    <span>Available Tanods</span>
+                    <span class="stat-icon">♟♟♟</span>
+                </div>
+                <h2 id="availableCount">0</h2>
+                <small>Total On-Duty: 0</small>
+            </div>
+
+            <div class="stat-card" data-panel="resolved" role="button" tabindex="0">
+                <div class="stat-heading">
+                    <span>Resolved Today</span>
+                    <span class="resolved-icon">✔</span>
+                </div>
+                <h2 id="resolvedCount">0</h2>
+                <small>Cases resolved today</small>
+            </div>
+
+            <div class="stat-card" data-panel="messages" role="button" tabindex="0">
+                <div class="stat-heading">
+                    <span>Resident Messages</span>
+                    <span class="stat-icon">💬</span>
+                </div>
+                <h2 id="residentMsgCount">0</h2>
+                <small id="residentMsgSub">No unread messages</small>
+            </div>
+
+        </section>
+
+
+        <!-- DASHBOARD SECTION HEADINGS -->
+
+        <section class="section-labels">
+
+            <span>INCOMING COMPLAINTS QUEUE</span>
+
+            <span>ANALYTICS &amp; COMPLAINTS SENT TODAY</span>
+
+        </section>
+
+
+        <!-- MAIN DASHBOARD COLUMNS -->
+
+        <section class="dashboard-grid">
+
+
+            <!-- LEFT: INCOMING COMPLAINTS QUEUE -->
+
+            <div class="panel complaints-panel">
+
+                <h3>
+                    Incoming Complaints
+                    (<span id="complaintTotal">0</span>)
+                </h3>
+
+                <div class="search-box">
+                    <span>⌕</span>
+
+                    <input
+                        type="text"
+                        id="searchComplaint"
+                        placeholder="Search report"
+                    >
+                </div>
+
+                <div class="filter-buttons">
+
+                    <button class="filter-btn active" data-filter="all" type="button">ALL</button>
+                    <button class="filter-btn" data-filter="emergency" type="button">EMERGENCY</button>
+                    <button class="filter-btn" data-filter="urgent" type="button">URGENT</button>
+                    <button class="filter-btn" data-filter="non-urgent" type="button">NON-URGENT</button>
+
+                </div>
+
+                <!-- complaints are added here by SagipComplaints.receive() -->
+                <div class="complaint-list" id="complaintList"></div>
+
+                <p class="side-empty" id="complaintEmpty">No incoming complaints yet.</p>
+
+            </div>
+            <!-- end of complaints panel -->
+
+
+            <!-- RIGHT: ANALYTICS AND COMPLAINTS SENT TODAY -->
+
+            <div class="panel analytics-panel">
+
+                <div class="analytics-header">
+
+                    <div>
+                        <h3>Complaints Sent Today</h3>
+                        <p>Real-time hourly report generation</p>
+                    </div>
+
+                    <div class="analytics-controls">
+
+                        <div class="period-buttons">
+
+                            <button class="period-btn active" data-period="Today" type="button">Today</button>
+                            <button class="period-btn" data-period="Yesterday" type="button">Yesterday</button>
+                            <button class="period-btn" data-period="Week" type="button">Week</button>
+
+                        </div>
+
+                        <div class="view-buttons">
+
+                            <button class="view-btn" id="archiveBtn" type="button">Archive</button>
+                            <button class="view-btn" id="dispatchesBtn" type="button">Dispatches</button>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+
+                <!-- TOTAL COMPLAINT VOLUME -->
+
+                <div class="volume-card">
+
+                    <div>
+
+                        <h2 id="volumeCount">0</h2>
+
+                        <div>
+                            <strong>Total Complaint Volume</strong>
+                            <small></small>
+                        </div>
+
+                    </div>
+
+                    <button id="exportReportBtn" type="button">
+                        Export Report
+                    </button>
+
+                </div>
+
+
+                <!-- HOURLY COMPLAINT CHART (drawn by script.js) -->
+
+                <div class="chart-container">
+
+                    <h4>Hourly Complaint Volume</h4>
+
+                    <svg
+                        id="complaintChart"
+                        viewBox="0 0 600 280"
+                        preserveAspectRatio="none"
+                    ></svg>
+
+                </div>
+
+
+                <!-- CATEGORY BREAKDOWN -->
+
+                <div class="category-breakdown">
+
+                    <h4>CATEGORY BREAKDOWN (TODAY)</h4>
+
+                    <div class="category-row">
+                        <span class="category-icon">◖</span>
+                        <span class="category-name">Noise &amp; Disturbance</span>
+                        <div class="category-track"><div class="category-fill red-fill" style="width:0%"></div></div>
+                        <span class="percentage">0%</span>
+                        <small>0 complaints</small>
+                    </div>
+
+                    <div class="category-row">
+                        <span class="category-icon">▲</span>
+                        <span class="category-name">Hazard &amp; Infrastructure</span>
+                        <div class="category-track"><div class="category-fill orange-fill" style="width:0%"></div></div>
+                        <span class="percentage">0%</span>
+                        <small>0 complaints</small>
+                    </div>
+
+                    <div class="category-row">
+                        <span class="category-icon">▣</span>
+                        <span class="category-name">Medical &amp; Emergency</span>
+                        <div class="category-track"><div class="category-fill darkred-fill" style="width:0%"></div></div>
+                        <span class="percentage">0%</span>
+                        <small>0 complaints</small>
+                    </div>
+
+                    <div class="category-row">
+                        <span class="category-icon">▤</span>
+                        <span class="category-name">Sanitation &amp; Waste</span>
+                        <div class="category-track"><div class="category-fill yellow-fill" style="width:0%"></div></div>
+                        <span class="percentage">0%</span>
+                        <small>0 complaints</small>
+                    </div>
+
+                    <div class="category-row">
+                        <span class="category-icon">⚒</span>
+                        <span class="category-name">Lupon / Dispute</span>
+                        <div class="category-track"><div class="category-fill lightorange-fill" style="width:0%"></div></div>
+                        <span class="percentage">0%</span>
+                        <small>0 complaints</small>
+                    </div>
+
+                </div>
+
+            </div>
+            <!-- end of analytics panel -->
+
+        </section>
+
+    </main>
+
+
+    <!-- ==========================================
+         PROFILE PAGE
+    ========================================== -->
+
+    <section id="profilePage" class="account-page hidden">
+
+        <div class="pf-card">
+
+            <div class="pf-person">
+                <img class="pf-avatar" id="pfAvatar" src="materials/dispatch avatar.png" alt="Dispatcher">
+                <strong id="pfName">—</strong>
+                <span id="pfRoleSub">—</span>
+            </div>
+
+            <div class="pf-details">
+
+                <div class="pf-row">
+                    <span>Role</span>
+                    <strong id="pfRole">—</strong>
+                </div>
+
+                <div class="pf-row">
+                    <span>Assigned Shift</span>
+                    <strong id="pfShift">—</strong>
+                </div>
+
+                <div class="pf-row">
+                    <span>Contact</span>
+                    <strong id="pfContact">—</strong>
+                </div>
+
+                <div class="pf-row pf-duty">
+                    <span>Shift Duty Status</span>
+                    <label class="pf-switch">
+                        <input type="checkbox" id="pfDuty">
+                        <span class="pf-switch-slider"></span>
+                    </label>
+                </div>
+
+            </div>
+
+        </div>
+
+        <div class="pf-log">
+
+            <h3>Active Session Log (Today)</h3>
+
+            <table class="pf-log-table">
+                <thead>
+                    <tr><th>Time</th><th>Action</th><th>Name</th></tr>
+                </thead>
+                <tbody id="pfLogBody"></tbody>
+            </table>
+
+            <button class="pf-export-btn" id="pfExportLog" type="button">Export Log</button>
+
+        </div>
+
+        <div class="pf-footer">
+            <button class="pf-close-btn" id="profileBackBtn" type="button">Close</button>
+        </div>
+
+    </section>
+
+
+    <!-- ==========================================
+         SETTINGS PAGE
+    ========================================== -->
+
+    <section id="settingsPage" class="account-page hidden">
+
+        <h2 class="st-title">Dispatch Console Setting</h2>
+
+        <div class="st-grid">
+
+            <!-- DISPATCH NOTIFICATION -->
+            <div class="st-card">
+                <h3>Dispatch Notification</h3>
+
+                <div class="st-row">
+                    <label class="st-switch">
+                        <input type="checkbox" id="stSoundNew">
+                        <span class="st-slider"></span>
+                    </label>
+                    <span>New Complaint Sound Alert</span>
+                </div>
+
+                <div class="st-row">
+                    <label class="st-switch">
+                        <input type="checkbox" id="stSoundChat">
+                        <span class="st-slider"></span>
+                    </label>
+                    <span>Resident Chat Message Alert</span>
+                </div>
+            </div>
+
+            <!-- DISPATCH RESPONSE RULES -->
+            <div class="st-card">
+                <h3>Dispatch Response Rules</h3>
+
+                <p class="st-label">Target Response Time (SLA):</p>
+
+                <select id="stSlaSelect" class="st-select">
+                    <option value="5">5 minutes</option>
+                    <option value="10">10 minutes</option>
+                    <option value="15">15 minutes</option>
+                    <option value="30">30 minutes</option>
+                    <option value="45">45 minutes</option>
+                    <option value="60">60 minutes</option>
+                </select>
+
+                <div class="st-row">
+                    <label class="st-switch">
+                        <input type="checkbox" id="stSlaOn">
+                        <span class="st-slider"></span>
+                    </label>
+                    <span>Flag complaints past the target time</span>
+                </div>
+            </div>
+
+            <!-- OFFICER AUDIT STAMP -->
+            <div class="st-card">
+                <h3>Officer Audit Stamp</h3>
+
+                <div class="st-row">
+                    <label class="st-switch">
+                        <input type="checkbox" id="stAutoStamp">
+                        <span class="st-slider"></span>
+                    </label>
+                    <span>Auto-Stamp Received By Officer Name</span>
+                </div>
+            </div>
+
+            <!-- ARCHIVE & SCOPE -->
+            <div class="st-card">
+                <h3>Archive &amp; Scope</h3>
+
+                <div class="st-row">
+                    <label class="st-switch">
+                        <input type="checkbox" id="stAutoArchive">
+                        <span class="st-slider"></span>
+                    </label>
+                    <span>Auto-Archive Resolved Tickets (24h)</span>
+                </div>
+            </div>
+
+        </div>
+
+        <div class="pf-footer">
+            <button class="pf-close-btn" id="settingsDoneBtn" type="button">Close</button>
+        </div>
+
+    </section>
+
+
+    <!-- ==========================================
+         ACTIVE DISPATCHES PAGE
+    ========================================== -->
+
+    <section id="dispatchesPage" class="dispatches-page hidden">
+
+        <section class="dp-summary">
+
+            <article class="dp-card">
+                <span class="dp-card-title">Total Active Dispatches</span>
+                <span class="dp-card-icon">🟢</span>
+                <strong id="dispatchTotalActive">0</strong>
+                <small>All deployed units</small>
+            </article>
+
+            <article class="dp-card">
+                <span class="dp-card-title">En Route</span>
+                <span class="dp-card-icon">🚗</span>
+                <strong id="dispatchEnRouteCount">0</strong>
+                <small>Units heading to site</small>
+            </article>
+
+            <article class="dp-card">
+                <span class="dp-card-title">On-Site</span>
+                <span class="dp-card-icon">🗺️</span>
+                <strong id="dispatchOnSiteCount">0</strong>
+                <small>Responding at incident</small>
+            </article>
+
+            <article class="dp-card">
+                <span class="dp-card-title">Avg Response Time</span>
+                <span class="dp-card-icon">⏱</span>
+                <strong id="dispatchAverageResponse">—</strong>
+                <small>Dispatch to arrival</small>
+            </article>
+
+        </section>
+
+        <div class="dp-filters">
+
+            <div class="dp-search">
+                <span>⌕</span>
+                <input id="dispatchSearch" type="search" placeholder="Search active dispatches by reference no., Tanod, or Resident">
+            </div>
+
+            <label>Status
+                <select id="dispatchStatusFilter">
+                    <option value="all">All Active</option>
+                    <option value="Dispatched">Dispatched</option>
+                    <option value="En Route">En Route</option>
+                    <option value="On-Site">On-Site</option>
+                </select>
+            </label>
+
+            <label>Unit
+                <select id="dispatchUnitFilter">
+                    <option value="all">All Teams</option>
+                    <option value="Tanod Patrol">Tanod Patrol</option>
+                    <option value="Barangay Health &amp; Utility Team">Barangay Health &amp; Utility Team</option>
+                    <option value="Lupong Tagapamayapa Officer">Lupong Tagapamayapa Officer</option>
+                </select>
+            </label>
+
+            <label>Phase
+                <select id="dispatchPhaseFilter">
+                    <option value="all">All Phase</option>
+                    <option value="Phase 2">Phase 2</option>
+                    <option value="Phase 3">Phase 3</option>
+                    <option value="Poblacion">Poblacion</option>
+                    <option value="Ibayo">Ibayo</option>
+                </select>
+            </label>
+
+        </div>
+
+        <div class="dp-table-wrap">
+
+            <table class="dp-table">
+                <thead>
+                    <tr>
+                        <th>REFERENCE NO.</th>
+                        <th>INCIDENT &amp; PHASE</th>
+                        <th>RECEIVED BY</th>
+                        <th>ASSIGNED TANOD UNIT</th>
+                        <th>LIVE STATUS TIMELINE</th>
+                        <th>TIME ELAPSED / ETA</th>
+                        <th>ACTIONS</th>
+                    </tr>
+                </thead>
+                <tbody id="activeDispatchTableBody"></tbody>
+            </table>
+
+            <div id="dispatchEmptyMessage" class="dispatch-empty-message hidden">No active dispatch records match your filters.</div>
+
+        </div>
+
+        <div class="pf-footer">
+            <button class="pf-close-btn" id="closeDispatchesPageBtn" type="button">Close</button>
+        </div>
+
+    </section>
+
+
+    <!-- ==========================================
+         TANOD & RESPONDER DIRECTORY
+    ========================================== -->
+
+    <section id="tanodPage" class="tn-page hidden">
+
+        <h2 class="tn-title">Barangay Tanod &amp; Responder Directory</h2>
+        <p class="tn-sub">Manage on-duty shift rosters, patrol assignment, and availability status.</p>
+
+        <section class="tn-summary">
+
+            <article class="tn-card">
+                <span class="tn-card-title">Total Registered Tanods</span>
+                <span class="tn-card-icon">📑</span>
+                <strong id="tnTotal">0</strong>
+                <small>Active Barangay Tanod</small>
+            </article>
+
+            <article class="tn-card">
+                <span class="tn-card-title">On-Duty Now</span>
+                <span class="tn-card-icon">👥</span>
+                <strong id="tnOnDuty">0</strong>
+                <small>Not off duty</small>
+            </article>
+
+            <article class="tn-card">
+                <span class="tn-card-title">Available for Dispatch</span>
+                <span class="tn-card-icon">✅</span>
+                <strong id="tnAvailable">0</strong>
+                <small>Ready for immediate deployment</small>
+            </article>
+
+            <article class="tn-card">
+                <span class="tn-card-title">Deployed on Field</span>
+                <span class="tn-card-icon">🧭</span>
+                <strong id="tnDeployed">0</strong>
+                <small>Currently responding / patrolling</small>
+            </article>
+
+        </section>
+
+        <div class="tn-filters">
+
+            <div class="tn-search">
+                <span>⌕</span>
+                <input id="tnSearch" type="search" placeholder="Search by Name, Call Sign, or Phase">
+            </div>
+
+            <label>Status
+                <select id="tnStatusFilter">
+                    <option value="active">All Active</option>
+                    <option value="Available">Available</option>
+                    <option value="On-Patrol">On-Patrol / Break</option>
+                    <option value="Off-Duty">Off-Duty</option>
+                    <option value="all">Everyone</option>
+                </select>
+            </label>
+
+            <label>Shift
+                <select id="tnShiftFilter"><option value="all">All Shifts</option></select>
+            </label>
+
+            <label>Assigned Phase
+                <select id="tnPhaseFilter"><option value="all">All Phase</option></select>
+            </label>
+
+        </div>
+
+        <div class="tn-table-wrap">
+
+            <table class="tn-table">
+                <thead>
+                    <tr>
+                        <th>RESPONDER NAME</th>
+                        <th>ROLE &amp; PATROL UNIT</th>
+                        <th>ASSIGNED PHASE/ SECTOR</th>
+                        <th>SHIFT HOURS</th>
+                        <th>CURRENT STATUS</th>
+                        <th>ACTIONS</th>
+                    </tr>
+                </thead>
+                <tbody id="tnBody"></tbody>
+            </table>
+
+            <div id="tnEmpty" class="dispatch-empty-message">No responders found.</div>
+
+        </div>
+
+        <div class="pf-footer">
+            <button class="pf-close-btn" id="tnCloseBtn" type="button">Close</button>
+        </div>
+
+    </section>
+
+
+    <!-- ==========================================
+         ARCHIVED & RESOLVED COMPLAINTS PAGE
+    ========================================== -->
+
+    <section id="archivePage" class="archive-page hidden">
+
+        <div class="archive-title-section">
+
+            <h2>Archived &amp; Resolved Complaints</h2>
+
+            <p>Historical record of all resolved, mediated, and completed Barangay complaints</p>
+
+        </div>
+
+        <div class="archive-filter-panel">
+
+            <div class="archive-search">
+                <span>⌕</span>
+                <input type="text" id="archiveSearch" placeholder="Search by Ref no, Resident, Town or Other">
+            </div>
+
+            <div class="archive-filter">
+                <label for="archivePhase">Phase</label>
+                <select id="archivePhase">
+                    <option value="all">All Phases</option>
+                    <option value="Phase 2">Phase 2</option>
+                    <option value="Phase 3">Phase 3</option>
+                    <option value="Poblacion">Poblacion</option>
+                    <option value="Ibayo">Ibayo</option>
+                </select>
+            </div>
+
+            <div class="archive-filter">
+                <label for="archiveCategory">Category</label>
+                <select id="archiveCategory">
+                    <option value="all">All Categories</option>
+                    <option value="Noise &amp; Disturbance">Noise &amp; Disturbance</option>
+                    <option value="Hazard &amp; Infrastructure">Hazard &amp; Infrastructure</option>
+                    <option value="Medical &amp; Emergency">Medical &amp; Emergency</option>
+                    <option value="Sanitation &amp; Waste">Sanitation &amp; Waste</option>
+                    <option value="Lupon / Dispute">Lupon / Dispute</option>
+                </select>
+            </div>
+
+            <div class="archive-filter">
+                <label for="archiveDate">Date Range</label>
+                <select id="archiveDate">
+                    <option value="all">All Dates</option>
+                    <option value="today">Today</option>
+                    <option value="week">This Week</option>
+                    <option value="month">This Month</option>
+                </select>
+            </div>
+
+            <div class="archive-filter">
+                <label for="archiveReceived">Received By</label>
+                <select id="archiveReceived">
+                    <option value="all">All Staff</option>
+                    <option value="Dispatcher">Dispatcher</option>
+                </select>
+            </div>
+
+        </div>
+
+        <div class="archive-table-wrapper">
+
+            <table class="archive-table">
+
+                <thead>
+                    <tr>
+                        <th>REFERENCE NO.</th>
+                        <th>DATE &amp; TIME</th>
+                        <th>RESIDENT &amp; PHASE</th>
+                        <th>CATEGORY</th>
+                        <th>RECEIVED BY</th>
+                        <th>ASSIGNED TANOD UNIT</th>
+                        <th>RESOLUTION STATUS</th>
+                        <th>ACTIONS</th>
+                    </tr>
+                </thead>
+
+                <tbody id="archiveTableBody"></tbody>
+
+            </table>
+
+        </div>
+
+        <p id="archiveEmptyMessage" class="archive-empty">
+            No archived complaints found.
+        </p>
+
+        <div class="archive-footer">
+            <button id="closeArchiveBtn" type="button">Close</button>
+        </div>
+
+    </section>
+
+</div>
+<!-- end of dashboard -->
+
+
+<!-- ==========================================
+     3. DISPATCH CONTROL PANEL POP-UP
+========================================== -->
+
+<div class="modal-overlay" id="dispatchModal">
+
+    <div class="dispatch-modal">
+
+        <div class="modal-header">
+
+            <h3>Dispatch Control Panel</h3>
+
+            <span class="reference-tag" id="modalReference">CH-00000000</span>
+
+            <button class="close-modal" id="closeModalBtn" type="button" aria-label="Close">&times;</button>
+
+        </div>
+
+        <div class="incident-details">
+
+            <div class="incident-image">🚨</div>
+
+            <div>
+                <strong id="modalResident"></strong>
+                <p id="modalContact"></p>
+                <p id="modalLocation"></p>
+            </div>
+
+        </div>
+
+        <h4 class="step-title">STEP 1: SELECT BARANGAY RESPONDER UNIT</h4>
+
+        <div class="responder-list">
+
+            <label class="responder-option">
+                <input type="radio" name="responder" value="Tanod Patrol">
+                <span>
+                    <strong>Tanod Patrol</strong>
+                    <small>2 Officers | Silang, Cavite - 0.3 km away - ETA: 5 min</small>
+                </span>
+                <span class="available-label">AVAILABLE</span>
+            </label>
+
+            <label class="responder-option">
+                <input type="radio" name="responder" value="Barangay Health &amp; Utility Team">
+                <span>
+                    <strong>Barangay Health &amp; Utility Team</strong>
+                    <small>2 Officers | Brgy. Yakal - 0.8 km away - ETA: 8 min</small>
+                </span>
+                <span class="available-label">AVAILABLE</span>
+            </label>
+
+            <label class="responder-option">
+                <input type="radio" name="responder" value="Lupong Tagapamayapa Officer">
+                <span>
+                    <strong>Lupong Tagapamayapa Officer</strong>
+                    <small>Officer One</small>
+                </span>
+                <span class="available-label">AVAILABLE</span>
+            </label>
+
+        </div>
+
+        <h4 class="step-title">STEP 2: DISPATCH ACTION</h4>
+
+        <button class="confirm-dispatch-btn" id="confirmDispatchBtn" type="button">
+            Confirm Dispatch Unit
+        </button>
+
+        <button class="escalate-btn" id="escalateBtn" type="button">
+            Escalate to Lupon / Barangay Mediation
+        </button>
+
+        <textarea id="dispatchNotes" placeholder="Dispatch notes / Dispatcher instructions"></textarea>
+
+        <p class="dispatch-message" id="dispatchMessage"></p>
+
+    </div>
+
+</div>
+
+
+<!-- ==========================================
+     4. DISPATCH CONFIRMATION POP-UP
+========================================== -->
+
+<div class="deployment-overlay" id="deploymentModal">
+
+    <div class="deployment-modal">
+
+        <div class="deployment-header">
+
+            <h3>Confirm Dispatch Deployment</h3>
+
+            <span class="deployment-reference" id="deploymentReference">CH-00000000</span>
+
+            <button class="deployment-close-x" id="closeDeploymentX" type="button">&times;</button>
+
+        </div>
+
+        <div class="deployment-incident">
+
+            <div class="deployment-vehicle-icon">♧</div>
+
+            <div>
+                <strong id="deploymentUnit">Deploying Tanod Patrol to Phase 3</strong>
+                <p id="deploymentIncident">Incident:</p>
+            </div>
+
+        </div>
+
+        <div class="deployment-success">
+
+            <div class="success-check">✓</div>
+
+            <div>
+                <strong>DISPATCH CONFIRMED</strong>
+                <p id="deploymentSuccessText">Dispatch successfully confirmed.</p>
+            </div>
+
+        </div>
+
+        <div class="deployment-timeline-section">
+
+            <p class="timeline-heading">DISPATCH STATUS TIMELINE</p>
+
+            <div class="deployment-timeline">
+
+                <div class="timeline-step completed">
+                    <div class="timeline-circle">✓</div>
+                    <strong>Submitted</strong>
+                </div>
+
+                <div class="timeline-step completed">
+                    <div class="timeline-circle">✓</div>
+                    <strong>Reviewed</strong>
+                </div>
+
+                <div class="timeline-step current">
+                    <div class="timeline-circle"></div>
+                    <strong>Dispatched</strong>
+                </div>
+
+                <div class="timeline-step">
+                    <div class="timeline-circle"></div>
+                    <strong>On-Site</strong>
+                </div>
+
+                <div class="timeline-step">
+                    <div class="timeline-circle"></div>
+                    <strong>Resolved</strong>
+                </div>
+
+            </div>
+
+        </div>
+
+        <div class="deployment-notes-section">
+
+            <label for="deploymentNotes">Dispatcher Dispatch Notes / Order</label>
+
+            <textarea id="deploymentNotes" readonly></textarea>
+
+        </div>
+
+        <div class="deployment-footer">
+            <button id="closeDeploymentBtn" type="button">Close</button>
+        </div>
+
+    </div>
+
+</div>
+
+
+<!-- ==========================================
+     5. BARANGAY ESCALATION - LUPONG TAGAPAMAYAPA
+========================================== -->
+
+<div class="escalation-overlay" id="escalationModal">
+
+    <div class="escalation-modal">
+
+        <div class="escalation-header">
+
+            <div>
+                <h3>Barangay Escalation – Lupong Tagapamayapa Mediation</h3>
+                <p>Route unresolved dispute to internal Barangay mediation &amp; conciliation (No external Agencies)</p>
+            </div>
+
+            <span class="escalation-reference" id="escalationReference">CH-00000000</span>
+
+            <button class="escalation-close-x" id="closeEscalationX" type="button">&times;</button>
+
+        </div>
+
+        <div class="escalation-incident">
+
+            <div class="escalation-gavel">⚒</div>
+
+            <div class="escalation-incident-content">
+
+                <div class="escalation-resident-line">
+                    <strong id="escalationResident">Resident:</strong>
+                    <strong id="escalationLocation"></strong>
+                    <strong id="escalationCategory"></strong>
+                </div>
+
+                <p id="escalationReport">Report:</p>
+
+            </div>
+
+        </div>
+
+        <div class="escalation-options">
+
+            <label class="escalation-option">
+                <input type="radio" name="escalationAction" value="Schedule Lupon Conciliation Hearing">
+                <span class="escalation-radio"></span>
+                <span class="escalation-option-text">
+                    <strong>Schedule Lupon Conciliation Hearing</strong>
+                    <small>Summon Barangay Captain / Pangkat Tagapagsundo mediation hearing. Target: 48-hour schedule</small>
+                </span>
+            </label>
+
+            <label class="escalation-option">
+                <input type="radio" name="escalationAction" value="Refer to Barangay Peace &amp; Order Committee">
+                <span class="escalation-radio"></span>
+                <span class="escalation-option-text">
+                    <strong>Refer to Barangay Peace &amp; Order Committee</strong>
+                    <small>Assign Kagawad-in-charge of Peace &amp; Order for Phase conciliation and local patrol monitoring</small>
+                </span>
+            </label>
+
+            <label class="escalation-option">
+                <input type="radio" name="escalationAction" value="Out-of-Scope / External Agency Advisory">
+                <span class="escalation-radio"></span>
+                <span class="escalation-option-text">
+                    <strong>Out-of-Scope / External Agency Advisory</strong>
+                    <small>Notify resident to contact PNP, BFP, or RHU directly outside the system (incident exceeds local Barangay jurisdiction)</small>
+                </span>
+            </label>
+
+        </div>
+
+        <div class="escalation-inputs">
+
+            <div class="hearing-schedule">
+                <label for="hearingDate">Proposed Hearing Schedule</label>
+                <input type="datetime-local" id="hearingDate">
+            </div>
+
+            <div class="mediation-notes">
+                <label for="mediationNotes">Internal Mediation Notes</label>
+                <textarea id="mediationNotes" placeholder="Enter internal mediation notes..."></textarea>
+            </div>
+
+        </div>
+
+        <p class="escalation-message" id="escalationMessage"></p>
+
+        <div class="escalation-footer">
+
+            <button type="button" class="escalation-cancel-btn" id="closeEscalationBtn">Close</button>
+
+            <button type="button" class="escalation-submit-btn" id="submitEscalationBtn">
+                Escalate to Lupon &amp; Issue Summons
+            </button>
+
+        </div>
+
+    </div>
+
+</div>
+
+
+<!-- ==========================================
+     6. EXPORT SUMMARY REPORT MODAL
+========================================== -->
+
+<div class="modal-overlay" id="exportModal">
+
+    <div class="export-modal">
+
+        <div class="export-header">
+
+            <div>
+                <h2>Export Complaints Summary Report</h2>
+                <p>Generate and download internal Barangay complaint records for documentation</p>
+            </div>
+
+            <button id="closeExportX" class="export-close-x" type="button">&times;</button>
+
+        </div>
+
+        <div class="export-summary-box">
+
+            <h4 id="exportSummaryDate">Today's Summary</h4>
+
+            <p class="export-summary-stats">
+                <span id="exportTotal">0</span> Total Complaints
+                &bull;
+                <span id="exportUnassigned">0</span> Unassigned
+                &bull;
+                <span id="exportActive">0</span> Active
+                &bull;
+                <span id="exportResolved">0</span> Resolved
+            </p>
+
+            <small>Based on active shift records</small>
+
+        </div>
+
+        <div class="export-format-section">
+
+            <label class="export-section-label">SELECT EXPORT FORMAT</label>
+
+            <label class="export-format-option">
+                <input type="radio" name="exportFormat" value="PDF" checked>
+                <div class="export-format-text">
+                    <strong>PDF Report (.pdf)</strong>
+                    <span>Formatted executive summary with charts, tables, and dispatch time stamps. Best for printing.</span>
+                </div>
+            </label>
+
+            <label class="export-format-option">
+                <input type="radio" name="exportFormat" value="CSV">
+                <div class="export-format-text">
+                    <strong>CSV Spreadsheet (.csv)</strong>
+                    <span>Raw tabular data formatted for importing into external database or data tools.</span>
+                </div>
+            </label>
+
+            <label class="export-format-option">
+                <input type="radio" name="exportFormat" value="Excel">
+                <div class="export-format-text">
+                    <strong>Excel Workbook (.xls)</strong>
+                    <span>Spreadsheet with formatted rows, complaint categories, and responder dispatch logs.</span>
+                </div>
+            </label>
+
+        </div>
+
+        <div class="export-sections">
+
+            <strong>INCLUDE REPORT SECTIONS</strong>
+
+            <label>
+                <input type="checkbox" id="includeHourlyChart">
+                Include Hourly Complaint Volume Chart
+            </label>
+
+            <label>
+                <input type="checkbox" id="includeDispatchLogs">
+                Include Dispatch Notes &amp; Responder Logs
+            </label>
+
+            <label>
+                <input type="checkbox" id="includeLuponRecords">
+                Include Lupon Mediation Records
+            </label>
+
+        </div>
+
+        <div class="export-footer">
+
+            <button type="button" id="closeExportBtn" class="export-cancel-btn">Close</button>
+
+            <button type="button" id="downloadExportBtn" class="export-download-btn">
+                Download PDF Summary
+            </button>
+
+        </div>
+
+    </div>
+
+</div>
+
+
+<!-- ==========================================
+     7. GENERAL MESSAGE POP-UP
+========================================== -->
+
+<div class="message-modal-overlay" id="messageModal">
+
+    <div class="message-modal">
+
+        <button class="close-modal" id="closeMessageBtn" type="button">&times;</button>
+
+        <h3 id="messageTitle">Information</h3>
+
+        <p id="messageText"></p>
+
+        <button class="confirm-message-btn" id="confirmMessageBtn" type="button">OK</button>
+
+    </div>
+
+</div>
+
+
+<!-- ==========================================
+     8. SIDE PANEL (STAT CARD NAVIGATION + RESIDENT MESSAGES)
+========================================== -->
+
+<div class="side-overlay" id="sidePanelOverlay">
+
+    <aside class="side-panel" id="sidePanel" role="dialog" aria-modal="true" aria-labelledby="sidePanelTitle">
+
+        <div class="side-panel-header">
+            <button class="side-back hidden" id="sidePanelBack" type="button" aria-label="Back to inbox">←</button>
+            <h3 id="sidePanelTitle">Panel</h3>
+            <button class="side-x" id="sidePanelX" type="button" aria-label="Close">&times;</button>
+        </div>
+
+        <div class="side-panel-body" id="sidePanelBody"></div>
+
+        <div class="side-panel-footer">
+            <button id="sidePanelClose" type="button">Close</button>
+        </div>
+
+    </aside>
+
+</div>
+
+
+<!-- ==========================================
+     9. UPDATE RESPONDER DUTY STATUS
+========================================== -->
+
+<div class="tn-overlay" id="tnStatusModal">
+
+    <div class="tn-modal" role="dialog" aria-modal="true">
+
+        <div class="tn-modal-head">
+            <h3>Update Responder Duty Status</h3>
+            <button class="tn-x" id="tnStatusX" type="button" aria-label="Close">&times;</button>
+        </div>
+
+        <div class="tn-person">
+            <img id="tnStAvatar" src="materials/dispatch avatar.png" alt="">
+            <div>
+                <strong id="tnStName">—</strong>
+                <span id="tnStRole">—</span>
+            </div>
+            <div class="tn-current">Current Status: <b id="tnStCurrent">—</b></div>
+        </div>
+
+        <p class="tn-label">SELECT NEW DUTY STATUS</p>
+
+        <label class="tn-option">
+            <input type="radio" name="tnNewStatus" value="Available">
+            <span><strong>Available</strong><small>Ready for immediate dispatch</small></span>
+        </label>
+
+        <label class="tn-option">
+            <input type="radio" name="tnNewStatus" value="On-Patrol">
+            <span><strong>On-Patrol / Break</strong><small>Temporarily unavailable for new tickets</small></span>
+        </label>
+
+        <label class="tn-option">
+            <input type="radio" name="tnNewStatus" value="Off-Duty">
+            <span><strong>Off-Duty</strong><small>End shift and remove from active dispatch list</small></span>
+        </label>
+
+        <div class="tn-fields">
+            <label>Reassign Sector / Purok:
+                <select id="tnSector"><option value="">Keep current sector</option></select>
+            </label>
+            <label>Dispatcher Note:
+                <input type="text" id="tnNote" placeholder="e.g. Covering Phase 3">
+            </label>
+        </div>
+
+        <p class="tn-error" id="tnStError"></p>
+
+        <div class="tn-foot">
+            <button type="button" class="tn-btn-light" id="tnStCancel">Close</button>
+            <button type="button" class="tn-btn-orange" id="tnStSave">Save Status Update</button>
+        </div>
+
+    </div>
+
+</div>
+
+
+<!-- ==========================================
+     10. RESPONDER SHIFT & DISPATCH LOG
+========================================== -->
+
+<div class="tn-overlay" id="tnLogModal">
+
+    <div class="tn-modal" role="dialog" aria-modal="true">
+
+        <div class="tn-modal-head">
+            <h3>Responder Shift &amp; Dispatch Log</h3>
+            <button class="tn-x" id="tnLogX" type="button" aria-label="Close">&times;</button>
+        </div>
+
+        <div class="tn-person">
+            <img id="tnLgAvatar" src="materials/dispatch avatar.png" alt="">
+            <div>
+                <strong id="tnLgName">—</strong>
+                <span id="tnLgRole">—</span>
+            </div>
+            <div class="tn-current">Shift: <b id="tnLgShift">—</b></div>
+        </div>
+
+        <div class="tn-stats">
+            <span>Dispatches Today: <b id="tnLgDispatches">0</b></span>
+            <span>Avg Arrival: <b id="tnLgArrival">—</b></span>
+            <span>Monthly: <b id="tnLgMonthly">0</b></span>
+        </div>
+
+        <p class="tn-label">RECENT ACTIVITY &amp; AUDIT TRAIL</p>
+
+        <div class="tn-trail" id="tnLgTrail"></div>
+
+        <div class="tn-foot">
+            <button type="button" class="tn-btn-orange" id="tnLgExport">Export Log (.pdf)</button>
+            <button type="button" class="tn-btn-light" id="tnLgClose">Close</button>
+        </div>
+
+    </div>
+
+</div>
+
+
+<!-- ==========================================
+     11. CONFIRM SIGN OUT & END SHIFT
+========================================== -->
+
+<div class="so-overlay" id="signoutModal">
+
+    <div class="so-modal" role="dialog" aria-modal="true" aria-labelledby="soTitle">
+
+        <div class="so-header">
+            <h3 id="soTitle">Confirm Sign Out &amp; End Shift</h3>
+        </div>
+
+        <div class="so-body">
+
+            <p class="so-heading">DISPATCHER AUDIT DETAILS</p>
+            <p class="so-officer" id="soOfficer">Officer: —</p>
+
+            <p class="so-heading so-gap">SHIFT SUMMARY</p>
+
+            <div class="so-summary">
+                <span><i class="so-dot orange">✓</i> <b id="soResolved">0</b> Resolved Today</span>
+                <span><i class="so-dot grey"></i> <b id="soActive">0</b> Active Dispatches Handed Over</span>
+            </div>
+
+            <p class="so-heading so-gap">HANDOVER DESK OFFICER:</p>
+
+            <select id="soHandover" class="so-select">
+                <option value="">Officer</option>
+            </select>
+
+            <label class="so-confirm">
+                <input type="checkbox" id="soCheck">
+                <span>Confirm all active tickets are accounted for in the audit log</span>
+            </label>
+
+            <p class="so-note" id="soNote"></p>
+
+            <p class="so-error" id="soError"></p>
+
+        </div>
+
+        <div class="so-footer">
+            <button type="button" class="so-close" id="soCloseBtn">Close</button>
+            <button type="button" class="so-confirm-btn" id="soConfirmBtn">Confirm Sign Out</button>
+        </div>
+
+    </div>
+
+</div>
+<!-- ==========================================
+     12. ARCHIVED COMPLAINT RECORD POP-UP
+========================================== -->
+
+<div class="rec-overlay" id="recordModal">
+
+    <div class="rec-modal" role="dialog" aria-modal="true" aria-labelledby="recordTitle">
+
+        <div class="rec-head">
+            <h3 id="recordTitle">Archived Complaint Record</h3>
+            <span class="rec-ref" id="recordReference">—</span>
+            <button class="rec-x" id="closeRecordX" type="button" aria-label="Close">&times;</button>
+        </div>
+
+        <div class="rec-body" id="recordBody"></div>
+
+        <div class="rec-foot">
+            <button type="button" class="rec-close-btn" id="closeRecordBtn">Close</button>
+        </div>
+
+    </div>
+
+</div>
+
+</body>
+</html>
