@@ -1,5 +1,5 @@
 const crypto = require("crypto");
-const nodemailer = require("nodemailer");
+const { sendEmail, isConfigured } = require("./email-delivery");
 
 module.exports = function registerEmailEnrollment({
     app,
@@ -12,20 +12,6 @@ module.exports = function registerEmailEnrollment({
     const SESSION_DURATION = 30 * 60 * 1000;
     const OTP_DURATION = 10 * 60 * 1000;
     const MAX_ATTEMPTS = 5;
-
-    const transporter = nodemailer.createTransport({
-        service: "gmail",
-
-        auth: {
-            user: process.env.EMAIL_USER,
-            pass: process.env.EMAIL_APP_PASSWORD
-        },
-
-        connectionTimeout: 10000,
-        greetingTimeout: 10000,
-        socketTimeout: 20000
-    });
-
 
     // HASH ENROLLMENT TOKEN
 
@@ -240,10 +226,7 @@ module.exports = function registerEmailEnrollment({
             }
 
 
-            if (
-                !process.env.EMAIL_USER ||
-                !process.env.EMAIL_APP_PASSWORD
-            ) {
+            if (!isConfigured()) {
 
                 return res.status(503).json({
 
@@ -299,10 +282,7 @@ module.exports = function registerEmailEnrollment({
 
             try {
 
-                const info = await transporter.sendMail({
-
-                    from:
-                        `"Sagip Lokal" <${process.env.EMAIL_USER}>`,
+                await sendEmail({
 
                     to: emailAddress,
 
@@ -367,15 +347,6 @@ Do not share this code with anyone.
                     `
 
                 });
-
-
-                if (!info.accepted?.length) {
-
-                    throw new Error(
-                        "Email was not accepted."
-                    );
-
-                }
 
 
                 session.email = emailAddress;

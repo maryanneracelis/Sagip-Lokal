@@ -13,7 +13,11 @@ Set the service environment variables in the Render dashboard:
   shared resident and dispatcher schema before running the service.
 - `OTP_SECRET` with at least 32 characters.
 - `UNISMS_API_KEY` and `UNISMS_SENDER_ID` for live verification.
-- `EMAIL_USER` and `EMAIL_APP_PASSWORD` for recovery and enrollment email.
+- `EMAIL_USER` for the Gmail sending account and `GMAIL_CLIENT_ID`,
+  `GMAIL_CLIENT_SECRET`, and `GMAIL_REFRESH_TOKEN` for email enrollment, recovery,
+  and account email changes. Enable the Gmail API in Google Cloud and authorize
+  the sending account with the `https://www.googleapis.com/auth/gmail.send`
+  scope. Keep these values in the backend service environment.
 - `CORS_ORIGINS` with any additional allowed frontend origins, separated by commas.
 
 The web and Android clients load the API URL from `window.SAGIP_API_BASE_URL`

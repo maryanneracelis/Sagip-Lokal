@@ -1,5 +1,5 @@
 const crypto = require("crypto");
-const nodemailer = require("nodemailer");
+const { sendEmail, isConfigured } = require("./email-delivery");
 
 module.exports = function registerRecoveryRoutes({
     app,
@@ -20,26 +20,6 @@ module.exports = function registerRecoveryRoutes({
 
     const recoveryChallenges = new Map();
     const recoveryResetTokens = new Map();
-
-    // =========================================
-    // GMAIL SMTP CONFIGURATION
-    // =========================================
-
-    const transporter = nodemailer.createTransport({
-
-        service: "gmail",
-
-        auth: {
-            user: process.env.EMAIL_USER,
-            pass: process.env.EMAIL_APP_PASSWORD
-        },
-
-        connectionTimeout: 10000,
-        greetingTimeout: 10000,
-        socketTimeout: 20000
-
-    });
-
 
     // =========================================
     // GENERATE A RANDOM 6-DIGIT OTP
@@ -123,20 +103,7 @@ module.exports = function registerRecoveryRoutes({
 
     async function sendRecoveryEmail(email, otp) {
 
-        if (
-            !process.env.EMAIL_USER ||
-            !process.env.EMAIL_APP_PASSWORD
-        ) {
-
-            throw new Error(
-                "Email service is not configured."
-            );
-
-        }
-
-        const info = await transporter.sendMail({
-
-            from: `"Sagip Lokal" <${process.env.EMAIL_USER}>`,
+        await sendEmail({
 
             to: email,
 
@@ -270,14 +237,6 @@ please ignore this email.
             `
 
         });
-
-        if (!info.accepted || info.accepted.length === 0) {
-
-            throw new Error(
-                "Email provider did not accept the message."
-            );
-
-        }
 
     }
 
@@ -433,13 +392,7 @@ please ignore this email.
             }
 
 
-            if (
-                method === "email" &&
-                (
-                    !process.env.EMAIL_USER ||
-                    !process.env.EMAIL_APP_PASSWORD
-                )
-            ) {
+            if (method === "email" && !isConfigured()) {
 
                 return res.status(503).json({
 

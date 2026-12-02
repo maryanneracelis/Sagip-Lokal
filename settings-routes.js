@@ -1,6 +1,7 @@
 "use strict";
 
 const crypto = require("node:crypto");
+const { sendEmail, isConfigured } = require("./email-delivery");
 
 module.exports = function registerSettingsRoutes({
     app,
@@ -618,38 +619,16 @@ module.exports = function registerSettingsRoutes({
     // EMAIL OTP DELIVERY
     // =========================================
 
-    async function sendEmail(email, otp) {
+    async function sendSettingsEmail(email, otp) {
 
-        if (
-            !process.env.EMAIL_USER ||
-            !process.env.EMAIL_APP_PASSWORD
-        ) {
+        if (!isConfigured()) {
             fail(
                 503,
                 "Email delivery is not configured."
             );
         }
 
-        const transport =
-            require("nodemailer").createTransport({
-
-                service: "gmail",
-
-                auth: {
-                    user: process.env.EMAIL_USER,
-                    pass: process.env.EMAIL_APP_PASSWORD
-                },
-
-                connectionTimeout: 10000,
-                greetingTimeout: 10000,
-                socketTimeout: 20000
-
-            });
-
-        const result = await transport.sendMail({
-
-            from:
-                `"Sagip Lokal" <${process.env.EMAIL_USER}>`,
+        await sendEmail({
 
             to: email,
 
@@ -663,15 +642,6 @@ module.exports = function registerSettingsRoutes({
                 "Ignore this email if you did not request it."
 
         });
-
-        if (!result.accepted?.length) {
-
-            fail(
-                503,
-                "The code could not be delivered."
-            );
-
-        }
 
     }
 
@@ -805,7 +775,7 @@ module.exports = function registerSettingsRoutes({
 
                 } else {
 
-                    await sendEmail(contact, otp);
+                    await sendSettingsEmail(contact, otp);
 
                 }
 
