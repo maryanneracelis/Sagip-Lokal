@@ -1,0 +1,1274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>SAGIP LOKAL - Reports</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+    <link
+        href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;500;600;700;800;900&display=swap"
+        rel="stylesheet"
+    >
+
+    <link rel="stylesheet" href="app.css">
+    <link rel="stylesheet" href="interaction.css">
+</head>
+
+<body class="home-screen" data-require-auth="true">
+
+    <main class="home-page resident-page reports-page">
+
+        <!-- REPORTS HEADER -->
+
+        <header class="reports-header">
+
+            <button
+                class="icon-button"
+                id="back-to-reports"
+                type="button"
+                aria-label="Back to reports"
+                hidden
+            >
+                <svg class="back-arrow-glyph" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M19 12H5m7 7-7-7 7-7"/>
+                </svg>
+            </button>
+
+            <h1>Reports</h1>
+
+        </header>
+
+
+        <div class="resident-page-content">
+
+            <!-- ==================================
+                 PAGE 1: REPORT HISTORY
+            =================================== -->
+
+            <section id="reports-list-screen">
+
+                <input
+                    type="text"
+                    id="report-search"
+                    placeholder="Search reports"
+                >
+
+                <p
+                    class="reports-date-heading"
+                    id="reports-date-heading"
+                >
+                    Report History
+                </p>
+
+                <section
+                    id="report-receipts"
+                    aria-live="polite"
+                >
+                    <p>Loading reports...</p>
+                </section>
+
+            </section>
+
+
+            <!-- ==================================
+                 PAGE 2: REPORT DETAILS
+            =================================== -->
+
+            <section id="report-details-screen" hidden>
+
+                <div class="report-details-card">
+
+                    <div class="report-document-icon">
+                        <img
+                            src="./images/report.png"
+                            alt="Report"
+                        >
+                    </div>
+
+                    <h2 id="detail-report-title">
+                        Created Report
+                    </h2>
+
+                    <div class="report-details-divider"></div>
+
+                    <div id="report-details-content">
+
+                        <!-- Saved complaint information appears here -->
+
+                    </div>
+
+                </div>
+
+
+                <!-- REPORT RECEIPT BUTTONS -->
+
+                <div class="report-details-actions">
+
+                    <button
+                        type="button"
+                        id="detail-download-receipt"
+                        class="download-receipt-button"
+                    >
+                        Download Receipt
+                    </button>
+
+                    <button
+                        type="button"
+                        id="detail-delete-report"
+                        class="delete-report-button danger-button"
+                    >
+                        Delete Report
+                    </button>
+
+                </div>
+
+            </section>
+
+        </div>
+
+
+        <!-- ==================================
+             BOTTOM NAVIGATION
+        =================================== -->
+
+        <nav class="home-bottom-nav" aria-label="Main navigation">
+
+            <a class="home-nav-item" href="index.html">
+
+                <img
+                    src="./images/Chat.png"
+                    alt=""
+                    class="home-nav-icon"
+                >
+
+                <span>Complaints</span>
+
+            </a>
+
+
+            <a class="home-nav-item" href="notification.html">
+
+                <img
+                    src="./images/Notification.png"
+                    alt=""
+                    class="home-nav-icon"
+                >
+
+                <span>Notifications</span>
+
+            </a>
+
+
+            <a class="home-nav-item" href="menu.html">
+
+                <img
+                    src="./images/Profile.png"
+                    alt=""
+                    class="home-nav-icon"
+                >
+
+                <span>Profile</span>
+
+            </a>
+
+
+            <a
+                class="home-nav-item is-current"
+                href="reports.html"
+                aria-current="page"
+            >
+
+                <img
+                    src="./images/Menu.png"
+                    alt=""
+                    class="home-nav-icon"
+                >
+
+                <span>Reports</span>
+
+            </a>
+
+        </nav>
+
+    </main>
+
+
+    <!-- ==================================
+         DELETE CONFIRMATION
+    =================================== -->
+
+    <div
+        id="delete-report-overlay"
+        class="confirmation-overlay"
+        hidden
+    >
+
+        <section
+            class="confirmation-dialog"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-report-title"
+            aria-describedby="delete-report-description"
+        >
+
+            <h2 id="delete-report-title">
+                Delete this report?
+            </h2>
+
+            <p id="delete-report-description">
+                This report and its conversation will be moved
+                to your Archive. You can restore them or
+                permanently delete them from there.
+            </p>
+
+            <p
+                id="delete-report-message"
+                class="dialog-message"
+                role="status"
+            ></p>
+
+            <div class="dialog-actions">
+
+                <button
+                    type="button"
+                    class="secondary"
+                    id="cancel-delete-report"
+                >
+                    Cancel
+                </button>
+
+                <button
+                    type="button"
+                    class="danger-button"
+                    id="confirm-delete-report"
+                >
+                    Delete report
+                </button>
+
+            </div>
+
+        </section>
+
+    </div>
+
+
+    <!-- ==================================
+         SCRIPTS
+    =================================== -->
+
+    <script src="libs/jspdf.umd.min.js"></script>
+    <script src="api.js"></script>
+    <script src="settings-language.js"></script>
+
+
+    <script>
+
+        // ==================================
+        // GLOBAL VARIABLES
+        // ==================================
+
+        let databaseReports = [];
+        let reportsLoaded = false;
+
+        let pendingDeleteReportId = null;
+
+        let selectedReportId = null;
+        let receiptVersion = 0;
+        let reportStatusHistory = [];
+
+
+        // ==================================
+        // SAVED REPORTS
+        // ==================================
+
+        function loadSavedReports() {
+            return databaseReports.slice();
+        }
+
+
+        // ==================================
+        // ESCAPE HTML
+        // ==================================
+
+        function escapeHTML(value) {
+
+            return String(value ?? "").replace(
+                /[&<>"']/g,
+                char => ({
+                    "&": "&amp;",
+                    "<": "&lt;",
+                    ">": "&gt;",
+                    '"': "&quot;",
+                    "'": "&#039;"
+                })[char]
+            );
+
+        }
+
+
+        // ==================================
+        // FORMAT DATE
+        // ==================================
+
+        function formatDate(value) {
+
+            if (!value) {
+                return "Date not available";
+            }
+
+            const date = new Date(value);
+
+            return Number.isNaN(date.getTime())
+                ? "Date not available"
+                : date.toLocaleString();
+
+        }
+
+
+        document.getElementById(
+            "reports-date-heading"
+        ).textContent = "Report History";
+
+
+        // ==================================
+        // PAGE 1: RENDER REPORTS
+        // ==================================
+
+        function renderReceipts() {
+
+            const query = document
+                .getElementById("report-search")
+                .value.trim()
+                .toLowerCase();
+
+            const container = document.getElementById(
+                "report-receipts"
+            );
+
+
+            const reports = loadSavedReports()
+
+                .sort((a, b) =>
+                    new Date(b.timestamp || 0) -
+                    new Date(a.timestamp || 0)
+                )
+
+                .filter(report => {
+
+                    const searchable = [
+                        report.reference,
+                        report.category,
+                        report.location,
+                        report.categoryOther,
+                        report.description,
+                        report.status,
+                        window.SagipLanguage?.translate(report.status || "Status unavailable")
+                    ].join(" ").toLowerCase();
+
+                    return !query || searchable.includes(query);
+
+                });
+
+
+            // No reports available
+
+            if (reports.length === 0) {
+
+                container.innerHTML = query
+
+                    ? "<p>No matching reports found.</p>"
+
+                    : "<p>No reports yet.</p>";
+
+                return;
+
+            }
+
+
+            // Display all saved reports
+
+            container.innerHTML = reports.map(report => `
+
+                <article
+                    class="receipt-card"
+                    data-open-report-id="${escapeHTML(report.id)}"
+                    tabindex="0"
+                    role="button"
+                    aria-label="View report"
+                    aria-describedby="receipt-reference-${escapeHTML(report.id)}"
+                >
+
+                    <div class="receipt-list-icon">
+
+                        <img
+                            src="./images/report.png"
+                            alt="Report"
+                        >
+
+                    </div>
+
+
+                    <div class="receipt-list-content">
+
+                        <h2>
+                            ${escapeHTML(report.category || "Complaint")}
+                        </h2>
+
+                        <p class="receipt-reference">
+                            <span class="report-status">${escapeHTML(report.status || "Status unavailable")}</span>
+                            <span aria-hidden="true"> · </span>
+                            <span>Reference</span>
+                            <span id="receipt-reference-${escapeHTML(report.id)}" ${report.reference ? "data-no-translate" : ""}>${escapeHTML(report.reference || "Not available")}</span>
+                        </p>
+
+                    </div>
+
+
+                    <time class="receipt-date">
+
+                        <span class="receipt-time">
+
+                            ${escapeHTML(
+                                new Date(report.timestamp).toLocaleTimeString([], {
+                                    hour: "2-digit",
+                                    minute: "2-digit"
+                                })
+                            )}
+
+                        </span>
+
+
+                        <span class="receipt-day">
+
+                            ${escapeHTML(
+                                new Date(report.timestamp).toLocaleDateString()
+                            )}
+
+                        </span>
+
+                    </time>
+
+                </article>
+
+            `).join("");
+
+        }
+
+
+        // ==================================
+        // COMPLETE REPORT RECEIPT INFORMATION
+        // ==================================
+
+        function getReceiptSections(report) {
+
+            const attachments =
+                Array.isArray(report.media) && report.media.length
+
+                    ? report.media
+                        .map(item => item.name)
+                        .filter(Boolean)
+                        .join(", ")
+
+                    : "";
+
+
+            return [
+
+                // SECTION 1: COMPLAINANT DETAILS
+
+                {
+                    title: "Complainant Details",
+
+                    fields: [
+
+                        [
+                            "Full Name",
+                            report.name
+                        ],
+
+                        [
+                            "Contact Number",
+                            report.contact
+                        ],
+
+                        [
+                            "Preferred Follow-up",
+                            report.followup
+                        ]
+
+                    ]
+                },
+
+
+                // SECTION 2: COMPLAINT DETAILS
+
+                {
+                    title: "Complaint Details",
+
+                    fields: [
+
+                        [
+                            "Report Category",
+                            report.category
+                        ],
+
+                        [
+                            "Additional Complaint Details",
+                            report.categoryOther,
+                            "None"
+                        ],
+
+                        [
+                            "Street Address",
+                            report.address
+                        ],
+
+                        [
+                            "Designated Barangay",
+                            report.barangay
+                        ],
+
+                        [
+                            "Report Description",
+                            report.description
+                        ],
+
+                        [
+                            "Attachments",
+                            attachments,
+                            "None"
+                        ]
+
+                    ]
+                },
+
+
+                // SECTION 3: REPORT INFORMATION
+
+                {
+                    title: "Report Information",
+
+                    fields: [
+
+                        [
+                            "Reference Number",
+                            report.reference,
+                            "Not available"
+                        ],
+
+                        [
+                            "Submission Date",
+                            formatDate(report.timestamp)
+                        ],
+
+                        [
+                            "Report Status",
+                            report.status || "Status unavailable"
+                        ]
+
+                    ]
+                }
+
+            ];
+
+        }
+
+
+        // ==================================
+        // PAGE 2: OPEN REPORT DETAILS
+        // ==================================
+
+        function openReportDetails(reportId) {
+
+            const report = databaseReports.find(item =>
+                String(item.id) === String(reportId)
+            );
+
+
+            if (!report) {
+
+                alert(window.SagipLanguage.translate("Report not found."));
+
+                return;
+
+            }
+
+
+            selectedReportId = String(reportId);
+            receiptVersion++;
+            reportStatusHistory = [];
+
+
+            renderReportDetails(report);
+            const content = document.getElementById("report-details-content");
+
+            // Switch screens
+
+            document.getElementById(
+                "reports-list-screen"
+            ).hidden = true;
+
+
+            document.getElementById(
+                "report-details-screen"
+            ).hidden = false;
+
+
+            document.getElementById(
+                "back-to-reports"
+            ).hidden = false;
+
+
+            // Reset the receipt scroll position
+
+            content.scrollTop = 0;
+
+
+            window.scrollTo({
+                top: 0,
+                behavior: "instant"
+            });
+            void refreshReportStatusHistory();
+
+        }
+
+
+        const translatedReceiptValues = new Set(["Report Status", "Report Category", "Preferred Follow-up"]);
+
+        function renderReportDetails(report) {
+            // Dynamic report title
+
+            document.getElementById(
+                "detail-report-title"
+            ).innerHTML = `<span>Created Report about</span> <span>${escapeHTML(report.category || "Not provided")}</span>`;
+
+
+            // Retrieve complete complaint information
+
+            const sections = getReceiptSections(report);
+
+
+            const content = document.getElementById(
+                "report-details-content"
+            );
+
+
+            // Display all three receipt sections
+
+            content.innerHTML = sections.map((section, index) => `
+
+                <div class="report-detail-section">
+
+                    <h3>
+
+                        <span class="report-section-number">
+                            ${index + 1}
+                        </span>
+
+                        ${escapeHTML(section.title)}
+
+                    </h3>
+
+
+                    ${section.fields.map(([label, value, fallback = "Not provided"]) => `
+
+                        <dl class="report-detail-field">
+
+                            <dt>${escapeHTML(label)}</dt>
+
+                            <dd${label === "Report Status" ? ' class="report-status"' : ""}${value && !translatedReceiptValues.has(label) ? " data-no-translate" : ""}>${escapeHTML(value || fallback)}</dd>
+
+                        </dl>
+
+                    `).join("")}
+
+                </div>
+
+            `).join("") + '<section id="report-status-history" class="report-detail-section" hidden></section>';
+
+            renderReportStatusHistory();
+        }
+
+        function renderReportStatusHistory() {
+            const section = document.getElementById("report-status-history");
+            if (!section) return;
+            section.hidden = reportStatusHistory.length === 0;
+            section.innerHTML = section.hidden ? "" : `
+                <h3>Report Status History</h3>
+                ${reportStatusHistory.map(event => `
+                    <dl class="report-detail-field">
+                        <dt><time datetime="${escapeHTML(event.timestamp)}">${escapeHTML(formatDate(event.timestamp))}</time></dt>
+                        <dd class="report-status">${escapeHTML(event.status || "Status unavailable")}</dd>
+                        ${event.notes ? `<dd data-no-translate>${escapeHTML(event.notes)}</dd>` : ""}
+                    </dl>
+                `).join("")}
+            `;
+        }
+
+        async function loadReportStatusHistory() {
+            const reportId = selectedReportId;
+            const version = receiptVersion;
+            if (!reportId || pendingDeleteReportId) return;
+
+            const response = await SagipApi.request("/api/reports/" + encodeURIComponent(reportId), {
+                requireSession: true
+            });
+            if (!response.ok) return;
+            const result = await response.json();
+            const history = result.report?.history;
+            if (selectedReportId !== reportId || receiptVersion !== version || !result.success ||
+                !Array.isArray(history) || JSON.stringify(history) === JSON.stringify(reportStatusHistory)) return;
+
+            reportStatusHistory = history;
+            renderReportStatusHistory();
+        }
+
+        // ==================================
+        // BACK TO REPORTS LIST
+        // ==================================
+
+        function returnToReportsList() {
+
+            document.getElementById(
+                "report-details-screen"
+            ).hidden = true;
+
+
+            document.getElementById(
+                "reports-list-screen"
+            ).hidden = false;
+
+
+            document.getElementById(
+                "back-to-reports"
+            ).hidden = true;
+
+
+            selectedReportId = null;
+
+
+            window.scrollTo({
+                top: 0,
+                behavior: "instant"
+            });
+
+        }
+
+
+        // ==================================
+        // DOWNLOAD PDF RECEIPT
+        // ==================================
+
+        function downloadReceipt(report) {
+
+            if (!window.jspdf || !window.jspdf.jsPDF) {
+
+                alert(window.SagipLanguage.translate(
+                    "The PDF library did not load. Please refresh the page."
+                ));
+
+                return;
+
+            }
+
+
+            const { jsPDF } = window.jspdf;
+
+            const pdf = new jsPDF();
+
+
+            // Retrieve the same information
+            // displayed inside the report receipt
+
+            const sections = getReceiptSections(report);
+
+
+            // PDF MAIN TITLE
+
+            pdf.setFont("helvetica", "bold");
+
+            pdf.setFontSize(18);
+
+            pdf.text("SAGIP LOKAL", 15, 20);
+
+
+            // PDF SUBTITLE
+
+            pdf.setFont("helvetica", "normal");
+
+            pdf.setFontSize(14);
+
+            const translate = window.SagipLanguage.translate;
+            pdf.text(translate("Report Submission Receipt"), 15, 30);
+
+
+            // PDF CONTENT
+
+            let y = 45;
+
+            pdf.setFontSize(10);
+
+
+            sections.forEach(section => {
+
+                // Add a new page when necessary
+
+                if (y + 18 > 280) {
+
+                    pdf.addPage();
+
+                    y = 20;
+
+                }
+
+
+                // Section heading
+
+                pdf.setFont("helvetica", "bold");
+
+                pdf.text(translate(section.title), 15, y);
+
+                y += 8;
+
+                pdf.setFont("helvetica", "normal");
+
+
+                // Display each section field
+
+                section.fields.forEach(([label, value, fallback = "Not provided"]) => {
+                    const displayValue = !value || translatedReceiptValues.has(label)
+                        ? translate(value || fallback)
+                        : value;
+
+                    const lines = pdf.splitTextToSize(
+                        `${translate(label)}: ${displayValue}`,
+                        175
+                    );
+
+
+                    // Prevent long descriptions from
+                    // overflowing beyond the PDF page
+
+                    lines.forEach(line => {
+
+                        if (y + 6 > 280) {
+
+                            pdf.addPage();
+
+                            y = 20;
+
+                        }
+
+                        pdf.text(line, 15, y);
+
+                        y += 6;
+
+                    });
+
+
+                    // Spacing between fields
+
+                    y += 4;
+
+                });
+
+
+                // Spacing between sections
+
+                y += 4;
+
+            });
+
+
+            // SAVE PDF FILE
+
+            const safeReference = String(
+                report.reference || report.id || "Report"
+            ).replace(/[^a-z0-9-_]/gi, "-");
+
+
+            pdf.save(
+                `SagipLokal-Receipt-${safeReference}.pdf`
+            );
+
+        }
+
+
+        // ==================================
+        // SEARCH REPORTS
+        // ==================================
+
+        document.getElementById(
+            "report-search"
+        ).addEventListener("input", renderReceipts);
+
+
+        // ==================================
+        // CLICK REPORT TO OPEN DETAILS
+        // ==================================
+
+        document.getElementById(
+            "report-receipts"
+        ).addEventListener("click", function(event) {
+
+            const reportCard = event.target.closest(
+                "[data-open-report-id]"
+            );
+
+
+            if (reportCard) {
+
+                openReportDetails(
+                    reportCard.dataset.openReportId
+                );
+
+            }
+
+        });
+
+
+        // ==================================
+        // KEYBOARD ACCESSIBILITY
+        // ==================================
+
+        document.getElementById(
+            "report-receipts"
+        ).addEventListener("keydown", function(event) {
+
+            if (
+                event.key !== "Enter" &&
+                event.key !== " "
+            ) {
+
+                return;
+
+            }
+
+
+            const reportCard = event.target.closest(
+                "[data-open-report-id]"
+            );
+
+
+            if (reportCard) {
+
+                event.preventDefault();
+
+                openReportDetails(
+                    reportCard.dataset.openReportId
+                );
+
+            }
+
+        });
+
+
+        // ==================================
+        // BACK BUTTON
+        // ==================================
+
+        document.getElementById(
+            "back-to-reports"
+        ).addEventListener("click", returnToReportsList);
+
+
+        // ==================================
+        // DOWNLOAD FROM DETAILS SCREEN
+        // ==================================
+
+        document.getElementById(
+            "detail-download-receipt"
+        ).addEventListener("click", function() {
+
+            const report = databaseReports.find(item =>
+                String(item.id) === String(selectedReportId)
+            );
+
+
+            if (report) {
+
+                downloadReceipt(report);
+
+            } else {
+
+                alert(window.SagipLanguage.translate("Report not found."));
+
+            }
+
+        });
+
+
+        // ==================================
+        // DELETE FROM DETAILS SCREEN
+        // ==================================
+
+        document.getElementById(
+            "detail-delete-report"
+        ).addEventListener("click", function() {
+
+            if (!selectedReportId) {
+
+                return;
+
+            }
+
+
+            pendingDeleteReportId = String(selectedReportId);
+
+
+            document.getElementById(
+                "delete-report-message"
+            ).textContent = "";
+
+
+            document.getElementById(
+                "delete-report-overlay"
+            ).hidden = false;
+
+
+            document.getElementById(
+                "cancel-delete-report"
+            ).focus();
+
+        });
+
+
+        // ==================================
+        // DELETE CONFIRMATION
+        // ==================================
+
+        const deleteOverlay = document.getElementById(
+            "delete-report-overlay"
+        );
+
+
+        // CANCEL DELETION
+
+        document.getElementById(
+            "cancel-delete-report"
+        ).addEventListener("click", () => {
+
+            deleteOverlay.hidden = true;
+
+            pendingDeleteReportId = null;
+
+        });
+
+
+        // CONFIRM DELETION
+
+        document.getElementById(
+            "confirm-delete-report"
+        ).addEventListener("click", async event => {
+
+            if (!pendingDeleteReportId) {
+
+                return;
+
+            }
+
+
+            const button = event.currentTarget;
+
+            button.disabled = true;
+
+
+            try {
+
+                const response = await window.SagipApi.request(
+
+                    `/api/reports/${encodeURIComponent(pendingDeleteReportId)}`,
+
+                    {
+                        method: "DELETE",
+                        requireSession: true
+                    }
+
+                );
+
+
+                const result = await response.json();
+
+
+                if (!response.ok || !result.success) {
+
+                    throw new Error(
+                        result.message ||
+                        "The report could not be removed."
+                    );
+
+                }
+
+
+                // Remove deleted report from the local list
+
+                databaseReports = databaseReports.filter(report =>
+                    String(report.id) !== pendingDeleteReportId
+                );
+
+
+                // Close confirmation overlay
+
+                deleteOverlay.hidden = true;
+
+                pendingDeleteReportId = null;
+
+
+                // Return to reports list
+
+                returnToReportsList();
+
+                renderReceipts();
+
+
+            } catch (error) {
+
+                document.getElementById(
+                    "delete-report-message"
+                ).textContent = error.message ||
+                    "The report could not be removed.";
+
+
+            } finally {
+
+                button.disabled = false;
+
+            }
+
+        });
+
+
+        // CLOSE OVERLAY BY CLICKING OUTSIDE
+
+        deleteOverlay.addEventListener("click", event => {
+
+            if (event.target === deleteOverlay) {
+
+                deleteOverlay.hidden = true;
+
+                pendingDeleteReportId = null;
+
+            }
+
+        });
+
+
+        // ==================================
+        // LOAD REPORTS FROM NEON DATABASE
+        // ==================================
+
+        async function loadDatabaseReports() {
+            if (pendingDeleteReportId) return;
+            const previousReports = databaseReports;
+
+            try {
+
+                const response = await window.SagipApi.request(
+
+                    "/api/reports",
+
+                    {
+                        requireSession: true
+                    }
+
+                );
+
+
+                const result = await response.json();
+
+
+                if (
+                    !response.ok ||
+                    !result.success ||
+                    !Array.isArray(result.reports)
+                ) {
+
+                    throw new Error(
+                        "The report service returned an invalid response."
+                    );
+
+                }
+
+
+                // Retrieve saved complaint information
+
+                const nextReports = result.reports.map(report => ({
+
+                    ...report,
+
+                    category: report.category,
+
+                    location: [
+                        report.address,
+                        report.barangay
+                    ]
+                        .filter(Boolean)
+                        .join(", "),
+
+                    media: Array.isArray(report.media)
+                        ? report.media
+                        : []
+
+                }));
+
+
+                if (pendingDeleteReportId || databaseReports !== previousReports ||
+                    (reportsLoaded && JSON.stringify(nextReports) === JSON.stringify(previousReports))) return;
+                reportsLoaded = true;
+
+                const previousReceipt = previousReports.find(report => String(report.id) === selectedReportId);
+                databaseReports = nextReports;
+                const currentReceipt = nextReports.find(report => String(report.id) === selectedReportId);
+                if (currentReceipt && JSON.stringify(currentReceipt) !== JSON.stringify(previousReceipt)) {
+                    const receipt = document.getElementById("report-details-content");
+                    const scrollTop = receipt.scrollTop;
+                    renderReportDetails(currentReceipt);
+                    receipt.scrollTop = scrollTop;
+                }
+
+                renderReceipts();
+
+
+            } catch (error) {
+
+                console.error(
+                    "Unable to load database reports:",
+                    error
+                );
+
+
+                if (loadSavedReports().length === 0) {
+
+                    document.getElementById(
+                        "report-receipts"
+                    ).innerHTML = `
+
+                        <p>
+                            Unable to load reports.
+                            Check that the backend is running.
+                        </p>
+
+                    `;
+
+                }
+
+            }
+
+        }
+
+
+        // ==================================
+        // INITIALIZE
+        // ==================================
+
+        SagipApi.pollVisible(loadDatabaseReports);
+        const refreshReportStatusHistory = SagipApi.pollVisible(loadReportStatusHistory);
+
+    </script>
+
+</body>
+</html>

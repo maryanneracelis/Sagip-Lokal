@@ -1,0 +1,2780 @@
+
+console.log("Sagip Lokal script loaded!");
+
+// Registration data kept temporarily while the user completes registration.
+let registeredFirstName = "";
+let registeredLastName = "";
+let registeredBirthday = "";
+let registeredBarangay = "";
+let registeredPhase = "";
+let registeredStreetNumber = "";
+let registeredMobileNumber = "";
+let registeredPasscode = "";
+let registeredEmailToken = "";
+
+const API_BASE_URL = window.SagipApi?.baseUrl || "http://localhost:4000";
+
+document.addEventListener("DOMContentLoaded", function () {
+
+// All application pages
+const pages = {
+
+    // Introduction pages
+    title: document.getElementById("title-page"),
+    language: document.getElementById("language-page"),
+    info: document.getElementById("info-page"),
+    getStarted: document.getElementById("get-started-page"),
+
+    // Registration pages
+    registerName: document.getElementById("register-name-page"),
+    registerBirthday: document.getElementById("register-birthday-page"),
+    registerBarangay: document.getElementById("register-barangay-page"),
+    registerCreatePasscode: document.getElementById("create-passcode-page"),
+    registerConfirmPasscode: document.getElementById("confirm-passcode-page"),
+    registerMobile: document.getElementById("register-mobile-page"),
+    registerOtp: document.getElementById("register-otp-page"),
+    registerEmail: document.getElementById("register-email-page"),
+
+    // Forgot passcode pages
+    forgotPasscode: document.getElementById("forgot-passcode-page"),
+    recoveryOtp: document.getElementById("recovery-otp-page"),
+    resetPasscode: document.getElementById("reset-passcode-page"),
+
+    // Login page
+    login: document.getElementById("login-page")
+
+};
+
+
+  // Show one page and hide the others
+  function showPage(pageName) {
+    Object.values(pages).forEach(function (page) {
+      if (page) page.classList.add("hidden");
+    });
+
+    const selectedPage = pages[pageName];
+
+    if (selectedPage) {
+      selectedPage.classList.remove("hidden");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } else {
+      console.error("Page not found:", pageName);
+    }
+  }
+
+// =========================================
+// INITIAL PAGE ROUTING
+// =========================================
+
+const requestedView =
+    new URLSearchParams(
+        window.location.search
+    ).get("view");
+
+const directViews = [
+    "forgot-passcode",
+    "register",
+    "recovery-email"
+];
+
+if (!directViews.includes(requestedView)) {
+
+    showPage("title");
+
+    window.setTimeout(function () {
+
+        showPage("language");
+
+    }, 5000);
+
+}
+
+  // Helpers
+  function setMessage(elementId, message) {
+    const element = document.getElementById(elementId);
+    if (element) element.textContent = message;
+  }
+
+  function onlyDigits(input, maxLength) {
+    input.value = input.value.replace(/\D/g, "").slice(0, maxLength);
+  }
+
+  function togglePassword(inputId, buttonId) {
+    const input = document.getElementById(inputId);
+    const button = document.getElementById(buttonId);
+
+    if (!input || !button) {
+      console.warn("Passcode toggle not found:", inputId, buttonId);
+      return;
+    }
+
+    function updateToggle() {
+      const isVisible = input.type === "text";
+
+      button.setAttribute(
+        "aria-label",
+        isVisible ? "Hide passcode" : "Show passcode"
+      );
+
+      button.setAttribute("aria-pressed", String(isVisible));
+    }
+
+    button.addEventListener("click", function () {
+      input.type = input.type === "password" ? "text" : "password";
+      updateToggle();
+      input.focus();
+    });
+
+    updateToggle();
+  }
+
+  function connectPasscodeInput(inputId, messageId) {
+    const input = document.getElementById(inputId);
+
+    if (!input) return;
+
+    input.addEventListener("input", function () {
+      onlyDigits(input, 5);
+      setMessage(messageId, "");
+    });
+  }
+
+  // Language selection
+  const languageButtons = document.querySelectorAll(".language-button");
+  const continueButton = document.getElementById("continue-button");
+  const languageMessage = document.getElementById("language-message");
+
+  languageButtons.forEach(function (button) {
+    button.addEventListener("click", function () {
+      const selectedLanguage = button.dataset.language;
+
+      languageButtons.forEach(function (item) {
+        item.classList.remove("selected");
+        item.setAttribute("aria-pressed", "false");
+      });
+
+      button.classList.add("selected");
+      button.setAttribute("aria-pressed", "true");
+
+      window.SagipLanguage.set(selectedLanguage);
+
+      if (continueButton) continueButton.disabled = false;
+
+      if (languageMessage) {
+        languageMessage.textContent =
+          selectedLanguage === "en"
+            ? "English selected."
+            : "Tagalog ang napili mo.";
+      }
+
+      showPage("info");
+    });
+  });
+
+  // Back to language selection
+  const backButton = document.getElementById("back-button");
+
+  if (backButton) {
+    backButton.addEventListener("click", function () {
+      showPage("language");
+    });
+  }
+
+  // Continue to Get Started
+  const infoContinue = document.getElementById("info-continue");
+
+  if (infoContinue) {
+    infoContinue.addEventListener("click", function () {
+      showPage("getStarted");
+    });
+  }
+
+  // Open registration
+  const registerButton = document.getElementById("register-button");
+  const residentBarangayInput = document.getElementById("resident-barangay");
+  
+  // Keep the designated barangay fixed to Barangay Yakal.
+  if (residentBarangayInput) {
+    residentBarangayInput.replaceChildren();
+
+    const option = document.createElement("option");
+    option.value = "Barangay Yakal";
+    option.textContent = "Barangay Yakal";
+    option.selected = true;
+
+    residentBarangayInput.append(option);
+  }
+
+  // Keep the designated phase fixed to Phase III.
+  const residentPhaseInput = document.getElementById("resident-phase");
+
+  if (residentPhaseInput) {
+    residentPhaseInput.replaceChildren();
+
+    const option = document.createElement("option");
+    option.value = "Phase III";
+    option.textContent = "Phase III";
+    option.selected = true;
+
+    residentPhaseInput.append(option);
+  }
+
+
+  // Animated custom dropdowns for Barangay and Phase
+  function createAnimatedDropdown(selectId) {
+    const select = document.getElementById(selectId);
+    if (!select) return;
+
+    const wrapper = select.closest(".select-wrapper");
+    if (!wrapper) return;
+
+    // Prevent duplicate custom dropdowns
+    if (wrapper.querySelector(".custom-dropdown")) return;
+
+    const dropdown = document.createElement("div");
+    dropdown.className = "custom-dropdown";
+
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "custom-dropdown-trigger";
+    trigger.setAttribute("aria-expanded", "false");
+
+    const menu = document.createElement("div");
+    menu.className = "custom-dropdown-menu";
+
+    function updateLabel() {
+      trigger.textContent =
+        select.options[select.selectedIndex]?.textContent || "";
+    }
+
+    updateLabel();
+
+    Array.from(select.options).forEach(function (option) {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = "custom-dropdown-option";
+      item.textContent = option.textContent;
+
+      item.addEventListener("click", function () {
+        select.value = option.value;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        updateLabel();
+        closeDropdown();
+      });
+
+      menu.appendChild(item);
+    });
+
+    function openDropdown() {
+      dropdown.classList.add("open");
+      trigger.setAttribute("aria-expanded", "true");
+    }
+
+    function closeDropdown() {
+      dropdown.classList.remove("open");
+      trigger.setAttribute("aria-expanded", "false");
+    }
+
+    trigger.addEventListener("click", function () {
+      if (dropdown.classList.contains("open")) {
+        closeDropdown();
+      } else {
+        openDropdown();
+      }
+    });
+
+    document.addEventListener("click", function (event) {
+      if (!dropdown.contains(event.target)) {
+        closeDropdown();
+      }
+    });
+
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape") {
+        closeDropdown();
+      }
+    });
+
+    dropdown.appendChild(trigger);
+    dropdown.appendChild(menu);
+    wrapper.appendChild(dropdown);
+
+    // Keep the original select available to the registration JavaScript.
+    select.classList.add("custom-select-hidden");
+  }
+
+  createAnimatedDropdown("resident-barangay");
+  createAnimatedDropdown("resident-phase");
+
+
+  if (registerButton) {
+    registerButton.addEventListener("click", function () {
+      showPage("registerName");
+    });
+  }
+
+  // Registration back arrows
+  document.querySelectorAll(".back-arrow").forEach(function (button) {
+    button.addEventListener("click", function () {
+      const destination = button.dataset.back;
+
+      if (destination && pages[destination]) {
+        showPage(destination);
+      }
+    });
+  });
+
+  // Step 1: Name
+  const nameNext = document.getElementById("name-next");
+  const firstNameInput = document.getElementById("first-name");
+  const lastNameInput = document.getElementById("last-name");
+
+  if (nameNext && firstNameInput && lastNameInput) {
+    nameNext.addEventListener("click", function () {
+      const firstName = firstNameInput.value.trim();
+      const lastName = lastNameInput.value.trim();
+
+      if (!firstName || !lastName) {
+        alert("Please enter your first and last name.");
+        return;
+      }
+
+      registeredFirstName = firstName;
+      registeredLastName = lastName;
+
+      showPage("registerBirthday");
+    });
+  }
+
+  // Login page -> Register
+  const loginRegisterButton =
+    document.getElementById("login-register-button");
+
+  if (loginRegisterButton) {
+    loginRegisterButton.addEventListener("click", function () {
+      showPage("getStarted");
+    });
+  }
+
+
+  // Step 2: Birthday
+  const birthdayInput = document.getElementById("birthday");
+  const birthdayNext = document.getElementById("birthday-next");
+  const birthdayPicker = document.getElementById("birthday-picker");
+  const birthdayCalendarButton = document.getElementById(
+    "birthday-calendar-button"
+  );
+
+  function isValidBirthday(value) {
+    const match = value.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+
+    if (!match) return false;
+
+    const month = Number(match[1]);
+    const day = Number(match[2]);
+    const year = Number(match[3]);
+
+    const date = new Date(year, month - 1, day);
+    const today = new Date();
+
+    today.setHours(0, 0, 0, 0);
+
+    return (
+      year >= 1900 &&
+      date.getFullYear() === year &&
+      date.getMonth() === month - 1 &&
+      date.getDate() === day &&
+      date < today
+    );
+  }
+
+  // Open the calendar when its icon is clicked
+  if (birthdayCalendarButton && birthdayPicker) {
+    birthdayCalendarButton.addEventListener("click", function () {
+      try {
+        if (typeof birthdayPicker.showPicker === "function") {
+          birthdayPicker.showPicker();
+        } else {
+          birthdayPicker.click();
+        }
+      } catch (error) {
+        birthdayPicker.click();
+      }
+    });
+  }
+
+  // Display selected calendar date as MM/DD/YYYY
+  if (birthdayPicker && birthdayInput) {
+    birthdayPicker.addEventListener("change", function () {
+      if (!birthdayPicker.value) return;
+
+      const [year, month, day] = birthdayPicker.value.split("-");
+      birthdayInput.value = `${month}/${day}/${year}`;
+    });
+  }
+
+  // Validate birthday
+  if (birthdayNext && birthdayInput) {
+    birthdayNext.addEventListener("click", function () {
+      const birthday = birthdayInput.value.trim();
+
+      if (!birthday) {
+        alert("Please enter your birthdate.");
+        birthdayInput.focus();
+        return;
+      }
+
+      if (!isValidBirthday(birthday)) {
+        alert("Please enter a valid birthdate.");
+        birthdayInput.focus();
+        return;
+      }
+
+      // Convert to YYYY-MM-DD for consistent database storage
+      const [month, day, year] = birthday.split("/");
+      registeredBirthday = `${year}-${month}-${day}`;
+
+      showPage("registerBarangay");
+    });
+  }
+
+
+    // Swipe to move only the white Location panel
+    const locationPage = document.getElementById("register-barangay-page");
+    const locationPanel = locationPage?.querySelector(".register-panel");
+
+    if (locationPage && locationPanel) {
+        let startY = 0;
+        let currentY = 0;
+        let panelY = 0;
+        let isDragging = false;
+
+        const maxUp = 80;
+
+        locationPanel.addEventListener("touchstart", function (event) {
+            startY = event.touches[0].clientY;
+            currentY = panelY;
+            isDragging = true;
+        }, { passive: true });
+
+        locationPanel.addEventListener("touchmove", function (event) {
+            if (!isDragging) return;
+
+            const difference = event.touches[0].clientY - startY;
+
+            panelY = Math.max(-maxUp, Math.min(0, currentY + difference));
+
+            locationPanel.style.transform = `translateY(${panelY}px)`;
+        }, { passive: true });
+
+        locationPanel.addEventListener("touchend", function () {
+            isDragging = false;
+        });
+    }
+  
+
+  // Step 3: Barangay / Location
+  const barangayInput = document.getElementById("resident-barangay");
+  const phaseInput = document.getElementById("resident-phase");
+  const streetNumberInput =
+    document.getElementById("resident-street-number");
+  const barangayNext = document.getElementById("barangay-next");
+
+  if (barangayNext && barangayInput && phaseInput && streetNumberInput) {
+    barangayNext.addEventListener("click", function () {
+      const barangay = barangayInput.value.trim();
+      const phase = phaseInput.value.trim();
+      const streetNumber = streetNumberInput.value.trim();
+
+      if (!barangay || !phase || !streetNumber) {
+        alert("Please enter a valid location.");
+        return;
+      }
+
+      registeredBarangay = barangay;
+      registeredPhase = phase;
+      registeredStreetNumber = streetNumber;
+
+      showPage("registerCreatePasscode");
+    });
+  } else {
+    console.warn(
+      "Location registration elements are missing. Check the location page IDs."
+    );
+  }
+
+  // Step 4: Create passcode
+  const createPasscodeInput =
+    document.getElementById("create-passcode-input");
+  const createPasscodeNext =
+    document.getElementById("create-passcode-next");
+
+  connectPasscodeInput(
+    "create-passcode-input",
+    "create-passcode-message"
+  );
+
+  togglePassword(
+    "create-passcode-input",
+    "toggle-create-passcode"
+  );
+
+  if (createPasscodeNext && createPasscodeInput) {
+    createPasscodeNext.addEventListener("click", function () {
+      const passcode = createPasscodeInput.value;
+
+      if (!/^\d{5}$/.test(passcode)) {
+        setMessage(
+          "create-passcode-message",
+          "Please enter exactly five digits."
+        );
+        createPasscodeInput.focus();
+        return;
+      }
+
+      registeredPasscode = passcode;
+
+      const confirmInput =
+        document.getElementById("confirm-passcode-input");
+
+      if (confirmInput) confirmInput.value = "";
+
+      setMessage("confirm-passcode-message", "");
+      showPage("registerConfirmPasscode");
+    });
+  }
+
+  // Step 5: Confirm passcode
+  const confirmPasscodeInput =
+    document.getElementById("confirm-passcode-input");
+  const confirmPasscodeNext =
+    document.getElementById("confirm-passcode-next");
+
+  connectPasscodeInput(
+    "confirm-passcode-input",
+    "confirm-passcode-message"
+  );
+
+  togglePassword(
+    "confirm-passcode-input",
+    "toggle-confirm-passcode"
+  );
+
+  if (confirmPasscodeNext && confirmPasscodeInput) {
+    confirmPasscodeNext.addEventListener("click", function () {
+      const confirmPasscode = confirmPasscodeInput.value;
+
+      if (!/^\d{5}$/.test(confirmPasscode)) {
+        setMessage(
+          "confirm-passcode-message",
+          "Please enter exactly five digits."
+        );
+        confirmPasscodeInput.focus();
+        return;
+      }
+
+      if (confirmPasscode !== registeredPasscode) {
+        setMessage(
+          "confirm-passcode-message",
+          "The passcodes do not match. Please try again."
+        );
+        confirmPasscodeInput.focus();
+        return;
+      }
+
+      setMessage("confirm-passcode-message", "");
+
+      registeredEmailToken = "";
+
+      openEmailEnrollment("", "registration");
+    });
+  }
+
+  // Step 6: Mobile number
+  const mobileInput = document.getElementById("mobile-number");
+  const mobileNext = document.getElementById("mobile-next");
+  const mobileMessage = document.getElementById("mobile-message");
+
+  if (mobileInput && mobileMessage) {
+    mobileInput.addEventListener("input", function () {
+      onlyDigits(mobileInput, 11);
+      mobileMessage.textContent = "";
+    });
+  }
+
+  if (mobileNext && mobileInput && mobileMessage) {
+    mobileNext.addEventListener("click", async function () {
+      const mobileNumber = mobileInput.value.trim();
+
+      if (!/^09\d{9}$/.test(mobileNumber)) {
+        mobileMessage.textContent =
+          "Enter a valid 11-digit Philippine mobile number starting with 09.";
+        mobileInput.focus();
+        return;
+      }
+
+      if (
+        !registeredFirstName ||
+        !registeredLastName ||
+        !registeredBirthday ||
+        !registeredBarangay ||
+        !registeredPhase ||
+        !registeredStreetNumber ||
+        !/^\d{5}$/.test(registeredPasscode)
+      ) {
+        mobileMessage.textContent =
+          "Please complete all registration steps first.";
+        return;
+      }
+
+      registeredMobileNumber = mobileNumber;
+      mobileNext.disabled = true;
+      mobileMessage.textContent = "Requesting verification code...";
+
+      try {
+        const response = await fetch(
+          `${API_BASE_URL}/api/auth/send-otp`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              firstName: registeredFirstName,
+              lastName: registeredLastName,
+              birthday: registeredBirthday,
+              barangay: registeredBarangay,
+              phase: registeredPhase,
+              streetNumber: registeredStreetNumber,
+              mobileNumber: registeredMobileNumber
+            })
+          }
+        );
+
+        const result = await response.json();
+
+        if (response.ok && result.success) {
+          mobileMessage.textContent = result.message || "";
+          resetOtpInputs();
+          startOtpCountdown();
+          showPage("registerOtp");
+        } else {
+          mobileMessage.textContent =
+            result.message || "Could not request a verification code.";
+        }
+      } catch (error) {
+        console.error("Send OTP request failed:", error);
+        mobileMessage.textContent =
+          "Cannot connect to the server. Check that the backend is running.";
+      } finally {
+        mobileNext.disabled = false;
+      }
+    });
+  }
+
+  // OTP input helpers
+  const otpInputs = Array.from(
+    document.querySelectorAll("#otp-boxes .otp-digit")
+  );
+
+  function resetOtpInputs() {
+    otpInputs.forEach(function (input) {
+      input.value = "";
+    });
+
+    setMessage("otp-message", "");
+    setMessage("otp-expired", "");
+  }
+
+  otpInputs.forEach(function (input, index) {
+    input.addEventListener("input", function () {
+      onlyDigits(input, 1);
+
+      if (input.value && index < otpInputs.length - 1) {
+        otpInputs[index + 1].focus();
+      }
+    });
+
+    input.addEventListener("keydown", function (event) {
+      if (
+        event.key === "Backspace" &&
+        !input.value &&
+        index > 0
+      ) {
+        otpInputs[index - 1].focus();
+      }
+    });
+
+    input.addEventListener("paste", function (event) {
+      const pastedText = event.clipboardData
+        ?.getData("text")
+        .replace(/\D/g, "")
+        .slice(0, otpInputs.length);
+
+      if (!pastedText) return;
+
+      event.preventDefault();
+
+      pastedText.split("").forEach(function (digit, digitIndex) {
+        if (otpInputs[digitIndex]) {
+          otpInputs[digitIndex].value = digit;
+        }
+      });
+
+      const focusIndex = Math.min(
+        pastedText.length,
+        otpInputs.length - 1
+      );
+
+      otpInputs[focusIndex].focus();
+    });
+  });
+
+  // OTP countdown display
+  let otpCountdownInterval = null;
+  let otpSecondsRemaining = 60;
+
+  function stopOtpCountdown() {
+    if (otpCountdownInterval !== null) {
+      window.clearInterval(otpCountdownInterval);
+      otpCountdownInterval = null;
+    }
+  }
+
+  function startOtpCountdown() {
+    stopOtpCountdown();
+
+    otpSecondsRemaining = 60;
+
+    const countdownElement = document.getElementById("otp-countdown");
+    const timerElement = document.getElementById("otp-timer");
+    const expiredElement = document.getElementById("otp-expired");
+    const resendButton = document.getElementById("resend-otp");
+
+    if (countdownElement) countdownElement.textContent = "60";
+    if (timerElement) timerElement.classList.remove("hidden");
+    if (expiredElement) expiredElement.classList.add("hidden");
+    if (resendButton) resendButton.disabled = true;
+
+    otpCountdownInterval = window.setInterval(function () {
+      otpSecondsRemaining -= 1;
+
+      if (countdownElement) {
+        countdownElement.textContent = String(
+          Math.max(otpSecondsRemaining, 0)
+        );
+      }
+
+      if (otpSecondsRemaining <= 0) {
+        stopOtpCountdown();
+
+        if (timerElement) timerElement.classList.add("hidden");
+        if (expiredElement) expiredElement.classList.remove("hidden");
+        if (resendButton) resendButton.disabled = false;
+
+        setMessage(
+          "otp-message",
+          "Your verification code may have expired. You can request another code."
+        );
+      }
+    }, 1000);
+  }
+
+  // Step 7: OTP verification
+  const verifyOtpButton = document.getElementById("verify-otp");
+
+  if (verifyOtpButton) {
+    verifyOtpButton.addEventListener("click", async function () {
+      const otp = otpInputs
+        .map(function (input) {
+          return input.value.trim();
+        })
+        .join("");
+
+      if (!/^\d{5}$/.test(otp)) {
+        setMessage(
+          "otp-message",
+          "Please enter the 5-digit verification code."
+        );
+        return;
+      }
+
+      if (
+        !registeredMobileNumber ||
+        !registeredFirstName ||
+        !registeredLastName ||
+        !registeredBirthday ||
+        !registeredBarangay ||
+        !registeredPhase ||
+        !registeredStreetNumber ||
+        !/^\d{5}$/.test(registeredPasscode)
+      ) {
+        setMessage(
+          "otp-message",
+          "Your registration information is incomplete. Please go back and try again."
+        );
+        return;
+      }
+
+      verifyOtpButton.disabled = true;
+      setMessage("otp-message", "Verifying your code...");
+
+      try {
+        const response = await fetch(
+          `${API_BASE_URL}/api/auth/verify-otp`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              firstName: registeredFirstName,
+              lastName: registeredLastName,
+              birthday: registeredBirthday,
+              barangay: registeredBarangay,
+              phase: registeredPhase,
+              streetNumber: registeredStreetNumber,
+              mobileNumber: registeredMobileNumber,
+              otp: otp,
+              passcode: registeredPasscode,
+              emailEnrollmentToken: registeredEmailToken,
+              language: window.SagipLanguage.get()
+            })
+          }
+        );
+
+        const result = await response.json();
+
+        if (response.ok && result.success) {
+
+            stopOtpCountdown();
+
+        finishEmailEnrollment("registration");
+
+        } else {
+          setMessage(
+            "otp-message",
+            result.message || "The verification code could not be verified."
+          );
+        }
+      } catch (error) {
+        console.error("OTP verification request failed:", error);
+        setMessage(
+          "otp-message",
+          "Unable to verify the code. Check your connection and try again."
+        );
+      } finally {
+        verifyOtpButton.disabled = false;
+      }
+    });
+  }
+
+  // Resend OTP
+  const resendOtpButton = document.getElementById("resend-otp");
+
+  if (resendOtpButton) {
+    resendOtpButton.addEventListener("click", async function () {
+      if (otpSecondsRemaining > 0 || !registeredMobileNumber) return;
+
+      resendOtpButton.disabled = true;
+      setMessage("otp-message", "Requesting a new verification code...");
+
+      try {
+        const response = await fetch(`${API_BASE_URL}/api/auth/send-otp`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            firstName: registeredFirstName,
+            lastName: registeredLastName,
+            birthday: registeredBirthday,
+            barangay: registeredBarangay,
+            phase: registeredPhase,
+            streetNumber: registeredStreetNumber,
+            mobileNumber: registeredMobileNumber
+          })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(
+            result.message || "Could not resend the verification code."
+          );
+        }
+
+        resetOtpInputs();
+        startOtpCountdown();
+        setMessage(
+          "otp-message",
+          result.message || "A new verification code was sent."
+        );
+      } catch (error) {
+        setMessage(
+          "otp-message",
+          error.message || "Could not resend the verification code."
+        );
+        resendOtpButton.disabled = otpSecondsRemaining > 0;
+      }
+    });
+  }
+
+  // Registration confirmation -> Login
+  const confirmationLoginButton =
+    document.getElementById("confirmation-login");
+
+  if (confirmationLoginButton) {
+    confirmationLoginButton.addEventListener("click", function () {
+      const overlay = document.getElementById("confirmation-overlay");
+
+      if (overlay) overlay.classList.add("hidden");
+
+      // Clear temporary registration state after successful registration.
+      registeredFirstName = "";
+      registeredLastName = "";
+      registeredBirthday = "";
+      registeredBarangay = "";
+      registeredPhase = "";
+      registeredStreetNumber = "";
+      registeredMobileNumber = "";
+      registeredPasscode = "";
+
+      if (mobileInput) mobileInput.value = "";
+      if (birthdayInput) birthdayInput.value = "";
+      if (firstNameInput) firstNameInput.value = "";
+      if (lastNameInput) lastNameInput.value = "";
+      if (createPasscodeInput) createPasscodeInput.value = "";
+      if (confirmPasscodeInput) confirmPasscodeInput.value = "";
+      if (phaseInput) phaseInput.value = "Phase III";
+      if (streetNumberInput) streetNumberInput.value = "";
+
+      showPage("login");
+    });
+  }
+
+  // "I already have an account" buttons
+  document
+      .querySelectorAll(
+          ".login-button, .register-login:not(#register-email-skip)"
+      )
+      .forEach(function (button) {
+
+          button.addEventListener("click", function () {
+
+              showPage("login");
+
+          });
+
+      });
+
+  // Login passcode show/hide
+  togglePassword("login-passcode", "toggle-login-passcode");
+
+  // Restrict login inputs to digits
+  const loginMobileInput =
+    document.getElementById("login-mobile-number");
+  const loginPasscodeInput =
+    document.getElementById("login-passcode");
+
+  if (loginMobileInput) {
+    loginMobileInput.addEventListener("input", function () {
+      onlyDigits(loginMobileInput, 11);
+      setMessage("login-message", "");
+    });
+  }
+
+  if (loginPasscodeInput) {
+    loginPasscodeInput.addEventListener("input", function () {
+      onlyDigits(loginPasscodeInput, 5);
+      setMessage("login-message", "");
+    });
+  }
+
+// Sign in with mobile number and passcode
+const loginSubmitButton = document.getElementById("login-submit");
+
+if (loginSubmitButton) {
+    loginSubmitButton.addEventListener("click", async function () {
+
+        const mobileNumber = loginMobileInput
+            ? loginMobileInput.value.trim()
+            : "";
+
+        const passcode = loginPasscodeInput
+            ? loginPasscodeInput.value.trim()
+            : "";
+
+        // Empty fields
+        if (!mobileNumber && !passcode) {
+            showAppAlert("Please enter your mobile number and passcode.");
+            return;
+        }
+
+        // Invalid mobile number
+        if (!/^09\d{9}$/.test(mobileNumber)) {
+            showAppAlert("Please enter a valid 11-digit mobile number and a 5-digit passcode.");
+            return;
+        }
+
+        // Invalid passcode
+        if (!/^\d{5}$/.test(passcode)) {
+            showAppAlert("Please enter your five-digit passcode.");
+            return;
+        }
+
+        loginSubmitButton.disabled = true;
+
+        setMessage("login-message", "Verifying your credentials...");
+
+        try {
+            const response = await fetch(
+                `${API_BASE_URL}/api/auth/login`,
+                {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        mobileNumber: mobileNumber,
+                        passcode: passcode
+                    })
+                }
+            );
+
+            const result = await response.json();
+
+            setMessage("login-message", "");
+
+            if (response.ok && result.success) {
+
+                if (typeof result.token !== "string" || !result.token) {
+                    throw new Error("The server did not issue a session token.");
+                }
+
+            sessionStorage.setItem(
+                "sagip_session_token",
+                result.token
+            );
+
+            window.SagipLanguage.set(result.language);
+
+            // Check if the resident needs to add a recovery email
+            if (result.enrollmentToken) {
+
+                openEmailEnrollment(
+                    result.enrollmentToken,
+                    "login"
+                );
+
+            } else {
+
+                window.location.href = "index.html";
+
+            }
+
+            } else {
+                showAppAlert(
+                    result.message || "Invalid mobile number or passcode."
+                );
+            }
+
+        } catch (error) {
+
+            console.error("Login failed:", error);
+
+            setMessage("login-message", "");
+
+            showAppAlert(
+                "Cannot connect to the server. Check that the backend is running."
+            );
+
+        } finally {
+            loginSubmitButton.disabled = false;
+        }
+    });
+}
+
+// =========================================
+// FORGOT PASSCODE AND ACCOUNT RECOVERY
+// =========================================
+
+// Default verification method
+let recoveryMethod = "sms";
+
+// Temporary recovery information
+let recoveryDestination = "";
+let recoveryChallengeId = "";
+let recoveryResetToken = "";
+let recoveryBusy = false;
+let recoveryVersion = 0;
+
+// =========================================
+// RECOVERY PAGE ELEMENTS
+// =========================================
+
+const forgotPasscodeButton =
+    document.getElementById("forgot-passcode");
+
+const resetMobileInput =
+    document.getElementById("reset-mobile-number");
+
+const resetEmailInput =
+    document.getElementById("reset-email-address");
+
+const recoveryLabel =
+    document.getElementById("recovery-label");
+
+const recoveryDescription =
+    document.getElementById("recovery-description");
+
+const switchVerificationButton =
+    document.getElementById("switch-verification-method");
+
+const sendRecoveryButton =
+    document.getElementById("send-recovery-otp");
+
+const recoveryOtpDescription =
+    document.getElementById("recovery-otp-description");
+
+const recoveryOtpInputs = Array.from(
+    document.querySelectorAll(
+        "#recovery-otp-page .recovery-otp-digit"
+    )
+);
+
+const verifyRecoveryButton =
+    document.getElementById("verify-recovery-otp");
+
+const resendRecoveryButton =
+    document.getElementById("resend-recovery-otp");
+
+const resetNewPasscodeInput =
+    document.getElementById("reset-new-passcode");
+
+const resetConfirmPasscodeInput =
+    document.getElementById("reset-confirm-passcode");
+
+const submitResetPasscodeButton =
+    document.getElementById("submit-reset-passcode");
+
+
+// =========================================
+// RECOVERY BUTTON STATES
+// =========================================
+
+function setRecoveryBusy(isBusy) {
+
+    recoveryBusy = isBusy;
+
+    [
+        sendRecoveryButton,
+        verifyRecoveryButton,
+        resendRecoveryButton,
+        submitResetPasscodeButton,
+        switchVerificationButton
+    ].forEach(function (button) {
+
+        if (button) {
+            button.disabled = isBusy;
+        }
+
+    });
+}
+
+
+// =========================================
+// CLEAR RECOVERY OTP FIELDS
+// =========================================
+
+function clearRecoveryOtpInputs() {
+
+    recoveryOtpInputs.forEach(function (input) {
+        input.value = "";
+    });
+
+    setMessage("recovery-otp-message", "");
+}
+
+
+// =========================================
+// CLEAR NEW PASSCODE FIELDS
+// =========================================
+
+function clearResetPasscodeInputs() {
+
+    [
+        resetNewPasscodeInput,
+        resetConfirmPasscodeInput
+    ].forEach(function (input) {
+
+        if (input) {
+            input.value = "";
+            input.type = "password";
+        }
+
+    });
+
+    [
+        "toggle-reset-passcode",
+        "toggle-reset-confirm-passcode"
+    ].forEach(function (id) {
+
+        const button = document.getElementById(id);
+
+        if (button) {
+            button.setAttribute("aria-pressed", "false");
+            button.setAttribute("aria-label", "Show passcode");
+        }
+
+    });
+
+    setMessage("reset-passcode-message", "");
+}
+
+
+// =========================================
+// CLEAR TEMPORARY RECOVERY SESSION
+// =========================================
+
+function clearRecoverySession() {
+
+    recoveryVersion += 1;
+
+    recoveryDestination = "";
+    recoveryChallengeId = "";
+    recoveryResetToken = "";
+
+    clearRecoveryOtpInputs();
+    clearResetPasscodeInputs();
+
+    setMessage("recovery-message", "");
+
+    setRecoveryBusy(false);
+}
+
+
+// =========================================
+// UPDATE VERIFICATION METHOD
+// =========================================
+
+function updateRecoveryMethod() {
+
+    if (
+        !resetMobileInput ||
+        !resetEmailInput ||
+        !recoveryLabel ||
+        !recoveryDescription ||
+        !switchVerificationButton
+    ) {
+        return;
+    }
+
+    if (recoveryMethod === "sms") {
+
+        resetMobileInput.classList.remove("hidden");
+        resetEmailInput.classList.add("hidden");
+
+        recoveryLabel.textContent = "Mobile Number";
+
+        recoveryLabel.setAttribute(
+            "for",
+            "reset-mobile-number"
+        );
+
+        recoveryDescription.textContent =
+            "We will send a verification code to your registered mobile number.";
+
+        switchVerificationButton.textContent =
+            "Verify using email instead";
+
+    } else {
+
+        resetMobileInput.classList.add("hidden");
+        resetEmailInput.classList.remove("hidden");
+
+        recoveryLabel.textContent = "Email Address";
+
+        recoveryLabel.setAttribute(
+            "for",
+            "reset-email-address"
+        );
+
+        recoveryDescription.textContent =
+            "We will send a verification code to your registered email address.";
+
+        switchVerificationButton.textContent =
+            "Verify using SMS instead";
+
+    }
+
+    setMessage("recovery-message", "");
+}
+
+
+// =========================================
+// OPEN FORGOT PASSCODE PAGE
+// =========================================
+
+if (
+    forgotPasscodeButton &&
+    pages.forgotPasscode &&
+    pages.recoveryOtp &&
+    pages.resetPasscode
+) {
+
+    forgotPasscodeButton.addEventListener(
+        "click",
+        function () {
+
+            clearRecoverySession();
+
+            // Always use SMS as the primary method
+            recoveryMethod = "sms";
+
+            if (resetMobileInput) {
+
+                resetMobileInput.value = "";
+
+                // Copy the mobile number from the login field
+                if (
+                    loginMobileInput &&
+                    /^09\d{9}$/.test(
+                        loginMobileInput.value.trim()
+                    )
+                ) {
+
+                    resetMobileInput.value =
+                        loginMobileInput.value.trim();
+
+                }
+            }
+
+            if (resetEmailInput) {
+                resetEmailInput.value = "";
+            }
+
+            updateRecoveryMethod();
+
+            showPage("forgotPasscode");
+
+        }
+    );
+}
+
+
+// =========================================
+// SWITCH BETWEEN SMS AND EMAIL
+// =========================================
+
+if (switchVerificationButton) {
+
+    switchVerificationButton.addEventListener(
+        "click",
+        function () {
+
+            if (recoveryBusy) return;
+
+            clearRecoverySession();
+
+            recoveryMethod =
+                recoveryMethod === "sms"
+                    ? "email"
+                    : "sms";
+
+            updateRecoveryMethod();
+
+        }
+    );
+}
+
+
+// =========================================
+// MOBILE NUMBER INPUT VALIDATION
+// =========================================
+
+if (resetMobileInput) {
+
+    resetMobileInput.addEventListener(
+        "input",
+        function () {
+
+            onlyDigits(resetMobileInput, 11);
+
+            setMessage("recovery-message", "");
+
+        }
+    );
+}
+
+
+// =========================================
+// EMAIL INPUT VALIDATION
+// =========================================
+
+if (resetEmailInput) {
+
+    resetEmailInput.addEventListener(
+        "input",
+        function () {
+
+            setMessage("recovery-message", "");
+
+        }
+    );
+}
+
+
+// =========================================
+// BACKEND API REQUEST HELPER
+// =========================================
+
+async function recoveryApiRequest(endpoint, data) {
+
+    const response = await fetch(
+        `${API_BASE_URL}/api/auth/recovery/${endpoint}`,
+        {
+            method: "POST",
+
+            headers: {
+                "Content-Type": "application/json"
+            },
+
+            body: JSON.stringify(data)
+        }
+    );
+
+    if (response.status === 404) {
+
+        throw new Error(
+            "The account recovery service is not yet configured on the server."
+        );
+
+    }
+
+    const result = await response.json().catch(function () {
+        return null;
+    });
+
+    if (!response.ok || !result?.success) {
+
+        throw new Error(
+            result?.message ||
+            "Unable to complete your request. Please try again."
+        );
+
+    }
+
+    return result;
+}
+
+
+// =========================================
+// SEND OR RESEND RECOVERY OTP
+// =========================================
+
+async function requestRecoveryOtp(isResend = false) {
+
+    if (recoveryBusy) return;
+
+    let destination = "";
+
+    const selectedMethod = recoveryMethod;
+
+    if (isResend) {
+
+        destination = recoveryDestination;
+
+        if (!destination || !recoveryChallengeId) {
+
+            showAppAlert(
+                "Please request a new verification code."
+            );
+
+            showPage("forgotPasscode");
+
+            return;
+        }
+
+    } else if (selectedMethod === "sms") {
+
+        destination =
+            resetMobileInput?.value.trim() || "";
+
+        if (!/^09\d{9}$/.test(destination)) {
+
+            showAppAlert(
+                "Please enter a valid 11-digit mobile number."
+            );
+
+            return;
+
+        }
+
+    } else {
+
+        destination =
+            resetEmailInput?.value.trim() || "";
+
+        if (
+            !destination ||
+            !resetEmailInput ||
+            !resetEmailInput.checkValidity()
+        ) {
+
+            showAppAlert(
+                "Please enter a valid email address."
+            );
+
+            return;
+
+        }
+
+    }
+
+    const requestVersion = recoveryVersion;
+
+    const messageId = isResend
+        ? "recovery-otp-message"
+        : "recovery-message";
+
+    const previousChallengeId = recoveryChallengeId;
+
+    setRecoveryBusy(true);
+
+    setMessage(
+        messageId,
+        isResend
+            ? "Requesting a new verification code..."
+            : "Requesting your verification code..."
+    );
+
+    try {
+
+        const requestData = {
+            method: selectedMethod,
+            destination: destination
+        };
+
+        if (isResend) {
+
+            requestData.challengeId =
+                previousChallengeId;
+
+        }
+
+        const result = await recoveryApiRequest(
+            "send-otp",
+            requestData
+        );
+
+        // Ignore responses from an abandoned recovery session
+        if (requestVersion !== recoveryVersion) {
+            return;
+        }
+
+        // The server must return a valid challenge ID
+        if (
+            typeof result.challengeId !== "string" ||
+            !result.challengeId
+        ) {
+
+            throw new Error(
+                "The server did not return a recovery session."
+            );
+
+        }
+
+        recoveryDestination = destination;
+        recoveryChallengeId = result.challengeId;
+        recoveryResetToken = "";
+
+        clearRecoveryOtpInputs();
+        clearResetPasscodeInputs();
+
+        setMessage("recovery-message", "");
+
+        if (recoveryOtpDescription) {
+
+            recoveryOtpDescription.textContent =
+                selectedMethod === "sms"
+                    ? "Enter the 6-digit verification code sent to your registered mobile number."
+                    : "Enter the 6-digit verification code sent to your registered email address.";
+
+        }
+
+        showPage("recoveryOtp");
+
+        if (isResend) {
+
+            showAppAlert(
+                "If your account details match, a new verification code will be sent."
+            );
+
+        }
+
+    } catch (error) {
+
+        if (requestVersion !== recoveryVersion) {
+            return;
+        }
+
+        console.error(
+            "Recovery OTP request failed:",
+            error
+        );
+
+        setMessage(messageId, "");
+
+        showAppAlert(
+            error.message ||
+            "Unable to request a verification code."
+        );
+
+    } finally {
+
+        if (requestVersion === recoveryVersion) {
+
+            setRecoveryBusy(false);
+
+        }
+
+    }
+
+}
+
+
+// Send Verification Code button
+if (sendRecoveryButton) {
+
+    sendRecoveryButton.addEventListener(
+        "click",
+        function () {
+
+            requestRecoveryOtp(false);
+
+        }
+    );
+}
+
+
+// Resend Code button
+if (resendRecoveryButton) {
+
+    resendRecoveryButton.addEventListener(
+        "click",
+        function () {
+
+            requestRecoveryOtp(true);
+
+        }
+    );
+}
+
+
+// =========================================
+// RECOVERY OTP INPUT BEHAVIOR
+// =========================================
+
+recoveryOtpInputs.forEach(function (input, index) {
+
+    // Accept digits only
+    input.addEventListener(
+        "input",
+        function () {
+
+            const digits = input.value
+                .replace(/\D/g, "");
+
+            // Handle multiple digits from OTP autofill
+            if (digits.length > 1) {
+
+                recoveryOtpInputs.forEach(
+                    function (field, digitIndex) {
+
+                        field.value =
+                            digits[digitIndex] || "";
+
+                    }
+                );
+
+                return;
+
+            }
+
+            onlyDigits(input, 1);
+
+            setMessage("recovery-otp-message", "");
+
+            // Automatically move to the next field
+            if (
+                input.value &&
+                index < recoveryOtpInputs.length - 1
+            ) {
+
+                recoveryOtpInputs[index + 1].focus();
+
+            }
+
+        }
+    );
+
+
+    // Move to the previous field when pressing Backspace
+    input.addEventListener(
+        "keydown",
+        function (event) {
+
+            if (
+                event.key === "Backspace" &&
+                !input.value &&
+                index > 0
+            ) {
+
+                recoveryOtpInputs[index - 1].focus();
+
+            }
+
+        }
+    );
+
+
+    // Allow the user to paste the entire OTP
+    input.addEventListener(
+        "paste",
+        function (event) {
+
+            const pastedOtp = (
+                event.clipboardData?.getData("text") || ""
+            )
+                .replace(/\D/g, "")
+                .slice(0, recoveryOtpInputs.length);
+
+            if (!pastedOtp) return;
+
+            event.preventDefault();
+
+            recoveryOtpInputs.forEach(
+                function (field, digitIndex) {
+
+                    field.value =
+                        pastedOtp[digitIndex] || "";
+
+                }
+            );
+
+            setMessage("recovery-otp-message", "");
+
+            const focusIndex = Math.min(
+                pastedOtp.length,
+                recoveryOtpInputs.length - 1
+            );
+
+            recoveryOtpInputs[focusIndex].focus();
+
+        }
+    );
+
+});
+
+
+// =========================================
+// VERIFY RECOVERY OTP
+// =========================================
+
+if (verifyRecoveryButton) {
+
+    verifyRecoveryButton.addEventListener(
+        "click",
+        async function () {
+
+            if (recoveryBusy) return;
+
+            const otp = recoveryOtpInputs
+                .map(function (input) {
+
+                    return input.value.trim();
+
+                })
+                .join("");
+
+            if (!/^\d{6}$/.test(otp)) {
+
+                showAppAlert(
+                    "Please enter the 6-digit verification code."
+                );
+
+                return;
+
+            }
+
+            if (!recoveryChallengeId) {
+
+                showAppAlert(
+                    "Please request a new verification code."
+                );
+
+                showPage("forgotPasscode");
+
+                return;
+
+            }
+
+            const requestVersion = recoveryVersion;
+
+            setRecoveryBusy(true);
+
+            setMessage(
+                "recovery-otp-message",
+                "Verifying your code..."
+            );
+
+            try {
+
+                const result = await recoveryApiRequest(
+                    "verify-otp",
+                    {
+                        challengeId: recoveryChallengeId,
+                        otp: otp
+                    }
+                );
+
+                if (requestVersion !== recoveryVersion) {
+                    return;
+                }
+
+                // Require a reset token issued by the server
+                if (
+                    typeof result.resetToken !== "string" ||
+                    !result.resetToken
+                ) {
+
+                    throw new Error(
+                        "The server did not authorize the passcode reset."
+                    );
+
+                }
+
+                recoveryResetToken = result.resetToken;
+
+                recoveryChallengeId = "";
+
+                clearRecoveryOtpInputs();
+                clearResetPasscodeInputs();
+
+                // Redirect only after successful verification
+                showPage("resetPasscode");
+
+            } catch (error) {
+
+                if (requestVersion !== recoveryVersion) {
+                    return;
+                }
+
+                console.error(
+                    "Recovery OTP verification failed:",
+                    error
+                );
+
+                setMessage("recovery-otp-message", "");
+
+                showAppAlert(
+                    error.message ||
+                    "Invalid verification code. Please try again."
+                );
+
+            } finally {
+
+                if (requestVersion === recoveryVersion) {
+
+                    setRecoveryBusy(false);
+
+                }
+
+            }
+
+        }
+    );
+}
+
+
+// =========================================
+// NEW PASSCODE SHOW AND HIDE
+// =========================================
+
+togglePassword(
+    "reset-new-passcode",
+    "toggle-reset-passcode"
+);
+
+togglePassword(
+    "reset-confirm-passcode",
+    "toggle-reset-confirm-passcode"
+);
+
+
+// =========================================
+// RESTRICT NEW PASSCODE INPUTS TO 5 DIGITS
+// =========================================
+
+connectPasscodeInput(
+    "reset-new-passcode",
+    "reset-passcode-message"
+);
+
+connectPasscodeInput(
+    "reset-confirm-passcode",
+    "reset-passcode-message"
+);
+
+
+// =========================================
+// SUBMIT NEW PASSCODE
+// =========================================
+
+if (submitResetPasscodeButton) {
+
+    submitResetPasscodeButton.addEventListener(
+        "click",
+        async function () {
+
+            if (recoveryBusy) return;
+
+            const newPasscode =
+                resetNewPasscodeInput?.value.trim() || "";
+
+            const confirmPasscode =
+                resetConfirmPasscodeInput?.value.trim() || "";
+
+
+            // Check if the user entered both passcodes
+            if (!newPasscode || !confirmPasscode) {
+
+                showAppAlert(
+                    "Please enter and confirm your new passcode."
+                );
+
+                return;
+
+            }
+
+
+            // Check if the new passcode contains 5 digits
+            if (!/^\d{5}$/.test(newPasscode)) {
+
+                showAppAlert(
+                    "Your new passcode must contain 5 digits."
+                );
+
+                return;
+
+            }
+
+
+            // Check if both passcodes match
+            if (newPasscode !== confirmPasscode) {
+
+                showAppAlert(
+                    "Your passcodes do not match."
+                );
+
+                return;
+
+            }
+
+
+            // Require successful identity verification
+            if (!recoveryResetToken) {
+
+                showAppAlert(
+                    "Please verify your identity before resetting your passcode."
+                );
+
+                showPage("forgotPasscode");
+
+                return;
+
+            }
+
+            const requestVersion = recoveryVersion;
+
+            setRecoveryBusy(true);
+
+            setMessage(
+                "reset-passcode-message",
+                "Updating your passcode..."
+            );
+
+            try {
+
+                await recoveryApiRequest(
+                    "reset-passcode",
+                    {
+                        resetToken: recoveryResetToken,
+                        newPasscode: newPasscode
+                    }
+                );
+
+                if (requestVersion !== recoveryVersion) {
+                    return;
+                }
+
+                clearRecoverySession();
+
+                if (resetMobileInput) {
+                    resetMobileInput.value = "";
+                }
+
+                if (resetEmailInput) {
+                    resetEmailInput.value = "";
+                }
+
+                if (loginPasscodeInput) {
+                    loginPasscodeInput.value = "";
+                }
+
+                recoveryMethod = "sms";
+
+                updateRecoveryMethod();
+
+                showPage("login");
+
+                showAppAlert(
+                    "Your passcode has been successfully updated. You may now sign in using your new passcode.",
+                    "Passcode Updated"
+                );
+
+            } catch (error) {
+
+                if (requestVersion !== recoveryVersion) {
+                    return;
+                }
+
+                console.error(
+                    "Passcode reset failed:",
+                    error
+                );
+
+                setMessage("reset-passcode-message", "");
+
+                showAppAlert(
+                    error.message ||
+                    "Unable to reset your passcode. Please try again."
+                );
+
+            } finally {
+
+                if (requestVersion === recoveryVersion) {
+
+                    setRecoveryBusy(false);
+
+                }
+
+            }
+
+        }
+    );
+}
+
+
+// =========================================
+// CLEAR RECOVERY SESSION WHEN GOING BACK
+// =========================================
+
+document.querySelectorAll(
+    "#forgot-passcode-page .back-arrow, " +
+    "#recovery-otp-page .back-arrow, " +
+    "#reset-passcode-page .back-arrow, " +
+    "#forgot-passcode-page .register-login, " +
+    "#recovery-otp-page .register-login, " +
+    "#reset-passcode-page .register-login"
+).forEach(function (button) {
+
+    button.addEventListener(
+        "click",
+        function () {
+
+            clearRecoverySession();
+
+        }
+    );
+
+});
+
+
+// =========================================
+// INITIALIZE RECOVERY METHOD
+// =========================================
+
+updateRecoveryMethod();
+
+
+// =========================================
+// RECOVERY EMAIL REGISTRATION
+// =========================================
+
+let emailEnrollmentToken = "";
+let emailEnrollmentOrigin = "registration";
+let emailEnrollmentBusy = false;
+
+const enrollmentEmailInput =
+    document.getElementById("register-email-address");
+
+const enrollmentOtpInputs = Array.from(
+    document.querySelectorAll(
+        "#register-email-otp-boxes .recovery-otp-digit"
+    )
+);
+
+const enrollmentOtpArea =
+    document.getElementById("register-email-otp-area");
+
+const enrollmentSendButton =
+    document.getElementById("register-email-send");
+
+const enrollmentVerifyButton =
+    document.getElementById("register-email-verify");
+
+const enrollmentResendButton =
+    document.getElementById("register-email-resend");
+
+const enrollmentSkipButton =
+    document.getElementById("register-email-skip");
+
+const enrollmentHeading =
+    document.getElementById("register-email-heading");
+
+const enrollmentDescription =
+    document.getElementById("register-email-description");
+
+const enrollmentBackButton =
+    document.getElementById("register-email-back");
+
+
+// =========================================
+// LOADING STATE
+// =========================================
+
+function setEmailEnrollmentBusy(isBusy) {
+
+    emailEnrollmentBusy = isBusy;
+
+    [
+        enrollmentEmailInput,
+        ...enrollmentOtpInputs,
+        enrollmentSendButton,
+        enrollmentVerifyButton,
+        enrollmentResendButton,
+        enrollmentSkipButton,
+        enrollmentBackButton
+
+    ].forEach(function (element) {
+
+        if (element) {
+            element.disabled = isBusy;
+        }
+
+    });
+
+}
+
+
+// =========================================
+// RESET EMAIL FORM
+// =========================================
+
+function resetEmailForm() {
+
+    enrollmentHeading.textContent =
+        "Add Your Recovery Email";
+
+    enrollmentDescription.textContent =
+        "Enter an active email address to help recover your account if you forget your passcode.";
+
+    enrollmentEmailInput.value = "";
+    enrollmentOtpInputs.forEach(function (input) {
+    input.value = "";
+    });
+
+    enrollmentEmailInput.classList.remove("hidden");
+
+    enrollmentOtpArea.classList.add("hidden");
+
+    enrollmentVerifyButton.classList.add("hidden");
+
+    enrollmentSendButton.classList.remove("hidden");
+
+    setMessage("register-email-message", "");
+
+}
+
+
+// =========================================
+// OPEN RECOVERY EMAIL PAGE
+// =========================================
+
+function openEmailEnrollment(token, origin) {
+
+    emailEnrollmentToken = token;
+
+    emailEnrollmentOrigin = origin;
+
+    resetEmailForm();
+
+    enrollmentBackButton.classList.toggle(
+        "hidden",
+        origin === "login"
+    );
+
+    enrollmentSkipButton.textContent =
+        origin === "login"
+            ? "Skip for Now"
+            : "I already have an account";
+
+    setEmailEnrollmentBusy(false);
+
+    showPage("registerEmail");
+
+}
+
+
+// =========================================
+// COMPLETE REGISTRATION OR LOGIN
+// =========================================
+
+function finishEmailEnrollment(origin) {
+
+    emailEnrollmentToken = "";
+
+    resetEmailForm();
+
+    if (origin === "login") {
+
+        window.location.href = "index.html";
+
+        return;
+
+    }
+
+    registeredEmailToken = "";
+
+    showPage("registerOtp");
+
+    const overlay =
+        document.getElementById("confirmation-overlay");
+
+    if (overlay) {
+
+        overlay.classList.remove("hidden");
+
+    }
+
+}
+
+
+// =========================================
+// EMAIL VERIFICATION API REQUEST
+// =========================================
+
+async function emailEnrollmentRequest(endpoint, data) {
+
+    const response = await fetch(
+
+        `${API_BASE_URL}/api/auth/email/${endpoint}`,
+
+        {
+
+            method: "POST",
+
+            headers: {
+                "Content-Type": "application/json"
+            },
+
+            body: JSON.stringify(data)
+
+        }
+
+    );
+
+    const result = await response.json().catch(
+        function () {
+            return null;
+        }
+    );
+
+    if (!response.ok || !result?.success) {
+
+        throw new Error(
+
+            result?.message ||
+            "Unable to complete your request."
+
+        );
+
+    }
+
+    return result;
+
+}
+
+
+// =========================================
+// SEND EMAIL VERIFICATION CODE
+// =========================================
+
+async function sendEnrollmentOtp() {
+
+    if (emailEnrollmentBusy) return;
+
+    const email =
+        enrollmentEmailInput.value.trim();
+
+    if (
+        !email ||
+        !enrollmentEmailInput.checkValidity()
+    ) {
+
+        showAppAlert(
+            "Please enter a valid email address."
+        );
+
+        return;
+
+    }
+
+    if (
+        emailEnrollmentOrigin === "login" &&
+        !emailEnrollmentToken
+    ) {
+
+        showAppAlert(
+            "Your email setup session has expired. Please sign in again."
+        );
+
+        return;
+
+    }
+
+    setEmailEnrollmentBusy(true);
+
+    setMessage(
+        "register-email-message",
+        "Sending verification code..."
+    );
+
+    try {
+
+        const result = await emailEnrollmentRequest(
+
+            "send-otp",
+
+            {
+
+                email: email,
+
+                enrollmentToken:
+                    emailEnrollmentToken,
+
+                registration:
+                    emailEnrollmentOrigin === "registration"
+
+            }
+
+        );
+
+        emailEnrollmentToken =
+            result.enrollmentToken || emailEnrollmentToken;
+
+        if (!emailEnrollmentToken) {
+
+            throw new Error(
+                "Unable to start email verification."
+            );
+
+        }
+
+        // Change the page heading and description.
+
+        enrollmentHeading.textContent =
+            "Confirm Your Email Address";
+
+        enrollmentDescription.textContent =
+            "Enter the 6-digit verification code sent to your email address.";
+
+        // Show only the OTP field during registration.
+
+        enrollmentEmailInput.classList.toggle(
+            "hidden",
+            emailEnrollmentOrigin === "registration"
+        );
+
+        enrollmentOtpInputs.forEach(function (input) {
+            input.value = "";
+        });
+
+        enrollmentOtpArea.classList.remove("hidden");
+
+        enrollmentSendButton.classList.add("hidden");
+
+        enrollmentVerifyButton.classList.remove("hidden");
+
+        setMessage("register-email-message", "");
+
+        showAppAlert(
+
+            "Verification code sent. Please check your inbox or spam folder.",
+
+            "Code Sent"
+
+        );
+
+    } catch (error) {
+
+        setMessage("register-email-message", "");
+
+        showAppAlert(error.message);
+
+    } finally {
+
+        setEmailEnrollmentBusy(false);
+
+    }
+
+}
+
+
+// =========================================
+// SEND AND RESEND BUTTONS
+// =========================================
+
+enrollmentSendButton.addEventListener(
+
+    "click",
+
+    sendEnrollmentOtp
+
+);
+
+enrollmentResendButton.addEventListener(
+
+    "click",
+
+    sendEnrollmentOtp
+
+);
+
+
+// =========================================
+// RESET OTP WHEN EMAIL IS CHANGED
+// =========================================
+
+enrollmentEmailInput.addEventListener(
+
+    "input",
+
+    function () {
+
+        enrollmentHeading.textContent =
+            "Add Your Recovery Email";
+
+        enrollmentDescription.textContent =
+            "Enter an active email address to help recover your account if you forget your passcode.";
+
+        enrollmentOtpInputs.forEach(function (input) {
+            input.value = "";
+        });
+
+        enrollmentOtpArea.classList.add("hidden");
+
+        enrollmentVerifyButton.classList.add("hidden");
+
+        enrollmentSendButton.classList.remove("hidden");
+
+        setMessage("register-email-message", "");
+
+    }
+
+);
+
+// =========================================
+// EMAIL OTP INPUT BEHAVIOR
+// =========================================
+
+enrollmentOtpInputs.forEach(function (input, index) {
+
+    // Accept digits only
+
+    input.addEventListener("input", function () {
+
+        const digits = input.value.replace(/\D/g, "");
+
+        // Handle OTP autofill
+
+        if (digits.length > 1) {
+
+            enrollmentOtpInputs.forEach(
+                function (field, digitIndex) {
+
+                    field.value =
+                        digits[digitIndex] || "";
+
+                }
+            );
+
+            const focusIndex = Math.min(
+                digits.length,
+                enrollmentOtpInputs.length - 1
+            );
+
+            enrollmentOtpInputs[focusIndex].focus();
+
+        } else {
+
+            input.value = digits;
+
+            // Automatically move to the next box
+
+            if (
+                input.value &&
+                index < enrollmentOtpInputs.length - 1
+            ) {
+
+                enrollmentOtpInputs[index + 1].focus();
+
+            }
+
+        }
+
+        setMessage("register-email-message", "");
+
+    });
+
+
+    // Move backward when pressing Backspace
+
+    input.addEventListener("keydown", function (event) {
+
+        if (
+            event.key === "Backspace" &&
+            !input.value &&
+            index > 0
+        ) {
+
+            enrollmentOtpInputs[index - 1].focus();
+
+        }
+
+    });
+
+
+    // Allow pasting the entire six-digit code
+
+    input.addEventListener("paste", function (event) {
+
+        const pastedOtp = (
+            event.clipboardData?.getData("text") || ""
+        )
+            .replace(/\D/g, "")
+            .slice(0, enrollmentOtpInputs.length);
+
+        if (!pastedOtp) return;
+
+        event.preventDefault();
+
+        enrollmentOtpInputs.forEach(
+            function (field, digitIndex) {
+
+                field.value =
+                    pastedOtp[digitIndex] || "";
+
+            }
+        );
+
+        setMessage("register-email-message", "");
+
+        const focusIndex = Math.min(
+            pastedOtp.length,
+            enrollmentOtpInputs.length - 1
+        );
+
+        enrollmentOtpInputs[focusIndex].focus();
+
+    });
+
+});
+
+// =========================================
+// VERIFY EMAIL OTP
+// =========================================
+
+enrollmentVerifyButton.addEventListener(
+
+    "click",
+
+    async function () {
+
+        if (emailEnrollmentBusy) return;
+
+    const otp = enrollmentOtpInputs
+        .map(function (input) {
+            return input.value.trim();
+        })
+        .join("");
+
+        if (!/^\d{6}$/.test(otp)) {
+
+            showAppAlert(
+                "Please enter the 6-digit verification code."
+            );
+
+            return;
+
+        }
+
+        setEmailEnrollmentBusy(true);
+
+        setMessage(
+
+            "register-email-message",
+
+            "Verifying your email..."
+
+        );
+
+        try {
+
+            await emailEnrollmentRequest(
+
+                "verify-otp",
+
+                {
+
+                    enrollmentToken:
+                        emailEnrollmentToken,
+
+                    otp: otp
+
+                }
+
+            );
+
+            setMessage("register-email-message", "");
+
+            if (emailEnrollmentOrigin === "registration") {
+
+                registeredEmailToken =
+                    emailEnrollmentToken;
+
+                emailEnrollmentToken = "";
+
+                resetEmailForm();
+
+                showPage("registerMobile");
+
+            } else {
+
+                finishEmailEnrollment("login");
+
+            }
+
+        } catch (error) {
+
+            setMessage("register-email-message", "");
+
+            showAppAlert(error.message);
+
+        } finally {
+
+            setEmailEnrollmentBusy(false);
+
+        }
+
+    }
+
+);
+
+
+// =========================================
+// SECONDARY BUTTON
+// =========================================
+
+enrollmentSkipButton.addEventListener(
+
+    "click",
+
+    function () {
+
+        if (emailEnrollmentBusy) return;
+
+        if (emailEnrollmentOrigin === "login") {
+
+            finishEmailEnrollment("login");
+
+        } else {
+
+            registeredEmailToken = "";
+
+            emailEnrollmentToken = "";
+
+            resetEmailForm();
+
+            showPage("login");
+
+        }
+
+    }
+
+);
+
+// =========================================
+// DIRECT PAGE ROUTING FROM MANAGE PROFILE
+// =========================================
+
+if (requestedView === "forgot-passcode") {
+
+    const forgotButton =
+        document.getElementById("forgot-passcode");
+
+    if (forgotButton) {
+
+        forgotButton.click();
+
+    } else {
+
+        showPage("forgotPasscode");
+
+    }
+
+}
+
+else if (requestedView === "register") {
+
+    showPage("registerName");
+
+}
+
+else if (requestedView === "recovery-email") {
+
+    const pendingEnrollmentToken =
+        sessionStorage.getItem(
+            "sagip_pending_email_enrollment"
+        );
+
+    sessionStorage.removeItem(
+        "sagip_pending_email_enrollment"
+    );
+
+    if (pendingEnrollmentToken) {
+
+        openEmailEnrollment(
+            pendingEnrollmentToken,
+            "login"
+        );
+
+    } else {
+
+        showPage("login");
+
+    }
+
+}
+
+});

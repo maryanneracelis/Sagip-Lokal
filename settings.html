@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0, interactive-widget=resizes-visual">
+
+    <meta name="theme-color" content="#ffffff">
+
+    <title>SAGIP LOKAL - Settings</title>
+
+    <link rel="preconnect"
+          href="https://fonts.googleapis.com">
+
+    <link rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossorigin>
+
+    <link href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;500;600;700;800;900&display=swap"
+          rel="stylesheet">
+
+    <link rel="stylesheet" href="settings.css">
+    <link rel="stylesheet" href="interaction.css">
+</head>
+
+<body class="settings-screen" data-require-auth="true">
+
+    <main class="settings-page">
+
+        <!-- MAIN SETTINGS SCREEN -->
+
+        <section id="settings-home" class="settings-home">
+
+            <header class="settings-header">
+
+                <a class="back-arrow round-back-arrow"
+                   href="menu.html"
+                   aria-label="Go back">
+
+                    <svg class="back-arrow-glyph" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M19 12H5m7 7-7-7 7-7"/>
+                    </svg>
+
+                </a>
+
+                <h1 id="settings-title">Settings</h1>
+
+            </header>
+
+            <p id="settings-loading" role="status">
+                Loading settings...
+            </p>
+
+            <button id="settings-retry"
+                    class="primary-button retry"
+                    type="button"
+                    hidden>
+
+                Try again
+
+            </button>
+
+            <div id="settings-list"
+                 class="settings-list"
+                 hidden>
+            </div>
+
+        </section>
+
+
+        <!-- REUSABLE ACCOUNT SETTINGS PAGES -->
+
+            <section id="settings-edit" class="settings-edit" hidden>
+                <div class="register-banner" aria-hidden="true"></div>
+
+                <div class="settings-panel-scroll">
+                    <div class="register-panel">
+
+                <button type="button"
+                        id="edit-back"
+                        class="back-arrow round-back-arrow"
+                        aria-label="Go back">
+
+                    <svg class="back-arrow-glyph" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M19 12H5m7 7-7-7 7-7"/>
+                    </svg>
+
+                </button>
+
+                <form id="settings-form"
+                      class="register-form"
+                      novalidate>
+
+                    <div class="register-form-content">
+
+                        <h2 id="edit-title"></h2>
+
+                        <p id="edit-description"></p>
+
+                        <div id="edit-fields"
+                             class="edit-fields">
+                        </div>
+
+                        <p id="edit-message"
+                           class="form-message"
+                           role="status"
+                           aria-live="polite">
+                        </p>
+
+                    </div>
+
+                    <div class="register-actions">
+
+                        <button id="edit-submit"
+                                type="submit"
+                                class="primary-button register-next">
+
+                            Save Changes
+
+                        </button>
+
+                    </div>
+
+                </form>
+
+                </div>
+            </div>
+
+        </section>
+
+    </main>
+
+
+    <!-- PRIVACY, TERMS AND HELP POP-UP -->
+
+    <dialog class="info-card"
+            id="settings-info"
+            aria-labelledby="info-label">
+
+        <header class="info-header">
+
+            <img src="./images/Logoo.png"
+                 class="info-logo"
+                 alt="SAGIP LOKAL">
+
+            <h2 id="info-label"></h2>
+
+        </header>
+
+        <div class="info-content"
+             id="info-content">
+        </div>
+
+        <footer class="info-actions">
+
+            <button id="info-close"
+                    type="button"
+                    class="primary-button">
+
+                Understood
+
+            </button>
+
+        </footer>
+
+    </dialog>
+
+
+    <!-- NOTICE AND DELETE ACCOUNT MODAL -->
+
+    <dialog class="app-alert-modal"
+            id="settings-alert"
+            aria-labelledby="app-alert-title"
+            aria-describedby="app-alert-message">
+
+        <div class="app-alert-icon"
+             id="alert-icon"
+             aria-hidden="true">
+
+            !
+
+        </div>
+
+        <h2 id="app-alert-title">Notice</h2>
+
+        <p id="app-alert-message"></p>
+
+        <form id="delete-form" hidden>
+
+            <label id="delete-label"
+                   for="delete-passcode">
+
+                Current passcode
+
+            </label>
+
+            <input id="delete-passcode"
+                   type="password"
+                   inputmode="numeric"
+                   maxlength="5"
+                   autocomplete="current-password">
+
+            <label class="delete-check">
+
+                <input type="checkbox"
+                       id="delete-confirm">
+
+                <span id="delete-check-text"></span>
+
+            </label>
+
+            <p id="delete-error"
+               class="form-message"
+               role="alert">
+            </p>
+
+        </form>
+
+        <div class="alert-actions">
+
+            <button class="secondary-button"
+                    id="alert-cancel"
+                    type="button"
+                    hidden>
+
+                Cancel
+
+            </button>
+
+            <button class="primary-button"
+                    id="app-alert-ok"
+                    type="button">
+
+                OK
+
+            </button>
+
+        </div>
+
+    </dialog>
+
+
+    <script src="api.js"></script>
+    <script src="settings-language.js"></script>
+    <script src="settings.js"></script>
+
+</body>
+
+</html>

@@ -1,0 +1,1867 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <meta name="theme-color" content="#c9152b">
+
+    <title>SAGIP LOKAL - Create Complaint</title>
+
+    <link rel="preconnect"
+          href="https://fonts.googleapis.com">
+
+    <link rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossorigin>
+
+    <link href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;500;600;700;800;900&display=swap"
+          rel="stylesheet">
+
+    <link rel="stylesheet" href="app.css">
+
+    <link rel="stylesheet" href="complaint.css">
+
+    <link rel="stylesheet" href="interaction.css">
+</head>
+
+<body class="complaint-screen"
+      data-require-auth="true">
+
+    <main class="complaint-page">
+
+        <!-- =====================================
+             PAGE HEADER
+        ====================================== -->
+
+        <header class="complaint-header">
+
+            <h1>Report a Complaint</h1>
+
+            <p>Step 1 of 2</p>
+
+        </header>
+
+
+        <!-- =====================================
+             SWIPE-UP WHITE PANEL
+        ====================================== -->
+
+        <div class="complaint-scroll">
+
+            <section class="complaint-panel">
+
+                <form id="complaint-form" novalidate>
+
+                    <!-- COMPLAINANT DETAILS -->
+
+                    <h2 class="complaint-section-heading">
+
+                        <span class="complaint-section-number">
+                            1
+                        </span>
+
+                        Complainant Details
+
+                    </h2>
+
+
+                    <!-- Full Name -->
+
+                    <div class="complaint-field">
+
+                        <label for="fullname">
+                            Full Name
+                        </label>
+
+                        <input
+                            type="text"
+                            id="fullname"
+                            name="fullname"
+                            aria-label="Signed-in resident name"
+                            required
+                        >
+
+                    </div>
+
+
+                    <!-- Contact Number -->
+
+                    <div class="complaint-field">
+
+                        <label for="contact">
+                            Contact Number
+                        </label>
+
+                        <input
+                            type="tel"
+                            id="contact"
+                            name="contact"
+                            aria-label="Signed-in resident mobile number"
+                            required
+                        >
+
+                    </div>
+
+
+                    <!-- Preferred Follow-up -->
+
+                    <div class="complaint-field">
+
+                        <label for="followup">
+                            Preferred Follow-up
+                        </label>
+
+                        <select
+                            id="followup"
+                            name="followup"
+                            required
+                        >
+
+                            <option value="SMS" selected>
+                                SMS
+                            </option>
+
+                        </select>
+
+                    </div>
+
+
+                    <!-- Hidden backend report type -->
+
+                    <input
+                        type="hidden"
+                        id="reporttype"
+                        name="reporttype"
+                        value="Fire"
+                    >
+
+
+                    <!-- INCIDENT DETAILS -->
+
+                    <h2 class="complaint-section-heading">
+
+                        <span class="complaint-section-number">
+                            2
+                        </span>
+
+                        Incident Details
+
+                    </h2>
+
+
+                    <!-- Report Category -->
+
+                    <div class="complaint-field">
+
+                        <label for="category">
+                            Report Category
+                        </label>
+
+                        <select
+                            id="category"
+                            name="category"
+                            required
+                        >
+
+                        <option value="Noise Complaint">
+                            Noise Complaint
+                        </option>
+
+                        <option value="Waste Management">
+                            Waste Management
+                        </option>
+
+                        <option value="Road and Infrastructure">
+                            Road and Infrastructure
+                        </option>
+
+                        <option value="Water and Drainage">
+                            Water and Drainage
+                        </option>
+
+                        <option value="Public Safety">
+                            Public Safety
+                        </option>
+
+                        <option value="Environmental Concern">
+                            Environmental Concern
+                        </option>
+
+                        </select>
+
+                    </div>
+
+
+                    <!-- Additional Complaint Details -->
+
+                    <div class="complaint-field"
+                         id="other-category-wrapper">
+
+                        <label for="other-category">
+                            Additional complaint details
+                        </label>
+
+                        <input
+                            type="text"
+                            id="other-category"
+                            name="other-category"
+                            maxlength="150"
+                            placeholder="Enter additional details"
+                            required
+                        >
+
+                    </div>
+
+
+                    <!-- Street Address -->
+
+                    <div class="complaint-field">
+
+                        <label for="incident-address">
+                            Street Address
+                        </label>
+
+                        <textarea
+                            id="incident-address"
+                            name="incident-address"
+                            rows="2"
+                            maxlength="10000"
+                            placeholder="Enter street address"
+                            required
+                        ></textarea>
+
+                    </div>
+
+
+                    <!-- Designated Barangay -->
+
+                    <div class="complaint-field">
+
+                        <label for="incident-barangay">
+                            Designated Barangay
+                        </label>
+
+                        <input
+                            type="text"
+                            id="incident-barangay"
+                            value="Phase III, Barangay Yakal, Silang Cavite"
+                            required
+                        >
+
+                    </div>
+
+
+                    <!-- Report Description -->
+
+                    <div class="complaint-field">
+
+                        <label for="description">
+                            Report Description
+                        </label>
+
+                        <textarea
+                            id="description"
+                            name="description"
+                            rows="5"
+                            maxlength="20000"
+                            placeholder="Describe the complaint..."
+                            required
+                        ></textarea>
+
+                    </div>
+
+
+                    <!-- =====================================
+                         MEDIA UPLOAD
+                    ====================================== -->
+
+                    <section class="complaint-media">
+
+                        <label
+                            class="complaint-upload-box"
+                            for="media-files"
+                        >
+
+                            <span class="complaint-upload-icon">
+
+                                <img
+                                    src="./images/upload.png"
+                                    alt=""
+                                >
+
+                                <span
+                                    class="complaint-upload-plus"
+                                    aria-hidden="true"
+                                >
+                                    +
+                                </span>
+
+                            </span>
+
+                            <span class="complaint-upload-title">
+                                Upload Media Evidence (Optional)
+                            </span>
+
+                            <span class="complaint-upload-description">
+                                Upload photos, videos, or files of the report.
+                            </span>
+
+                            <span class="complaint-upload-limit">
+                                Up to 5 files, 10 MB each
+                            </span>
+
+                        </label>
+
+                        <input
+                            type="file"
+                            id="media-files"
+                            name="media-files"
+                            class="complaint-file-input"
+                            multiple
+                            accept="image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip"
+                        >
+
+                        <ul
+                            id="media-file-list"
+                            aria-live="polite"
+                        ></ul>
+
+                    </section>
+
+                </form>
+
+            </section>
+
+        </div>
+
+
+        <!-- =====================================
+             FIXED BOTTOM BUTTONS
+        ====================================== -->
+
+        <footer class="complaint-actions">
+
+            <button
+                type="button"
+                id="cancel-complaint"
+                class="complaint-secondary"
+            >
+                Cancel
+            </button>
+
+            <button
+                type="submit"
+                id="next-complaint"
+                form="complaint-form"
+                class="complaint-primary"
+                disabled
+            >
+                Next
+            </button>
+
+        </footer>
+
+    </main>
+
+
+    <!-- =====================================
+        GLOBAL CUSTOM ALERT MODAL
+    ====================================== -->
+
+    <dialog
+        id="app-alert-modal"
+        class="app-alert-modal"
+        aria-labelledby="app-alert-title"
+        aria-describedby="app-alert-message"
+    >
+
+        <div class="app-alert-icon">!</div>
+
+        <h2 id="app-alert-title">Notice</h2>
+
+        <p id="app-alert-message"></p>
+
+        <form method="dialog">
+
+            <button type="submit" id="app-alert-ok">
+                OK
+            </button>
+
+        </form>
+
+    </dialog>
+
+
+    <script>
+
+        window.showAppAlert = function (
+            message,
+            title = "Notice"
+        ) {
+
+            const modal =
+                document.getElementById("app-alert-modal");
+
+            const heading =
+                document.getElementById("app-alert-title");
+
+            const description =
+                document.getElementById("app-alert-message");
+
+            heading.textContent = title;
+            description.textContent = message;
+
+            return new Promise(function (resolve) {
+
+                modal.addEventListener(
+                    "close",
+                    resolve,
+                    { once: true }
+                );
+
+                if (!modal.open) {
+                    modal.showModal();
+                }
+
+            });
+
+        };
+
+        // Replace native browser alerts
+
+        window.alert = function (message) {
+            return window.showAppAlert(message);
+        };
+
+    </script>
+
+
+    <script src="api.js"></script>
+    <script src="settings-language.js"></script>
+
+    <script>
+
+        // =========================================
+        // FORM ELEMENTS
+        // =========================================
+
+        const complaintForm =
+            document.getElementById("complaint-form");
+
+        const complaintFields = {
+
+            fullname:
+                document.getElementById("fullname"),
+
+            contact:
+                document.getElementById("contact"),
+
+            followup:
+                document.getElementById("followup"),
+
+            reporttype:
+                document.getElementById("reporttype"),
+
+            category:
+                document.getElementById("category"),
+
+            otherCategory:
+                document.getElementById("other-category"),
+
+            description:
+                document.getElementById("description"),
+
+            address:
+                document.getElementById("incident-address")
+
+        };
+
+        const mediaInput =
+            document.getElementById("media-files");
+
+        const mediaList =
+            document.getElementById("media-file-list");
+
+        const nextButton =
+            document.getElementById("next-complaint");
+
+        const cancelButton =
+            document.getElementById("cancel-complaint");
+
+        let designatedBarangay = "Yakal";
+
+        let residentLoaded = false;
+
+        let mediaBusy = false;
+
+
+        // =========================================
+        // ATTACHMENT SETTINGS
+        // =========================================
+
+        const MEDIA_DB_NAME = "sagip-media-db";
+
+        const MEDIA_STORE_NAME = "attachments";
+
+        const MAX_ATTACHMENT_COUNT = 5;
+
+        const MAX_ATTACHMENT_SIZE = 10 * 1024 * 1024;
+
+        const FILE_TYPES_BY_EXTENSION = {
+
+            jpg: "image/jpeg",
+            jpeg: "image/jpeg",
+            png: "image/png",
+            gif: "image/gif",
+            webp: "image/webp",
+
+            mp4: "video/mp4",
+            webm: "video/webm",
+            mov: "video/quicktime",
+
+            pdf: "application/pdf",
+            doc: "application/msword",
+
+            docx:
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+
+            xls:
+                "application/vnd.ms-excel",
+
+            xlsx:
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+
+            ppt:
+                "application/vnd.ms-powerpoint",
+
+            pptx:
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+
+            txt: "text/plain",
+            csv: "text/csv",
+            zip: "application/zip"
+
+        };
+
+
+        // =========================================
+        // GET DESIGNATED BARANGAY
+        // =========================================
+
+        window.SagipApi.request("/api/config")
+
+            .then(response => response.json())
+
+            .then(result => {
+
+                if (
+                    result.success &&
+                    result.location?.barangay
+                ) {
+
+                    designatedBarangay =
+                        result.location.barangay;
+
+                }
+
+            })
+
+            .catch(error => {
+
+                console.error(
+                    "Location settings error:",
+                    error
+                );
+
+            });
+
+
+        // =========================================
+        // LOAD SIGNED-IN RESIDENT
+        // =========================================
+
+        window.SagipApi.request(
+
+            "/api/auth/me",
+
+            {
+                requireSession: true
+            }
+
+        )
+
+        .then(response => response.json())
+
+        .then(result => {
+
+            if (result.success && result.user) {
+
+                complaintFields.fullname.value =
+
+                    `${result.user.firstName} ${result.user.lastName}`.trim();
+
+                complaintFields.contact.value =
+
+                    result.user.mobileNumber || "";
+
+                residentLoaded = Boolean(
+                    complaintFields.fullname.value &&
+                    complaintFields.contact.value
+                );
+
+                nextButton.disabled = !residentLoaded;
+
+            }
+
+        })
+
+        .catch(error => {
+
+            console.error(
+                "Resident information error:",
+                error
+            );
+
+            alert(
+                "Unable to load your resident information."
+            );
+
+        });
+
+
+        // =========================================
+        // OPEN INDEXEDDB DATABASE
+        // =========================================
+
+        function openMediaDatabase() {
+
+            return new Promise((resolve, reject) => {
+
+                const request =
+                    indexedDB.open(MEDIA_DB_NAME, 1);
+
+                request.onupgradeneeded = () => {
+
+                    const db = request.result;
+
+                    if (
+                        !db.objectStoreNames.contains(
+                            MEDIA_STORE_NAME
+                        )
+                    ) {
+
+                        db.createObjectStore(
+
+                            MEDIA_STORE_NAME,
+
+                            {
+                                keyPath: "id"
+                            }
+
+                        );
+
+                    }
+
+                };
+
+                request.onsuccess =
+                    () => resolve(request.result);
+
+                request.onerror =
+                    () => reject(request.error);
+
+            });
+
+        }
+
+
+        // =========================================
+        // GET AND SAVE COMPLAINT DRAFT
+        // =========================================
+
+        function getCurrentComplaint() {
+
+            return JSON.parse(
+
+                sessionStorage.getItem(
+                    "sagip_current_complaint"
+                ) || "{}"
+
+            );
+
+        }
+
+
+        function saveCurrentComplaint(complaint) {
+
+            sessionStorage.setItem(
+
+                "sagip_current_complaint",
+
+                JSON.stringify(complaint)
+
+            );
+
+        }
+
+
+        // =========================================
+        // SAVE ALL COMPLAINT DETAILS
+        // =========================================
+
+        function saveComplaintDetails() {
+
+            const complaint =
+                getCurrentComplaint();
+
+            complaint.name =
+                complaintFields.fullname.value.trim();
+
+            complaint.contact =
+                complaintFields.contact.value.trim();
+
+            complaint.followup =
+                complaintFields.followup.value;
+
+            complaint.reportType =
+                complaintFields.reporttype.value;
+
+            complaint.category =
+                complaintFields.category.value;
+
+            complaint.categoryOther =
+                complaintFields.otherCategory.value.trim();
+
+            complaint.description =
+                complaintFields.description.value.trim();
+
+            complaint.address =
+                complaintFields.address.value.trim();
+
+            complaint.barangay =
+                designatedBarangay;
+
+            saveCurrentComplaint(complaint);
+
+        }
+
+
+        // =========================================
+        // SAVE UPLOADED FILE
+        // =========================================
+
+        async function saveMediaFile(file, record) {
+
+            const db =
+                await openMediaDatabase();
+
+            return new Promise((resolve, reject) => {
+
+                const transaction = db.transaction(
+
+                    MEDIA_STORE_NAME,
+
+                    "readwrite"
+
+                );
+
+                transaction
+                    .objectStore(MEDIA_STORE_NAME)
+                    .put({
+
+                        ...record,
+
+                        blob: file
+
+                    });
+
+                transaction.oncomplete = () => {
+
+                    db.close();
+
+                    resolve();
+
+                };
+
+                transaction.onabort = () => {
+
+                    db.close();
+
+                    reject(transaction.error);
+
+                };
+
+            });
+
+        }
+
+
+        // =========================================
+        // REMOVE UPLOADED FILE
+        // =========================================
+
+        async function deleteMediaFile(id) {
+
+            const db =
+                await openMediaDatabase();
+
+            return new Promise((resolve, reject) => {
+
+                const transaction = db.transaction(
+
+                    MEDIA_STORE_NAME,
+
+                    "readwrite"
+
+                );
+
+                transaction
+                    .objectStore(MEDIA_STORE_NAME)
+                    .delete(id);
+
+                transaction.oncomplete = () => {
+
+                    db.close();
+
+                    resolve();
+
+                };
+
+                transaction.onabort = () => {
+
+                    db.close();
+
+                    reject(transaction.error);
+
+                };
+
+            });
+
+        }
+
+
+        // =========================================
+        // REMOVE DRAFT ATTACHMENTS
+        // =========================================
+
+        async function deleteDraftMedia(draftId) {
+
+            if (!draftId) return;
+
+            const db =
+                await openMediaDatabase();
+
+            return new Promise((resolve, reject) => {
+
+                const transaction = db.transaction(
+
+                    MEDIA_STORE_NAME,
+
+                    "readwrite"
+
+                );
+
+                const store =
+                    transaction.objectStore(
+                        MEDIA_STORE_NAME
+                    );
+
+                const request =
+                    store.openCursor();
+
+                request.onsuccess = () => {
+
+                    const cursor = request.result;
+
+                    if (!cursor) return;
+
+                    if (
+                        cursor.value.draftId === draftId
+                    ) {
+
+                        cursor.delete();
+
+                    }
+
+                    cursor.continue();
+
+                };
+
+                transaction.oncomplete = () => {
+
+                    db.close();
+
+                    resolve();
+
+                };
+
+                transaction.onabort = () => {
+
+                    db.close();
+
+                    reject(transaction.error);
+
+                };
+
+            });
+
+        }
+
+
+        // =========================================
+        // FILE SIZE DISPLAY
+        // =========================================
+
+        function formatFileSize(size) {
+
+            if (size < 1024 * 1024) {
+
+                return `${Math.max(
+                    1,
+                    Math.round(size / 1024)
+                )} KB`;
+
+            }
+
+            return `${
+                (size / (1024 * 1024)).toFixed(1)
+            } MB`;
+
+        }
+
+
+        // =========================================
+        // ATTACHMENT LOADING STATE
+        // =========================================
+
+        function setMediaBusy(isBusy) {
+
+            mediaBusy = isBusy;
+
+            mediaInput.disabled = isBusy;
+
+            cancelButton.disabled = isBusy;
+
+            nextButton.disabled =
+                isBusy || !residentLoaded;
+
+            mediaList.querySelectorAll("button")
+                .forEach(button => {
+
+                    button.disabled = isBusy;
+
+                });
+
+        }
+
+
+        // =========================================
+        // DISPLAY UPLOADED FILES
+        // =========================================
+
+        function renderMediaList() {
+
+            const complaint =
+                getCurrentComplaint();
+
+            mediaList.replaceChildren();
+
+            const media = Array.isArray(complaint.media)
+
+                ? complaint.media
+
+                : [];
+
+
+            // Keep the upload box clean if no files exist.
+
+            if (media.length === 0) return;
+
+
+            media.forEach(item => {
+
+                const listItem =
+                    document.createElement("li");
+
+                const fileName =
+                    document.createElement("span");
+
+                fileName.dataset.noTranslate = "";
+                fileName.textContent =
+
+                    `${item.name} (${formatFileSize(
+                        item.size || 0
+                    )})`;
+
+
+                const removeButton =
+                    document.createElement("button");
+
+                removeButton.type = "button";
+
+                removeButton.textContent = "Remove";
+
+                removeButton.disabled = mediaBusy;
+
+
+                removeButton.addEventListener(
+
+                    "click",
+
+                    async () => {
+
+                        if (mediaBusy) return;
+
+                        setMediaBusy(true);
+
+                        try {
+
+                            await deleteMediaFile(item.id);
+
+                            const updatedComplaint =
+                                getCurrentComplaint();
+
+                            updatedComplaint.media =
+
+                                (updatedComplaint.media || [])
+                                    .filter(file => {
+
+                                        return file.id !== item.id;
+
+                                    });
+
+                            saveCurrentComplaint(
+                                updatedComplaint
+                            );
+
+                            renderMediaList();
+
+                        } catch (error) {
+
+                            console.error(error);
+
+                            alert(
+                                "Unable to remove this attachment."
+                            );
+
+                        } finally {
+
+                            setMediaBusy(false);
+
+                        }
+
+                    }
+
+                );
+
+                listItem.append(
+                    fileName,
+                    removeButton
+                );
+
+                mediaList.appendChild(listItem);
+
+            });
+
+        }
+
+
+        // =========================================
+        // VALIDATE FILE TYPE
+        // =========================================
+
+        function getSupportedMediaType(file) {
+
+            const extension = file.name
+
+                .split(".")
+
+                .pop()
+
+                .toLowerCase();
+
+            const supportedType =
+                FILE_TYPES_BY_EXTENSION[extension];
+
+            if (!supportedType) return null;
+
+            if (
+                file.type &&
+                file.type !== supportedType
+            ) {
+
+                return null;
+
+            }
+
+            return supportedType;
+
+        }
+
+
+        // =========================================
+        // UPLOAD MEDIA
+        // =========================================
+
+        mediaInput.addEventListener(
+
+            "change",
+
+            async () => {
+
+                if (mediaBusy) return;
+
+                const files =
+                    Array.from(mediaInput.files || []);
+
+                const allowedFiles = files.filter(
+
+                    file =>
+
+                        getSupportedMediaType(file) &&
+
+                        file.size <= MAX_ATTACHMENT_SIZE
+
+                );
+
+                if (
+                    allowedFiles.length !== files.length
+                ) {
+
+                    alert(
+                        "Choose supported image, video, or document files up to 10 MB each."
+                    );
+
+                }
+
+                setMediaBusy(true);
+
+                try {
+
+                    const complaint =
+                        getCurrentComplaint();
+
+                    complaint.media =
+
+                        Array.isArray(complaint.media)
+
+                            ? complaint.media
+
+                            : [];
+
+                    if (
+
+                        complaint.media.length +
+                        allowedFiles.length >
+
+                        MAX_ATTACHMENT_COUNT
+
+                    ) {
+
+                        alert(
+                            "A report can include up to 5 attachments."
+                        );
+
+                        return;
+
+                    }
+
+
+                    if (!complaint.draftId) {
+
+                        complaint.draftId =
+
+                            `draft-${Date.now()}-${Math.random()
+                                .toString(36)
+                                .slice(2)}`;
+
+                        saveCurrentComplaint(complaint);
+
+                    }
+
+
+                    for (const [index, file] of allowedFiles.entries()) {
+
+                        const id =
+
+                            `${complaint.draftId}-${Date.now()}-${index}-${Math.random()
+                                .toString(36)
+                                .slice(2)}`;
+
+                        const mediaType =
+                            getSupportedMediaType(file);
+
+                        const record = {
+
+                            id,
+
+                            draftId: complaint.draftId,
+
+                            name: file.name,
+
+                            type: mediaType,
+
+                            size: file.size,
+
+                            addedAt:
+                                new Date().toISOString()
+
+                        };
+
+                        const typedFile =
+                            new Blob([file], {
+
+                                type: mediaType
+
+                            });
+
+                        await saveMediaFile(
+                            typedFile,
+                            record
+                        );
+
+
+                        // Preserve any changes made to the
+                        // complaint fields during upload.
+
+                        const latestComplaint =
+                            getCurrentComplaint();
+
+                        latestComplaint.media = [
+                            ...(latestComplaint.media || []),
+                            record
+                        ];
+
+                        saveCurrentComplaint(
+                            latestComplaint
+                        );
+
+                    }
+
+                } catch (error) {
+
+                    console.error(
+                        "Attachment error:",
+                        error
+                    );
+
+                    alert(
+                        "The selected files could not be saved in this browser."
+                    );
+
+                } finally {
+
+                    mediaInput.value = "";
+
+                    renderMediaList();
+
+                    setMediaBusy(false);
+
+                }
+
+            }
+
+        );
+
+
+        // =========================================
+        // RESTORE SAVED COMPLAINT
+        // =========================================
+
+        const savedComplaint =
+            getCurrentComplaint();
+
+        if (
+            savedComplaint.draftId ||
+            savedComplaint.category
+        ) {
+
+            complaintFields.followup.value =
+
+                savedComplaint.followup || "SMS";
+
+            complaintFields.reporttype.value = "Fire";
+
+            complaintFields.category.value =
+
+                savedComplaint.category || "Fire Incident";
+
+            complaintFields.otherCategory.value =
+
+                savedComplaint.categoryOther || "";
+
+            complaintFields.description.value =
+
+                savedComplaint.description || "";
+
+            complaintFields.address.value =
+
+                savedComplaint.address || "";
+
+        } else {
+
+            savedComplaint.draftId =
+
+                `draft-${Date.now()}-${Math.random()
+                    .toString(36)
+                    .slice(2)}`;
+
+            saveCurrentComplaint(savedComplaint);
+
+        }
+
+
+        // =========================================
+        // CUSTOM ANIMATED DROPDOWNS
+        // =========================================
+
+        function createComplaintDropdown(selectId) {
+
+            const select =
+                document.getElementById(selectId);
+
+            if (!select) return;
+
+
+            const dropdown =
+                document.createElement("div");
+
+            dropdown.className =
+                "complaint-dropdown";
+
+
+            const trigger =
+                document.createElement("button");
+
+            trigger.type =
+                "button";
+
+            trigger.className =
+                "complaint-dropdown-trigger";
+
+            trigger.id =
+                `${selectId}-trigger`;
+
+            trigger.setAttribute(
+                "aria-expanded",
+                "false"
+            );
+
+            trigger.setAttribute(
+                "aria-controls",
+                `${selectId}-menu`
+            );
+
+            trigger.setAttribute(
+                "aria-haspopup",
+                "listbox"
+            );
+
+
+            const label = document.querySelector(
+                `label[for="${selectId}"]`
+            );
+
+            if (label) {
+
+                label.id = `${selectId}-label`;
+
+                label.htmlFor = trigger.id;
+
+                trigger.setAttribute(
+                    "aria-labelledby",
+                    `${label.id} ${trigger.id}`
+                );
+
+            }
+
+
+            const menu =
+                document.createElement("div");
+
+            menu.className =
+                "complaint-dropdown-menu";
+
+            menu.id =
+                `${selectId}-menu`;
+
+            menu.setAttribute(
+                "role",
+                "listbox"
+            );
+
+            if (label) {
+
+                menu.setAttribute(
+                    "aria-labelledby",
+                    label.id
+                );
+
+            }
+
+
+            const labels = new Map(Array.from(select.options, option =>
+                [option.value, option.textContent.trim()]
+            ));
+
+            function updateDropdown() {
+
+                trigger.textContent =
+
+                    labels.get(select.value) ||
+
+                    "Select an option";
+
+                menu.querySelectorAll(
+                    ".complaint-dropdown-option"
+                )
+
+                .forEach(option => {
+
+                    option.setAttribute(
+
+                        "aria-selected",
+
+                        String(
+                            option.dataset.value === select.value
+                        )
+
+                    );
+
+                });
+
+            }
+
+
+            function closeDropdown() {
+
+                dropdown.classList.remove("open");
+
+                trigger.setAttribute(
+                    "aria-expanded",
+                    "false"
+                );
+
+                menu.inert = true;
+
+            }
+
+
+            function openDropdown() {
+
+                document.querySelectorAll(
+                    ".complaint-dropdown.open"
+                )
+
+                .forEach(otherDropdown => {
+
+                    if (otherDropdown !== dropdown) {
+
+                        otherDropdown.classList.remove(
+                            "open"
+                        );
+
+                        otherDropdown
+                            .querySelector(
+                                ".complaint-dropdown-trigger"
+                            )
+                            .setAttribute(
+                                "aria-expanded",
+                                "false"
+                            );
+
+                        otherDropdown
+                            .querySelector(
+                                ".complaint-dropdown-menu"
+                            ).inert = true;
+
+                    }
+
+                });
+
+                dropdown.classList.add("open");
+
+                menu.inert = false;
+
+                trigger.setAttribute(
+                    "aria-expanded",
+                    "true"
+                );
+
+            }
+
+
+            Array.from(select.options)
+
+                .forEach(option => {
+
+                    const optionButton =
+                        document.createElement("button");
+
+                    optionButton.type = "button";
+
+                    optionButton.className =
+                        "complaint-dropdown-option";
+
+                    optionButton.textContent =
+                        option.textContent.trim();
+
+                    optionButton.dataset.value =
+                        option.value;
+
+                    optionButton.disabled =
+                        option.disabled;
+
+                    optionButton.setAttribute(
+                        "role",
+                        "option"
+                    );
+
+                    optionButton.addEventListener(
+
+                        "click",
+
+                        function () {
+
+                            select.value = option.value;
+
+                            select.dispatchEvent(
+
+                                new Event(
+
+                                    "change",
+
+                                    {
+                                        bubbles: true
+                                    }
+
+                                )
+
+                            );
+
+                            updateDropdown();
+
+                            closeDropdown();
+
+                            trigger.focus();
+
+                        }
+
+                    );
+
+                    menu.appendChild(optionButton);
+
+                });
+
+
+            trigger.addEventListener(
+
+                "click",
+
+                function () {
+
+                    if (
+                        dropdown.classList.contains("open")
+                    ) {
+
+                        closeDropdown();
+
+                    } else {
+
+                        openDropdown();
+
+                    }
+
+                }
+
+            );
+
+
+            dropdown.addEventListener(
+
+                "keydown",
+
+                function (event) {
+
+                    if (event.key === "Escape") {
+
+                        closeDropdown();
+
+                        trigger.focus();
+
+                        return;
+
+                    }
+
+                    if (
+                        event.key !== "ArrowDown" &&
+                        event.key !== "ArrowUp"
+                    ) return;
+
+                    event.preventDefault();
+
+                    openDropdown();
+
+                    const options = Array.from(
+
+                        menu.querySelectorAll(
+                            "button:not([disabled])"
+                        )
+
+                    );
+
+                    if (!options.length) return;
+
+                    const currentIndex =
+
+                        options.indexOf(
+                            document.activeElement
+                        );
+
+                    const nextIndex =
+
+                        currentIndex < 0
+
+                            ? 0
+
+                            : (
+
+                                currentIndex +
+
+                                (
+                                    event.key === "ArrowDown"
+
+                                        ? 1
+
+                                        : -1
+                                ) +
+
+                                options.length
+
+                            ) % options.length;
+
+                    options[nextIndex].focus();
+
+                }
+
+            );
+
+
+            document.addEventListener(
+
+                "click",
+
+                function (event) {
+
+                    if (
+                        !dropdown.contains(event.target)
+                    ) {
+
+                        closeDropdown();
+
+                    }
+
+                }
+
+            );
+
+
+            select.addEventListener(
+                "change",
+                updateDropdown
+            );
+
+            dropdown.append(
+                trigger,
+                menu
+            );
+
+            select.insertAdjacentElement(
+                "afterend",
+                dropdown
+            );
+
+            select.classList.add(
+                "complaint-native-select"
+            );
+
+            updateDropdown();
+
+            closeDropdown();
+
+        }
+
+
+        // Initialize both animated dropdowns.
+
+        createComplaintDropdown("followup");
+
+        createComplaintDropdown("category");
+
+
+        // =========================================
+        // SAVE INPUT CHANGES
+        // =========================================
+
+        complaintForm.addEventListener(
+
+            "input",
+
+            function (event) {
+
+                if (event.target !== mediaInput) {
+
+                    saveComplaintDetails();
+
+                }
+
+            }
+
+        );
+
+        complaintForm.addEventListener(
+
+            "change",
+
+            function (event) {
+
+                if (event.target !== mediaInput) {
+
+                    saveComplaintDetails();
+
+                }
+
+            }
+
+        );
+
+
+        // =========================================
+        // CANCEL COMPLAINT
+        // =========================================
+
+        cancelButton.addEventListener(
+
+            "click",
+
+            async function () {
+
+                if (mediaBusy) return;
+
+                setMediaBusy(true);
+
+                try {
+
+                    const complaint =
+                        getCurrentComplaint();
+
+                    await deleteDraftMedia(
+                        complaint.draftId
+                    );
+
+                    sessionStorage.removeItem(
+                        "sagip_current_complaint"
+                    );
+
+                    location.href = "index.html";
+
+                } catch (error) {
+
+                    setMediaBusy(false);
+
+                    alert(
+                        "Unable to discard the complaint. Please try again."
+                    );
+
+                }
+
+            }
+
+        );
+
+
+        // =========================================
+        // NEXT BUTTON
+        // =========================================
+
+        complaintForm.addEventListener(
+
+            "submit",
+
+            function (event) {
+
+                event.preventDefault();
+
+                if (mediaBusy) return;
+
+                if (!residentLoaded) {
+
+                    alert(
+                        "Please wait for your resident information to load."
+                    );
+
+                    return;
+
+                }
+
+                if (
+                    !complaintFields.description.value.trim()
+                ) {
+
+                    alert(
+                        "Please enter the report description."
+                    );
+
+                    complaintFields.description.focus();
+
+                    return;
+
+                }
+
+                if (
+                    !complaintFields.address.value.trim()
+                ) {
+
+                    alert(
+                        "Please enter a street address."
+                    );
+
+                    complaintFields.address.focus();
+
+                    return;
+
+                }
+
+                if (!complaintFields.category.value) {
+
+                    alert(
+                        "Please select a report category."
+                    );
+
+                    return;
+
+                }
+
+                saveComplaintDetails();
+
+                location.href = "confirmation.html";
+
+            }
+
+        );
+
+
+        // Display any previously saved attachments.
+
+        renderMediaList();
+
+    </script>
+
+</body>
+
+</html>

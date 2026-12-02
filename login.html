@@ -1,706 +1,1821 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#a51e2b">
+    <meta charset="UTF-8">
+    <meta name="theme-color" content="#a51e2b">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0, interactive-widget=resizes-visual">
 
-  <title>Sagip Lokal</title>
+    <title>Sagip Lokal</title>
 
-  <!-- Albert Sans font -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link
-    href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;500;600;700;800;900&display=swap"
-    rel="stylesheet"
-  >
+    <!-- Albert Sans Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;500;600;700;800;900&display=swap"
+        rel="stylesheet"
+    >
 
-  <!-- Main stylesheet -->
-  <link rel="stylesheet" href="style.css">
+    <!-- Main Stylesheet -->
+    <link rel="stylesheet" href="login.css">
+    <link rel="stylesheet" href="interaction.css">
 </head>
 
 <body>
-  <main class="app">
 
-    <!-- Title Page -->
-    <section id="title-page" class="screen title-screen">
-      <div class="logo">
-        <img
-          src="images/logo.png"
-          alt="Sagip Lokal Logo"
-          class="logo-image"
-        >
+    <main class="app">
 
-        <p class="logo-description">
-          Make your complaints and reports easy.
-        </p>
-      </div>
-    </section>
+        <!-- =====================================
+             TITLE PAGE
+        ====================================== -->
 
-    <!-- Language Preferences Page -->
-    <section id="language-page" class="screen language-screen hidden">
-      <div class="language-card">
-        <h2>Choose your language</h2>
+        <section id="title-page" class="screen title-screen">
 
-        <button type="button" class="language-button" data-language="en">
-          English
-        </button>
+            <div class="logo">
 
-        <button type="button" class="language-button" data-language="tl">
-          Tagalog
-        </button>
-      </div>
-    </section>
+                <img
+                    src="images/logo.png"
+                    alt="Sagip Lokal Logo"
+                    class="logo-image"
+                >
 
-    <!-- Mission, Vision, and Objectives Page -->
-    <section id="info-page" class="screen info-screen hidden">
-      <article class="info-card">
-        <header class="info-header">
-          <img
-            src="images/colored-logo.png"
-            alt="Sagip Lokal Logo"
-            class="info-logo"
-          >
-          <span id="info-label">OVERVIEW</span>
-        </header>
+                <p class="logo-description">
+                    Make your complaints and reports easy.
+                </p>
 
-        <div class="info-content">
-          <section class="info-item">
-            <h3 id="mission-heading">MISSION</h3>
-            <p id="mission-text">
-              Our mission is to provide an accessible and user-friendly app
-              that allows community members to report complaints, disasters,
-              and emergencies quickly and easily.
-            </p>
-          </section>
-
-          <section class="info-item">
-            <h3 id="vision-heading">VISION</h3>
-            <p id="vision-text">
-              Our vision is to build a safer, more organized community with
-              a faster emergency response system, where residents can easily
-              communicate their concerns.
-            </p>
-          </section>
-
-          <section class="info-item">
-            <h3 id="objective-heading">OBJECTIVE</h3>
-            <p id="objective-text">
-              The objective of Sagip Lokal is to develop a user-friendly
-              platform that allows residents to report community complaints
-              and disasters efficiently. It aims to improve communication
-              between residents and local authorities, organize incident
-              reports, and support faster responses to community concerns
-              and emergencies.
-            </p>
-          </section>
-        </div>
-
-        <footer class="info-actions">
-          <button
-            type="button"
-            id="back-button"
-            class="secondary-button"
-          >
-            Back
-          </button>
-
-          <button
-            type="button"
-            id="info-continue"
-            class="primary-button"
-          >
-            Understood
-          </button>
-        </footer>
-      </article>
-    </section>
-
-    <!-- Get Started Page -->
-    <section id="get-started-page" class="screen get-started-screen hidden">
-      <div class="get-started-image"></div>
-
-      <div class="get-started-content">
-        <h1>Get Started</h1>
-        <p>
-          Register to save your progress, track active reports,
-          and access your full history.
-        </p>
-      </div>
-
-      <div class="get-started-actions">
-        <button type="button" id="register-button">
-          Register
-        </button>
-
-        <button type="button" class="login-button">
-          I already have an account
-        </button>
-      </div>
-    </section>
-
-    <!-- Register: Name -->
-    <section id="register-name-page" class="screen register-screen hidden">
-      <div class="register-banner"></div>
-
-      <div class="register-panel">
-        <button
-          type="button"
-          class="back-arrow"
-          data-back="getStarted"
-          aria-label="Go back"
-        >
-          <img src="./images/back-arrow.png" alt="">
-        </button>
-
-        <div class="register-form-content">
-          <h2>What's your name?</h2>
-          <p>Enter your real name.</p>
-
-          <div class="name-inputs">
-            <input
-              id="first-name"
-              type="text"
-              placeholder="First Name"
-              autocomplete="given-name"
-              required
-            >
-
-            <input
-              id="last-name"
-              type="text"
-              placeholder="Last Name"
-              autocomplete="family-name"
-              required
-            >
-          </div>
-        </div>
-
-        <div class="register-actions">
-          <button
-            type="button"
-            class="primary-button register-next"
-            id="name-next"
-          >
-            Next
-          </button>
-
-          <button
-            type="button"
-            class="secondary-button register-login"
-          >
-            I already have an account
-          </button>
-        </div>
-      </div>
-    </section>
-
-    <!-- Register: Birthday -->
-    <section
-      id="register-birthday-page"
-      class="screen register-screen hidden"
-    >
-      <div class="register-banner"></div>
-
-      <div class="register-panel">
-        <button
-          type="button"
-          class="back-arrow"
-          data-back="registerName"
-          aria-label="Go back"
-        >
-          <img src="./images/back-arrow.png" alt="">
-        </button>
-
-        <div class="register-form-content">
-          <h2>What's your birthday?</h2>
-          <p>Enter your date of birth.</p>
-
-          <input
-            id="birthday"
-            class="full-input"
-            type="date"
-            autocomplete="bday"
-            required
-          >
-
-          <p
-            id="birthday-message"
-            class="form-message"
-            aria-live="polite"
-          ></p>
-        </div>
-
-        <div class="register-actions">
-          <button
-            type="button"
-            class="primary-button register-next"
-            id="birthday-next"
-          >
-            Next
-          </button>
-
-          <button
-            type="button"
-            class="secondary-button register-login"
-          >
-            I already have an account
-          </button>
-        </div>
-      </div>
-    </section>
-
-    <!-- Register: Create Passcode -->
-    <section
-      id="create-passcode-page"
-      class="screen register-screen hidden"
-    >
-      <div class="register-banner"></div>
-
-      <div class="register-panel">
-        <button
-          type="button"
-          class="back-arrow"
-          data-back="registerBirthday"
-          aria-label="Go back"
-        >
-          <img src="./images/back-arrow.png" alt="">
-        </button>
-
-        <div class="register-form-content">
-          <h2>Create Your Passcode</h2>
-          <p>Enter a 5-digit passcode to secure your account.</p>
-
-          <div class="passcode-input-wrapper">
-            <input
-              id="create-passcode-input"
-              class="full-input"
-              type="password"
-              placeholder="Enter your new passcode"
-              inputmode="numeric"
-              pattern="[0-9]{5}"
-              maxlength="5"
-              autocomplete="new-password"
-              aria-label="Create a five-digit passcode"
-              required
-            >
-
-            <button
-              type="button"
-              id="toggle-create-passcode"
-              class="passcode-toggle"
-              aria-label="Show passcode"
-            >
-
-              <svg class="eye-icon" viewBox="0 0 24 24"
-                  aria-hidden="true" focusable="false">
-                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
-                <circle cx="12" cy="12" r="3"/>
-              </svg>
-
-            </button>
-          </div>
-
-          <p
-            id="create-passcode-message"
-            class="form-message"
-            aria-live="polite"
-          ></p>
-        </div>
-
-        <div class="register-actions">
-          <button
-            type="button"
-            id="create-passcode-next"
-            class="primary-button register-next"
-          >
-            Next
-          </button>
-
-          <button
-            type="button"
-            class="secondary-button register-login"
-          >
-            I already have an account
-          </button>
-        </div>
-      </div>
-    </section>
-
-    <!-- Register: Confirm Passcode -->
-    <section
-      id="confirm-passcode-page"
-      class="screen register-screen hidden"
-    >
-      <div class="register-banner"></div>
-
-      <div class="register-panel">
-        <button
-          type="button"
-          class="back-arrow"
-          data-back="registerCreatePasscode"
-          aria-label="Go back"
-        >
-          <img src="./images/back-arrow.png" alt="">
-        </button>
-
-        <div class="register-form-content">
-          <h2>Confirm Your Passcode</h2>
-          <p>Enter your new passcode again to confirm.</p>
-
-          <div class="passcode-input-wrapper">
-            <input
-              id="confirm-passcode-input"
-              class="full-input"
-              type="password"
-              placeholder="Confirm your passcode"
-              inputmode="numeric"
-              pattern="[0-9]{5}"
-              maxlength="5"
-              autocomplete="new-password"
-              aria-label="Confirm your five-digit passcode"
-              required
-            >
-
-            <button
-              type="button"
-              id="toggle-confirm-passcode"
-              class="passcode-toggle"
-              aria-label="Show passcode"
-            >
-              
-              <svg class="eye-icon" viewBox="0 0 24 24"
-                  aria-hidden="true" focusable="false">
-                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
-                <circle cx="12" cy="12" r="3"/>
-              </svg>
-
-            </button>
-          </div>
-
-          <p
-            id="confirm-passcode-message"
-            class="form-message"
-            aria-live="polite"
-          ></p>
-        </div>
-
-        <div class="register-actions">
-          <button
-            type="button"
-            id="confirm-passcode-next"
-            class="primary-button register-next"
-          >
-            Next
-          </button>
-
-          <button
-            type="button"
-            class="secondary-button register-login"
-          >
-            I already have an account
-          </button>
-        </div>
-      </div>
-    </section>
-
-    <!-- Register: Mobile Number -->
-    <section
-      id="register-mobile-page"
-      class="screen register-screen hidden"
-    >
-      <div class="register-banner"></div>
-
-      <div class="register-panel">
-        <button
-          type="button"
-          class="back-arrow"
-          data-back="registerConfirmPasscode"
-          aria-label="Go back"
-        >
-          <img src="./images/back-arrow.png" alt="">
-        </button>
-
-        <div class="register-form-content">
-          <h2>What's your mobile number?</h2>
-          <p>
-            Enter an active mobile number. No one will see this on your profile.
-          </p>
-
-          <input
-            id="mobile-number"
-            class="full-input"
-            type="tel"
-            placeholder="Mobile Number"
-            autocomplete="tel"
-            inputmode="numeric"
-            maxlength="11"
-            required
-          >
-
-          <p
-            id="mobile-message"
-            class="form-message"
-            aria-live="polite"
-          ></p>
-        </div>
-
-        <div class="register-actions">
-          <button
-            type="button"
-            class="primary-button register-next"
-            id="mobile-next"
-          >
-            Next
-          </button>
-
-          <button
-            type="button"
-            class="secondary-button register-login"
-          >
-            I already have an account
-          </button>
-        </div>
-      </div>
-    </section>
-
-    <!-- OTP Verification Page -->
-    <section
-      id="register-otp-page"
-      class="screen register-screen hidden"
-    >
-      <div class="register-banner"></div>
-
-      <div class="register-panel">
-        <button
-          type="button"
-          class="back-arrow"
-          data-back="registerMobile"
-          aria-label="Go back"
-        >
-          <img src="./images/back-arrow.png" alt="">
-        </button>
-
-        <div class="register-form-content">
-          <h2>Confirm your mobile number</h2>
-          <p>We sent a verification code to your mobile number.</p>
-
-          <!-- Countdown -->
-          <div class="otp-timer" id="otp-timer" aria-live="polite">
-            Code expires in <span id="otp-countdown">60</span>s
-          </div>
-
-          <!-- Five OTP digits -->
-          <div class="otp-boxes" id="otp-boxes">
-            <input
-              type="text"
-              class="otp-digit"
-              maxlength="1"
-              inputmode="numeric"
-              pattern="[0-9]*"
-              autocomplete="one-time-code"
-              aria-label="Digit 1"
-            >
-
-            <input
-              type="text"
-              class="otp-digit"
-              maxlength="1"
-              inputmode="numeric"
-              pattern="[0-9]*"
-              aria-label="Digit 2"
-            >
-
-            <input
-              type="text"
-              class="otp-digit"
-              maxlength="1"
-              inputmode="numeric"
-              pattern="[0-9]*"
-              aria-label="Digit 3"
-            >
-
-            <input
-              type="text"
-              class="otp-digit"
-              maxlength="1"
-              inputmode="numeric"
-              pattern="[0-9]*"
-              aria-label="Digit 4"
-            >
-
-            <input
-              type="text"
-              class="otp-digit"
-              maxlength="1"
-              inputmode="numeric"
-              pattern="[0-9]*"
-              aria-label="Digit 5"
-            >
-          </div>
-
-          <!-- Status and error messages -->
-          <p
-            id="otp-message"
-            class="form-message"
-            aria-live="polite"
-          ></p>
-
-          <p id="otp-expired" class="hidden">
-            Code expired. Please request a new code.
-          </p>
-
-          <div class="register-actions">
-            <button
-              type="button"
-              class="primary-button register-next"
-              id="verify-otp"
-            >
-              Verify code
-            </button>
-
-            <button
-              type="button"
-              class="secondary-button"
-              id="resend-otp"
-            >
-              Resend code
-            </button>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Registration Confirmation Overlay -->
-    <div
-      id="confirmation-overlay"
-      class="confirmation-overlay hidden"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="confirmation-title"
-    >
-      <div class="confirmation-card">
-        <div class="success-icon">
-          <img src="./images/success.png" alt="Success">
-        </div>
-
-        <h2 id="confirmation-title">You're All Set!</h2>
-
-        <p>
-          Your registration is complete. You can now log in
-          to start using the app.
-        </p>
-
-        <button
-          type="button"
-          class="primary-button"
-          id="confirmation-login"
-        >
-          Go to Login
-        </button>
-      </div>
-    </div>
-
-    <!-- Login Page -->
-    <section id="login-page" class="screen login-screen hidden">
-      <div class="login-card">
-
-        <!-- Logo -->
-        <div class="login-logo">
-          <img
-            src="images/colored-logo.png"
-            alt="Sagip Lokal Logo"
-          >
-        </div>
-
-        <!-- Description -->
-        <p class="login-description">
-          Make your complaints and report easy.
-        </p>
-
-        <!-- Login Form -->
-        <div class="login-form">
-          <p
-            id="login-message"
-            class="form-message"
-            aria-live="polite"
-          ></p>
-
-          <!-- Mobile Number -->
-          <input
-            id="login-mobile-number"
-            type="tel"
-            placeholder="Enter your mobile number"
-            inputmode="numeric"
-            maxlength="11"
-            autocomplete="tel"
-          >
-
-          <!-- Passcode -->
-          <div class="login-passcode-field">
-            <div class="passcode-input-wrapper">
-              <input
-                id="login-passcode"
-                class="full-input"
-                type="password"
-                placeholder="Enter your 5-digit passcode"
-                inputmode="numeric"
-                pattern="[0-9]{5}"
-                maxlength="5"
-                autocomplete="current-password"
-                aria-label="Enter your five-digit passcode"
-              >
-
-              <button
-                type="button"
-                id="toggle-login-passcode"
-                class="passcode-toggle"
-                aria-label="Show passcode"
-                aria-pressed="false"
-              >
-                <svg class="eye-icon" viewBox="0 0 24 24"
-                    aria-hidden="true" focusable="false">
-                  <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
-                  <circle cx="12" cy="12" r="3"/>
-                </svg>
-              </button>
             </div>
-          </div>
 
-          <button
-            type="button"
-            id="login-submit"
-            class="login-signin-button"
-          >
-            Sign-In
-          </button>
-        </div> 
+        </section>
 
-        <!-- Register -->
-        <div class="login-register">
-          <span>First-time user?</span>
-          <button type="button" id="login-register-button">
-            Register here
-          </button>
+
+        <!-- =====================================
+             LANGUAGE PREFERENCES PAGE
+        ====================================== -->
+
+        <section id="language-page"
+                 class="screen language-screen hidden">
+
+            <div class="language-card">
+
+                <h2>Choose your language</h2>
+
+                <button type="button"
+                        class="language-button"
+                        data-language="en">
+                    English
+                </button>
+
+                <button type="button"
+                        class="language-button"
+                        data-language="tl">
+                    Tagalog
+                </button>
+
+            </div>
+
+        </section>
+
+
+        <!-- =====================================
+             OVERVIEW PAGE
+        ====================================== -->
+
+        <section id="info-page" class="screen info-screen hidden">
+
+            <article class="info-card">
+
+                <header class="info-header">
+
+                    <img
+                        src="images/colored-logo.png"
+                        alt="Sagip Lokal Logo"
+                        class="info-logo"
+                    >
+
+                    <span id="info-label">OVERVIEW</span>
+
+                </header>
+
+                <div class="info-content">
+
+                    <!-- Mission -->
+                    <section class="info-item">
+
+                        <h3 id="mission-heading">MISSION</h3>
+
+                        <p id="mission-text">
+                            To provide Barangay Yakal residents and officials with an
+                            accessible, reliable, and transparent digital reporting
+                            channel that eliminates lost records, deters prank
+                            submissions, and accelerates local emergency response.
+                        </p>
+
+                    </section>
+
+                    <!-- Vision -->
+                    <section class="info-item">
+
+                        <h3 id="vision-heading">VISION</h3>
+
+                        <p id="vision-text">
+                            A safer, digitally connected Barangay Yakal where every
+                            community concern and emergency report is heard,
+                            properly documented with clear status updates, and
+                            acted upon promptly without bureaucratic delays.
+                        </p>
+
+                    </section>
+
+                    <!-- Objective -->
+                    <section class="info-item">
+
+                        <h3 id="objective-heading">OBJECTIVE</h3>
+
+                        <p id="objective-text">
+                            The objective of Sagip Lokal is to develop a
+                            user-friendly platform that allows residents
+                            to report community complaints and disasters
+                            efficiently. It aims to improve communication
+                            between residents and local authorities,
+                            organize incident reports, and support faster
+                            responses to community concerns and emergencies.
+                        </p>
+
+                    </section>
+
+                </div>
+
+                <footer class="info-actions">
+
+                    <button
+                        type="button"
+                        id="back-button"
+                        class="secondary-button"
+                    >
+                        Back
+                    </button>
+
+                    <button
+                        type="button"
+                        id="info-continue"
+                        class="primary-button"
+                    >
+                        Understood
+                    </button>
+
+                </footer>
+
+            </article>
+
+        </section>
+
+
+        <!-- =====================================
+             GET STARTED PAGE
+        ====================================== -->
+
+        <section id="get-started-page"
+                 class="screen get-started-screen hidden">
+
+            <div class="get-started-image"></div>
+
+            <div class="get-started-content">
+
+                <h1>Get Started</h1>
+
+                <p>
+                    Register to save your progress, track active reports,
+                    and access your full history.
+                </p>
+
+            </div>
+
+            <div class="get-started-actions">
+
+                <button type="button" id="register-button">
+                    Register
+                </button>
+
+                <button type="button" class="login-button">
+                    I already have an account
+                </button>
+
+            </div>
+
+        </section>
+
+
+        <!-- =====================================
+             REGISTRATION: NAME
+        ====================================== -->
+
+        <section id="register-name-page"
+                 class="screen register-screen hidden">
+
+            <div class="register-banner"></div>
+
+            <div class="register-panel">
+
+                <button
+                    type="button"
+                    class="back-arrow"
+                    data-back="getStarted"
+                    aria-label="Go back"
+                >
+                    <img src="./images/back-arrow.png" alt="">
+                </button>
+
+                <div class="register-form-content">
+
+                    <h2>What's your name?</h2>
+
+                    <p>Enter your real name.</p>
+
+                    <div class="name-inputs">
+
+                        <input
+                            id="first-name"
+                            type="text"
+                            placeholder="First Name"
+                            autocomplete="given-name"
+                            required
+                        >
+
+                        <input
+                            id="last-name"
+                            type="text"
+                            placeholder="Last Name"
+                            autocomplete="family-name"
+                            required
+                        >
+
+                    </div>
+
+                </div>
+
+                <div class="register-actions">
+
+                    <button
+                        type="button"
+                        class="primary-button register-next"
+                        id="name-next"
+                    >
+                        Next
+                    </button>
+
+                    <button
+                        type="button"
+                        class="secondary-button register-login"
+                    >
+                        I already have an account
+                    </button>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- =====================================
+             REGISTRATION: BIRTHDAY
+        ====================================== -->
+
+        <section id="register-birthday-page"
+                 class="screen register-screen hidden">
+
+            <div class="register-banner"></div>
+
+            <div class="register-panel">
+
+                <button
+                    type="button"
+                    class="back-arrow"
+                    data-back="registerName"
+                    aria-label="Go back"
+                >
+                    <img src="./images/back-arrow.png" alt="">
+                </button>
+
+                <div class="register-form-content">
+
+                    <h2>What's your birthday?</h2>
+
+                    <p>Enter your date of birth.</p>
+
+                    <div class="birthday-input-wrapper">
+
+                        <input
+                            id="birthday"
+                            class="full-input"
+                            type="text"
+                            inputmode="numeric"
+                            placeholder="mm/dd/yyyy"
+                            autocomplete="bday"
+                            maxlength="10"
+                            required
+                        >
+
+                        <button
+                            type="button"
+                            id="birthday-calendar-button"
+                            aria-label="Open calendar"
+                        >
+
+                            <svg
+                                class="birthday-calendar-icon"
+                                xmlns="http://www.w3.org/2000/svg"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="1.8"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                            >
+                                <rect x="3" y="5" width="18" height="16" rx="2"/>
+                                <path d="M16 3v4M8 3v4M3 10h18"/>
+                                <path d="M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01"/>
+                            </svg>
+
+                        </button>
+
+                        <input
+                            type="date"
+                            id="birthday-picker"
+                            class="birthday-hidden-picker"
+                            aria-hidden="true"
+                            tabindex="-1"
+                        >
+
+                    </div>
+
+                    <p
+                        id="birthday-message"
+                        class="form-message"
+                        aria-live="polite"
+                    ></p>
+
+                </div>
+
+                <div class="register-actions">
+
+                    <button
+                        type="button"
+                        class="primary-button register-next"
+                        id="birthday-next"
+                    >
+                        Next
+                    </button>
+
+                    <button
+                        type="button"
+                        class="secondary-button register-login"
+                    >
+                        I already have an account
+                    </button>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- =====================================
+             REGISTRATION: BARANGAY / LOCATION
+        ====================================== -->
+
+        <section id="register-barangay-page"
+                 class="screen register-screen hidden">
+
+            <div class="register-banner"></div>
+
+            <div class="register-panel">
+
+                <button
+                    type="button"
+                    class="back-arrow"
+                    data-back="registerBirthday"
+                    aria-label="Go back"
+                >
+                    <img src="./images/back-arrow.png" alt="">
+                </button>
+
+                <div class="register-form-content">
+
+                    <h2>Where is your location?</h2>
+
+                    <p>Enter your location</p>
+
+                    <div class="name-inputs">
+
+                        <!-- Barangay -->
+                        <div>
+
+                            <label for="resident-barangay">
+                                Barangay
+                            </label>
+
+                            <div class="select-wrapper">
+
+                                <select
+                                    id="resident-barangay"
+                                    class="full-input"
+                                    required
+                                >
+                                    <option value="Barangay Yakal">
+                                        Barangay Yakal
+                                    </option>
+                                </select>
+
+                                <img
+                                    src="./images/dropdown.png"
+                                    class="dropdown-icon"
+                                    alt=""
+                                >
+
+                            </div>
+
+                        </div>
+
+                        <!-- Phase -->
+                        <div>
+
+                            <label for="resident-phase">
+                                Phase
+                            </label>
+
+                            <div class="select-wrapper">
+
+                                <select
+                                    id="resident-phase"
+                                    class="full-input"
+                                    required
+                                >
+                                    <option value="Phase III" selected>
+                                        Phase III
+                                    </option>
+                                </select>
+
+                                <img
+                                    src="./images/dropdown.png"
+                                    class="dropdown-icon"
+                                    alt=""
+                                >
+
+                            </div>
+
+                        </div>
+
+                        <!-- Street Number -->
+                        <div>
+
+                            <label for="resident-street-number">
+                                Street Number
+                            </label>
+
+                            <input
+                                id="resident-street-number"
+                                type="text"
+                                placeholder="Enter your street number"
+                                required
+                            >
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+                <div class="register-actions">
+
+                    <button
+                        type="button"
+                        class="primary-button register-next"
+                        id="barangay-next"
+                    >
+                        Next
+                    </button>
+
+                    <button
+                        type="button"
+                        class="secondary-button register-login"
+                    >
+                        I already have an account
+                    </button>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- =====================================
+             REGISTRATION: CREATE PASSCODE
+        ====================================== -->
+
+        <section id="create-passcode-page"
+                 class="screen register-screen hidden">
+
+            <div class="register-banner"></div>
+
+            <div class="register-panel">
+
+                <button
+                    type="button"
+                    class="back-arrow"
+                    data-back="registerBarangay"
+                    aria-label="Go back"
+                >
+                    <img src="./images/back-arrow.png" alt="">
+                </button>
+
+                <div class="register-form-content">
+
+                    <h2>Create Your Passcode</h2>
+
+                    <p>Enter a 5-digit passcode to secure your account.</p>
+
+                    <div class="passcode-input-wrapper">
+
+                        <input
+                            id="create-passcode-input"
+                            class="full-input"
+                            type="password"
+                            placeholder="Enter your new passcode"
+                            inputmode="numeric"
+                            pattern="[0-9]{5}"
+                            maxlength="5"
+                            autocomplete="new-password"
+                            aria-label="Create a five-digit passcode"
+                            required
+                        >
+
+                        <button
+                            type="button"
+                            id="toggle-create-passcode"
+                            class="passcode-toggle"
+                            aria-label="Show passcode"
+                        >
+
+                            <svg
+                                class="eye-icon"
+                                viewBox="0 0 24 24"
+                                aria-hidden="true"
+                                focusable="false"
+                            >
+                                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
+                                <circle cx="12" cy="12" r="3"/>
+                            </svg>
+
+                        </button>
+
+                    </div>
+
+                    <p
+                        id="create-passcode-message"
+                        class="form-message"
+                        aria-live="polite"
+                    ></p>
+
+                </div>
+
+                <div class="register-actions">
+
+                    <button
+                        type="button"
+                        id="create-passcode-next"
+                        class="primary-button register-next"
+                    >
+                        Next
+                    </button>
+
+                    <button
+                        type="button"
+                        class="secondary-button register-login"
+                    >
+                        I already have an account
+                    </button>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- =====================================
+             REGISTRATION: CONFIRM PASSCODE
+        ====================================== -->
+
+        <section id="confirm-passcode-page"
+                 class="screen register-screen hidden">
+
+            <div class="register-banner"></div>
+
+            <div class="register-panel">
+
+                <button
+                    type="button"
+                    class="back-arrow"
+                    data-back="registerCreatePasscode"
+                    aria-label="Go back"
+                >
+                    <img src="./images/back-arrow.png" alt="">
+                </button>
+
+                <div class="register-form-content">
+
+                    <h2>Confirm Your Passcode</h2>
+
+                    <p>Enter your new passcode again to confirm.</p>
+
+                    <div class="passcode-input-wrapper">
+
+                        <input
+                            id="confirm-passcode-input"
+                            class="full-input"
+                            type="password"
+                            placeholder="Confirm your passcode"
+                            inputmode="numeric"
+                            pattern="[0-9]{5}"
+                            maxlength="5"
+                            autocomplete="new-password"
+                            aria-label="Confirm your five-digit passcode"
+                            required
+                        >
+
+                        <button
+                            type="button"
+                            id="toggle-confirm-passcode"
+                            class="passcode-toggle"
+                            aria-label="Show passcode"
+                        >
+
+                            <svg
+                                class="eye-icon"
+                                viewBox="0 0 24 24"
+                                aria-hidden="true"
+                                focusable="false"
+                            >
+                                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
+                                <circle cx="12" cy="12" r="3"/>
+                            </svg>
+
+                        </button>
+
+                    </div>
+
+                    <p
+                        id="confirm-passcode-message"
+                        class="form-message"
+                        aria-live="polite"
+                    ></p>
+
+                </div>
+
+                <div class="register-actions">
+
+                    <button
+                        type="button"
+                        id="confirm-passcode-next"
+                        class="primary-button register-next"
+                    >
+                        Next
+                    </button>
+
+                    <button
+                        type="button"
+                        class="secondary-button register-login"
+                    >
+                        I already have an account
+                    </button>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- =====================================
+             REGISTRATION: MOBILE NUMBER
+        ====================================== -->
+
+        <section id="register-mobile-page"
+                 class="screen register-screen hidden">
+
+            <div class="register-banner"></div>
+
+            <div class="register-panel">
+
+                <button
+                    type="button"
+                    class="back-arrow"
+                    data-back="registerEmail"
+                    aria-label="Go back"
+                >
+                    <img src="./images/back-arrow.png" alt="">
+                </button>
+
+                <div class="register-form-content">
+
+                    <h2>What's your mobile number?</h2>
+
+                    <p>
+                        Enter an active mobile number. No one will see
+                        this on your profile.
+                    </p>
+
+                    <input
+                        id="mobile-number"
+                        class="full-input"
+                        type="tel"
+                        placeholder="Mobile Number"
+                        autocomplete="tel"
+                        inputmode="numeric"
+                        maxlength="11"
+                        required
+                    >
+
+                    <p
+                        id="mobile-message"
+                        class="form-message"
+                        aria-live="polite"
+                    ></p>
+
+                </div>
+
+                <div class="register-actions">
+
+                    <button
+                        type="button"
+                        class="primary-button register-next"
+                        id="mobile-next"
+                    >
+                        Next
+                    </button>
+
+                    <button
+                        type="button"
+                        class="secondary-button register-login"
+                    >
+                        I already have an account
+                    </button>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- =====================================
+             REGISTRATION: OTP VERIFICATION
+        ====================================== -->
+
+        <section id="register-otp-page"
+                 class="screen register-screen hidden">
+
+            <div class="register-banner"></div>
+
+            <div class="register-panel">
+
+                <button
+                    type="button"
+                    class="back-arrow"
+                    data-back="registerMobile"
+                    aria-label="Go back"
+                >
+                    <img src="./images/back-arrow.png" alt="">
+                </button>
+
+                <div class="register-form-content">
+
+                    <h2>Confirm your mobile number</h2>
+
+                    <p>
+                        We sent a verification code to your mobile number.
+                    </p>
+
+                    <!-- Existing Registration Countdown -->
+                    <div class="otp-timer"
+                         id="otp-timer"
+                         aria-live="polite">
+
+                        Code expires in
+                        <span id="otp-countdown">60</span>s
+
+                    </div>
+
+                    <!-- Five Registration OTP Digits -->
+                    <div class="otp-boxes" id="otp-boxes">
+
+                        <input
+                            type="text"
+                            class="otp-digit"
+                            maxlength="1"
+                            inputmode="numeric"
+                            pattern="[0-9]*"
+                            autocomplete="one-time-code"
+                            aria-label="Digit 1"
+                        >
+
+                        <input
+                            type="text"
+                            class="otp-digit"
+                            maxlength="1"
+                            inputmode="numeric"
+                            pattern="[0-9]*"
+                            aria-label="Digit 2"
+                        >
+
+                        <input
+                            type="text"
+                            class="otp-digit"
+                            maxlength="1"
+                            inputmode="numeric"
+                            pattern="[0-9]*"
+                            aria-label="Digit 3"
+                        >
+
+                        <input
+                            type="text"
+                            class="otp-digit"
+                            maxlength="1"
+                            inputmode="numeric"
+                            pattern="[0-9]*"
+                            aria-label="Digit 4"
+                        >
+
+                        <input
+                            type="text"
+                            class="otp-digit"
+                            maxlength="1"
+                            inputmode="numeric"
+                            pattern="[0-9]*"
+                            aria-label="Digit 5"
+                        >
+
+                    </div>
+
+                    <p
+                        id="otp-message"
+                        class="form-message"
+                        aria-live="polite"
+                    ></p>
+
+                    <p id="otp-expired" class="hidden">
+                        Code expired. Please request a new code.
+                    </p>
+
+                    <div class="register-actions">
+
+                        <button
+                            type="button"
+                            class="primary-button register-next"
+                            id="verify-otp"
+                        >
+                            Verify code
+                        </button>
+
+                        <button
+                            type="button"
+                            class="secondary-button"
+                            id="resend-otp"
+                        >
+                            Resend code
+                        </button>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </section>
+
+        <!-- =====================================
+            REGISTRATION EMAIL VERIFICATION
+        ====================================== -->
+
+        <!-- REGISTRATION: RECOVERY EMAIL -->
+
+        <section id="register-email-page"
+                class="screen register-screen hidden">
+
+            <div class="register-banner"></div>
+
+            <div class="register-panel">
+
+                <button
+                    type="button"
+                    class="back-arrow"
+                    id="register-email-back"
+                    data-back="registerConfirmPasscode"
+                    aria-label="Go back"
+                >
+                    <img src="./images/back-arrow.png" alt="">
+                </button>
+
+                <div class="register-form-content">
+
+                    <h2 id="register-email-heading">
+                        Add Your Recovery Email
+                    </h2>
+
+                    <p id="register-email-description">
+                        Enter an active email address to help
+                        recover your account if you forget
+                        your passcode.
+                    </p>
+
+                    <input
+                        id="register-email-address"
+                        class="full-input"
+                        type="email"
+                        placeholder="Email Address"
+                        autocomplete="email"
+                        maxlength="254"
+                        required
+                    >
+
+                    <div id="register-email-otp-area"
+                        class="hidden">
+
+                    <!-- Six Email Verification Code Boxes -->
+
+                    <div class="recovery-otp-boxes"
+                        id="register-email-otp-boxes">
+
+                        <input
+                            type="text"
+                            inputmode="numeric"
+                            maxlength="6"
+                            class="recovery-otp-digit"
+                            aria-label="Digit 1"
+                            autocomplete="one-time-code"
+                        >
+
+                        <input
+                            type="text"
+                            inputmode="numeric"
+                            maxlength="1"
+                            class="recovery-otp-digit"
+                            aria-label="Digit 2"
+                        >
+
+                        <input
+                            type="text"
+                            inputmode="numeric"
+                            maxlength="1"
+                            class="recovery-otp-digit"
+                            aria-label="Digit 3"
+                        >
+
+                        <input
+                            type="text"
+                            inputmode="numeric"
+                            maxlength="1"
+                            class="recovery-otp-digit"
+                            aria-label="Digit 4"
+                        >
+
+                        <input
+                            type="text"
+                            inputmode="numeric"
+                            maxlength="1"
+                            class="recovery-otp-digit"
+                            aria-label="Digit 5"
+                        >
+
+                        <input
+                            type="text"
+                            inputmode="numeric"
+                            maxlength="1"
+                            class="recovery-otp-digit"
+                            aria-label="Digit 6"
+                        >
+
+                    </div>
+
+                        <button
+                            type="button"
+                            id="register-email-resend"
+                        >
+                            Resend Code
+                        </button>
+
+                    </div>
+
+                    <p id="register-email-message"
+                      class="form-message"
+                      aria-live="polite">
+                    </p>
+
+                </div>
+
+                <div class="register-actions">
+
+                    <button
+                        type="button"
+                        id="register-email-send"
+                        class="primary-button register-next"
+                    >
+                        Next
+                    </button>
+
+                    <button
+                        type="button"
+                        id="register-email-verify"
+                        class="primary-button register-next hidden"
+                    >
+                        Verify Code
+                    </button>
+
+                    <button
+                        type="button"
+                        id="register-email-skip"
+                        class="secondary-button register-login"
+                    >
+                        I already have an account
+                    </button>
+
+                </div>
+
+            </div>
+
+        </section>
+
+        <!-- =====================================
+            REGISTRATION CONFIRMATION MODAL
+        ====================================== -->
+
+        <div
+            id="confirmation-overlay"
+            class="confirmation-overlay hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="confirmation-title"
+        >
+
+            <div class="confirmation-card">
+
+                <div class="success-icon">
+
+                    <img
+                        src="./images/success.png"
+                        alt="Success"
+                    >
+
+                </div>
+
+                <h2 id="confirmation-title">
+                    You're All Set!
+                </h2>
+
+                <p>
+                    Your registration is complete.
+                    You can now log in to start using the app.
+                </p>
+
+                <button
+                    type="button"
+                    class="primary-button"
+                    id="confirmation-login"
+                >
+                    Go to Login
+                </button>
+
+            </div>
+
         </div>
 
-        <!-- Divider -->
-        <div class="login-divider"></div>
 
-        <!-- Government Logo -->
-        <div class="login-logo">
-          <img
-            src="images/gov-logo.png"
-            alt="Government Logo"
-          >
-        </div>
+        <!-- =====================================
+             FORGOT PASSCODE: VERIFICATION METHOD
+        ====================================== -->
 
-      </div>
-    </section>
+        <section id="forgot-passcode-page"
+                 class="screen register-screen hidden">
 
-  </main>
+            <div class="register-banner"></div>
 
-  <script type="module" src="script.js"></script>
+            <div class="register-panel">
+
+                <button
+                    type="button"
+                    class="back-arrow"
+                    data-back="login"
+                    aria-label="Go back"
+                >
+                    <img src="./images/back-arrow.png" alt="">
+                </button>
+
+                <div class="register-form-content">
+
+                    <h2>Forgot Your Passcode?</h2>
+
+                    <p>Verify your identity to recover your account.</p>
+
+                    <div class="recovery-fields">
+
+                        <label
+                            id="recovery-label"
+                            for="reset-mobile-number"
+                        >
+                            Mobile Number
+                        </label>
+
+                        <!-- Primary Verification: SMS -->
+                        <input
+                            id="reset-mobile-number"
+                            class="full-input"
+                            type="tel"
+                            placeholder="Enter registered mobile number"
+                            inputmode="numeric"
+                            pattern="09[0-9]{9}"
+                            maxlength="11"
+                            autocomplete="tel"
+                        >
+
+                        <!-- Alternative Verification: Email -->
+                        <input
+                            id="reset-email-address"
+                            class="full-input hidden"
+                            type="email"
+                            placeholder="Enter registered email address"
+                            autocomplete="email"
+                        >
+
+                        <p id="recovery-description">
+                            We will send a verification code to your
+                            registered mobile number.
+                        </p>
+
+                        <!-- Switch Verification Method -->
+                        <button
+                            type="button"
+                            id="switch-verification-method"
+                        >
+                            Verify using email instead
+                        </button>
+
+                    </div>
+
+                    <p
+                        id="recovery-message"
+                        class="form-message"
+                        aria-live="polite"
+                    ></p>
+
+                </div>
+
+                <div class="register-actions">
+
+                    <button
+                        type="button"
+                        id="send-recovery-otp"
+                        class="primary-button register-next"
+                    >
+                        Send Verification Code
+                    </button>
+
+                    <button
+                        type="button"
+                        class="secondary-button register-login"
+                    >
+                        Back to Login
+                    </button>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- =====================================
+             FORGOT PASSCODE: OTP VERIFICATION
+             NO VISIBLE EXPIRATION COUNTDOWN
+        ====================================== -->
+
+        <section id="recovery-otp-page"
+                 class="screen register-screen hidden">
+
+            <div class="register-banner"></div>
+
+            <div class="register-panel">
+
+                <button
+                    type="button"
+                    class="back-arrow"
+                    data-back="forgotPasscode"
+                    aria-label="Go back"
+                >
+                    <img src="./images/back-arrow.png" alt="">
+                </button>
+
+                <div class="register-form-content">
+
+                    <h2>Verify Your Identity</h2>
+
+                    <p id="recovery-otp-description">
+                        Enter the 6-digit verification code sent to
+                        your registered mobile number.
+                    </p>
+
+                    <!-- Six Recovery OTP Digits -->
+                    <div class="recovery-otp-boxes">
+
+                        <input
+                            type="text"
+                            inputmode="numeric"
+                            maxlength="1"
+                            class="recovery-otp-digit"
+                            aria-label="Digit 1"
+                            autocomplete="one-time-code"
+                        >
+
+                        <input
+                            type="text"
+                            inputmode="numeric"
+                            maxlength="1"
+                            class="recovery-otp-digit"
+                            aria-label="Digit 2"
+                        >
+
+                        <input
+                            type="text"
+                            inputmode="numeric"
+                            maxlength="1"
+                            class="recovery-otp-digit"
+                            aria-label="Digit 3"
+                        >
+
+                        <input
+                            type="text"
+                            inputmode="numeric"
+                            maxlength="1"
+                            class="recovery-otp-digit"
+                            aria-label="Digit 4"
+                        >
+
+                        <input
+                            type="text"
+                            inputmode="numeric"
+                            maxlength="1"
+                            class="recovery-otp-digit"
+                            aria-label="Digit 5"
+                        >
+
+                        <input
+                            type="text"
+                            inputmode="numeric"
+                            maxlength="1"
+                            class="recovery-otp-digit"
+                            aria-label="Digit 6"
+                        >
+
+                    </div>
+
+                    <!-- Resend Verification Code -->
+                    <p class="recovery-otp-timer">
+                        Didn't receive the code?
+                    </p>
+
+                    <button
+                        type="button"
+                        id="resend-recovery-otp"
+                    >
+                        Resend Code
+                    </button>
+
+                    <p
+                        id="recovery-otp-message"
+                        class="form-message"
+                        aria-live="polite"
+                    ></p>
+
+                </div>
+
+                <div class="register-actions">
+
+                    <button
+                        type="button"
+                        id="verify-recovery-otp"
+                        class="primary-button register-next"
+                    >
+                        Verify Code
+                    </button>
+
+                    <button
+                        type="button"
+                        class="secondary-button register-login"
+                    >
+                        Back to Login
+                    </button>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- =====================================
+             FORGOT PASSCODE: CREATE NEW PASSCODE
+        ====================================== -->
+
+        <section id="reset-passcode-page"
+                 class="screen register-screen hidden">
+
+            <div class="register-banner"></div>
+
+            <div class="register-panel">
+
+                <button
+                    type="button"
+                    class="back-arrow"
+                    data-back="forgotPasscode"
+                    aria-label="Go back"
+                >
+                    <img src="./images/back-arrow.png" alt="">
+                </button>
+
+                <div class="register-form-content">
+
+                    <h2>Create Your New Passcode</h2>
+
+                    <p>Enter a new 5-digit passcode to secure your account.</p>
+
+                    <div class="reset-passcode-fields">
+
+                        <!-- Enter New Passcode -->
+                        <div class="passcode-input-wrapper">
+
+                            <input
+                                id="reset-new-passcode"
+                                class="full-input"
+                                type="password"
+                                placeholder="Enter new passcode"
+                                inputmode="numeric"
+                                pattern="[0-9]{5}"
+                                maxlength="5"
+                                autocomplete="new-password"
+                                aria-label="New passcode"
+                            >
+
+                            <button
+                                type="button"
+                                id="toggle-reset-passcode"
+                                class="passcode-toggle"
+                                aria-label="Show passcode"
+                                aria-pressed="false"
+                            >
+
+                                <svg
+                                    class="eye-icon"
+                                    viewBox="0 0 24 24"
+                                    aria-hidden="true"
+                                    focusable="false"
+                                >
+                                    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
+                                    <circle cx="12" cy="12" r="3"/>
+                                </svg>
+
+                            </button>
+
+                        </div>
+
+                        <!-- Confirm New Passcode -->
+                        <div class="passcode-input-wrapper">
+
+                            <input
+                                id="reset-confirm-passcode"
+                                class="full-input"
+                                type="password"
+                                placeholder="Confirm new passcode"
+                                inputmode="numeric"
+                                pattern="[0-9]{5}"
+                                maxlength="5"
+                                autocomplete="new-password"
+                                aria-label="Confirm new passcode"
+                            >
+
+                            <button
+                                type="button"
+                                id="toggle-reset-confirm-passcode"
+                                class="passcode-toggle"
+                                aria-label="Show passcode"
+                                aria-pressed="false"
+                            >
+
+                                <svg
+                                    class="eye-icon"
+                                    viewBox="0 0 24 24"
+                                    aria-hidden="true"
+                                    focusable="false"
+                                >
+                                    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
+                                    <circle cx="12" cy="12" r="3"/>
+                                </svg>
+
+                            </button>
+
+                        </div>
+
+                    </div>
+
+                    <p
+                        id="reset-passcode-message"
+                        class="form-message"
+                        aria-live="polite"
+                    ></p>
+
+                </div>
+
+                <div class="register-actions">
+
+                    <button
+                        type="button"
+                        id="submit-reset-passcode"
+                        class="primary-button register-next"
+                    >
+                        Reset Passcode
+                    </button>
+
+                    <button
+                        type="button"
+                        class="secondary-button register-login"
+                    >
+                        Back to Login
+                    </button>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- =========================================
+            LOGIN PAGE
+        ========================================= -->
+
+        <section id="login-page" class="screen login-screen hidden">
+
+            <div class="main-login-layout">
+
+                <!-- Logo and Description -->
+                <div class="main-login-brand">
+
+                    <img
+                        src="images/colored-logo.png"
+                        alt="SAGIP LOKAL"
+                        class="main-login-logo"
+                    >
+
+                    <p class="main-login-tagline">
+                        Make your complaints and report easy.
+                    </p>
+
+                </div>
+
+                <!-- Login Form -->
+                <div class="main-login-form">
+
+                    <!-- Verifying Credentials -->
+                    <p
+                        id="login-message"
+                        aria-live="polite"
+                    ></p>
+
+                    <!-- Mobile Number -->
+                    <input
+                        id="login-mobile-number"
+                        type="tel"
+                        placeholder="Enter your mobile number"
+                        inputmode="numeric"
+                        maxlength="11"
+                        autocomplete="tel"
+                        aria-label="Mobile number"
+                    >
+
+                    <!-- Passcode Field -->
+                    <div class="main-login-passcode-field">
+
+                        <input
+                            id="login-passcode"
+                            type="password"
+                            placeholder="Enter your 5-digit passcode"
+                            inputmode="numeric"
+                            pattern="[0-9]{5}"
+                            maxlength="5"
+                            autocomplete="current-password"
+                            aria-label="Enter your five-digit passcode"
+                        >
+
+                        <!-- Eye Icon -->
+                        <button
+                            type="button"
+                            id="toggle-login-passcode"
+                            class="main-login-eye"
+                            aria-label="Show passcode"
+                            aria-pressed="false"
+                        >
+
+                            <svg
+                                viewBox="0 0 24 24"
+                                aria-hidden="true"
+                            >
+                                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/>
+                                <circle cx="12" cy="12" r="3"/>
+                            </svg>
+
+                        </button>
+
+                    </div>
+
+                    <!-- Login Button -->
+                    <button
+                        type="button"
+                        id="login-submit"
+                        class="main-login-button"
+                    >
+                        Log in
+                    </button>
+
+                    <!-- Forgot Passcode -->
+                    <button type="button" id="forgot-passcode">
+                        Forgot passcode?
+                    </button>
+
+                </div>
+
+                <!-- Registration Area -->
+                <div class="main-login-footer">
+
+                    <span>First-time user?</span>
+
+                    <button
+                        type="button"
+                        id="login-register-button"
+                    >
+                        Register here
+                    </button>
+
+                </div>
+
+            </div>
+
+        </section>
+
+    </main>
+
+
+    <!-- =====================================
+         GLOBAL CUSTOM ALERT MODAL
+    ====================================== -->
+
+    <dialog
+        id="app-alert-modal"
+        class="app-alert-modal"
+        aria-labelledby="app-alert-title"
+        aria-describedby="app-alert-message"
+    >
+
+        <div class="app-alert-icon">!</div>
+
+        <h2 id="app-alert-title">Notice</h2>
+
+        <p id="app-alert-message"></p>
+
+        <form method="dialog">
+
+            <button type="submit" id="app-alert-ok">
+                OK
+            </button>
+
+        </form>
+
+    </dialog>
+
+
+    <!-- =====================================
+         GLOBAL CUSTOM ALERT SCRIPT
+    ====================================== -->
+
+    <script>
+        window.showAppAlert = function (message, title = "Notice") {
+
+            const modal =
+                document.getElementById("app-alert-modal");
+
+            const heading =
+                document.getElementById("app-alert-title");
+
+            const description =
+                document.getElementById("app-alert-message");
+
+            heading.textContent = title;
+            description.textContent = message;
+
+            if (!modal.open) {
+                modal.showModal();
+            }
+        };
+
+        // Replace native browser alerts
+        window.alert = function (message) {
+            window.showAppAlert(message);
+        };
+    </script>
+
+
+    <!-- =====================================
+         MAIN SCRIPTS
+    ====================================== -->
+
+    <script src="api.js"></script>
+    <script src="settings-language.js"></script>
+    <script type="module" src="auth.js"></script>
+
+
+    <!-- =====================================
+         BIRTHDAY INPUT AND CALENDAR
+    ====================================== -->
+
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+
+            const birthday =
+                document.getElementById("birthday");
+
+            const calendarButton =
+                document.getElementById("birthday-calendar-button");
+
+            const datePicker =
+                document.getElementById("birthday-picker");
+
+            if (!birthday || !calendarButton || !datePicker) {
+                return;
+            }
+
+            // Automatically insert slashes while typing
+            birthday.addEventListener("input", function () {
+
+                let digits = birthday.value
+                    .replace(/\D/g, "")
+                    .slice(0, 8);
+
+                if (digits.length > 4) {
+
+                    birthday.value =
+                        digits.slice(0, 2) + "/" +
+                        digits.slice(2, 4) + "/" +
+                        digits.slice(4);
+
+                } else if (digits.length > 2) {
+
+                    birthday.value =
+                        digits.slice(0, 2) + "/" +
+                        digits.slice(2);
+
+                } else {
+
+                    birthday.value = digits;
+
+                }
+            });
+
+            // Open calendar when the icon is clicked
+            calendarButton.addEventListener("click", function () {
+
+                try {
+
+                    if (typeof datePicker.showPicker === "function") {
+                        datePicker.showPicker();
+                    } else {
+                        datePicker.click();
+                    }
+
+                } catch (error) {
+
+                    datePicker.click();
+
+                }
+            });
+
+            // Convert selected date to MM/DD/YYYY
+            datePicker.addEventListener("change", function () {
+
+                if (!datePicker.value) {
+                    return;
+                }
+
+                const [year, month, day] =
+                    datePicker.value.split("-");
+
+                birthday.value = `${month}/${day}/${year}`;
+
+            });
+
+        });
+    </script>
+
+
+    <!-- =====================================
+         KEYBOARD SCROLL LOCK SCRIPT
+    ====================================== -->
+
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+
+            const root = document.documentElement;
+
+            const mobile = window.matchMedia(
+                "(max-width: 599px), (pointer: coarse)"
+            );
+
+            const fieldSelector =
+                ".register-screen input:not(.birthday-hidden-picker), " +
+                ".login-screen input";
+
+            let scrollPosition = 0;
+            let locked = false;
+
+            function lockScroll() {
+
+                if (locked || !mobile.matches) {
+                    return;
+                }
+
+                scrollPosition = window.scrollY;
+
+                root.style.setProperty(
+                    "--locked-scroll-top",
+                    `-${scrollPosition}px`
+                );
+
+                root.classList.add("keyboard-lock");
+
+                locked = true;
+
+            }
+
+            function unlockScroll() {
+
+                if (!locked) {
+                    return;
+                }
+
+                root.classList.remove("keyboard-lock");
+
+                root.style.removeProperty("--locked-scroll-top");
+
+                locked = false;
+
+                window.scrollTo(0, scrollPosition);
+
+            }
+
+            document.addEventListener("focusin", function (event) {
+
+                if (event.target.matches(fieldSelector)) {
+                    lockScroll();
+                }
+
+            });
+
+            document.addEventListener("focusout", function () {
+
+                setTimeout(function () {
+
+                    if (!document.activeElement?.matches(fieldSelector)) {
+                        unlockScroll();
+                    }
+
+                }, 100);
+
+            });
+
+            document.addEventListener("touchmove", function (event) {
+
+                if (
+                    locked &&
+                    event.cancelable &&
+                    event.touches.length === 1
+                ) {
+                    event.preventDefault();
+                }
+
+            }, { passive: false });
+
+        });
+    </script>
+
+
 </body>
 </html>

@@ -1,0 +1,1297 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
+
+    <title>SAGIP LOKAL - Complaint Conversation</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="app.css">
+    <link rel="stylesheet" href="interaction.css">
+</head>
+
+<body class="home-screen" data-require-auth="true">
+
+    <main class="home-page conversation-page">
+
+        <header class="conversation-header">
+
+            <button class="icon-button" id="back-to-complaints" type="button" aria-label="Back to complaints">
+                <svg class="back-arrow-glyph" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M19 12H5m7 7-7-7 7-7"/>
+                </svg>
+            </button>
+
+            <div class="conversation-contact">
+                <span class="resident-avatar resident-avatar-small" aria-hidden="true">
+                    <img src="images/User.png" alt="">
+                </span>
+
+                <small id="conversation-reference">Loading report...</small>
+            </div>
+
+            <button class="icon-button conversation-info" id="open-report-media-info" type="button" aria-label="Report information and attachments">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10"/>
+                    <path d="M12 11v5M12 7.5v.1"/>
+                </svg>
+            </button>
+
+        </header>
+
+        <section id="conversation-thread" class="conversation-thread" aria-label="Report conversation" aria-live="polite">
+            <p class="conversation-loading">Loading report conversation...</p>
+        </section>
+
+        <form id="message-form" class="conversation-composer">
+
+            <button type="button" id="composer-media-button" class="icon-button" aria-label="Choose files to attach">
+                <img src="images/Attachment.png" alt="">
+            </button>
+
+            <button type="button" id="camera-button" class="icon-button camera-button" aria-label="Take a photo">
+                <img src="images/Camera.png" alt="">
+            </button>
+
+            <input id="camera-input" class="visually-hidden" type="file" accept="image/*" capture="environment" tabindex="-1" aria-label="Capture or choose a photo">
+
+            <input id="attachment-input" class="visually-hidden" type="file" accept="image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip" multiple tabindex="-1" aria-label="Choose files to attach">
+
+            <div id="selected-attachments" class="selected-attachments" aria-live="polite" hidden></div>
+
+            <label class="visually-hidden" for="message-input">Message about this report</label>
+
+            <input id="message-input" name="message" type="text" maxlength="2000" placeholder="Message" autocomplete="off">
+
+            <button type="submit" id="send-message-button" class="send-message-button" aria-label="Send message">
+                <img src="images/Send.png" alt="">
+            </button>
+
+        </form>
+    </main>
+
+    <section id="report-media-screen" class="report-media-screen" aria-label="Report media and files" hidden>
+
+        <header class="media-screen-header">
+
+            <button class="icon-button" id="close-report-media" type="button" aria-label="Back to conversation">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M19 12H5m7 7-7-7 7-7"/>
+                </svg>
+            </button>
+
+            <span></span>
+
+            <div class="conversation-menu-container">
+
+                <button class="icon-button conversation-menu-button"
+                        id="conversation-menu-button"
+                        type="button"
+                        aria-label="Conversation options">
+                    <img src="images/delete.png" alt="">
+                </button>
+
+                <div class="conversation-options-menu" id="conversation-options-menu" hidden>
+                    <button type="button" id="open-delete-confirmation">
+                        Delete conversation
+                    </button>
+                </div>
+
+            </div>
+
+        </header>
+
+        <div class="media-screen-content">
+
+            <span class="resident-avatar resident-avatar-large" aria-hidden="true">
+                <img src="images/User.png" alt="">
+            </span>
+
+            <p id="media-report-reference">Loading report...</p>
+
+            <label class="media-search">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <circle cx="10.8" cy="10.8" r="6.5"/>
+                    <path d="m16 16 4.5 4.5"/>
+                </svg>
+
+                <input id="media-search-input" type="search" placeholder="Search messages" aria-label="Search messages only">
+            </label>
+
+            <div class="media-tabs" role="tablist" aria-label="Attachment type">
+
+                <button type="button" class="media-tab is-active" data-media-tab="media" role="tab" aria-selected="true">
+                    <img src="images/Media.png" alt="">
+                    Media
+                </button>
+
+                <button type="button" class="media-tab" data-media-tab="files" role="tab" aria-selected="false">
+                    <img src="images/File.png" alt="">
+                    Files
+                </button>
+
+            </div>
+
+            <div class="media-filters" aria-label="Filter media">
+                <button type="button" class="media-filter is-active" data-media-filter="image">Photos</button>
+                <button type="button" class="media-filter" data-media-filter="video">Videos</button>
+            </div>
+
+            <section id="report-attachments-list" class="report-attachments-list" aria-live="polite">
+                <p>No media or files have been attached to this report.</p>
+            </section>
+
+        </div>
+
+    </section>
+
+    <dialog id="attachment-preview" class="attachment-preview-dialog" aria-label="Attachment preview">
+        <button type="button" id="close-attachment-preview" class="preview-close-button" aria-label="Close preview">&times;</button>
+        <img id="attachment-preview-image" alt="Attached image" hidden>
+        <video id="attachment-preview-video" controls playsinline hidden></video>
+    </dialog>
+
+    <div id="delete-report-overlay" class="confirmation-overlay" hidden>
+
+        <section class="confirmation-dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-report-title" aria-describedby="delete-report-description">
+
+            <h2 id="delete-report-title">
+                Delete conversation?
+            </h2>
+
+            <p id="delete-report-description">
+                This conversation and its associated report will
+                be moved to your Archive. You can restore them
+                or permanently delete them from there.
+            </p>
+
+            <div class="dialog-actions">
+                <button type="button" class="secondary" id="cancel-delete-report">Cancel</button>
+                <button type="button" class="danger-button" id="confirm-delete-report">Delete</button>
+            </div>
+
+        </section>
+
+    </div>
+
+    <script src="api.js"></script>
+    <script src="settings-language.js"></script>
+
+    <script>
+        const reportId = new URLSearchParams(location.search).get("id");
+
+        const thread = document.getElementById("conversation-thread");
+        const mediaScreen = document.getElementById("report-media-screen");
+        const attachmentList = document.getElementById("report-attachments-list");
+        const deleteOverlay = document.getElementById("delete-report-overlay");
+
+        let activeReport = null;
+        let activeAttachments = [];
+        let conversationMessages = [];
+
+        let attachmentTab = "media";
+        let attachmentFilter = "image";
+
+        let selectedFiles = [];
+        let selectedPreviewUrls = [];
+        let attachmentPreviewUrl = null;
+        let mediaPreviewUrls = [];
+        let conversationPreviewUrls = [];
+        const attachmentBlobs = new Map();
+        let sendingMessage = false;
+        let refreshConversation;
+        let sendVersion = 0;
+        let mediaNeedsRender = true;
+
+        const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, char => ({
+            "&": "&amp;",
+            "<": "&lt;",
+            ">": "&gt;",
+            '"': "&quot;",
+            "'": "&#39;"
+        })[char]);
+
+        const formatTime = value => {
+            const date = new Date(value);
+
+            return Number.isNaN(date.getTime())
+                ? ""
+                : date.toLocaleTimeString([], {
+                    hour: "numeric",
+                    minute: "2-digit"
+                });
+        };
+
+        async function readApiJson(response, fallbackMessage) {
+            const contentType = response.headers.get("content-type") || "";
+
+            if (!contentType.toLowerCase().includes("application/json")) {
+                throw new Error(
+                    "The SagipLokal backend returned a web page instead of API data. Restart the updated backend on port 4000 and reload this report."
+                );
+            }
+
+            try {
+                return await response.json();
+            } catch {
+                throw new Error(fallbackMessage);
+            }
+        }
+
+        function fetchAttachmentBlob(id) {
+            const key = String(id);
+            if (attachmentBlobs.has(key)) return attachmentBlobs.get(key);
+
+            const pending = SagipApi.request(
+                `/api/reports/${encodeURIComponent(reportId)}/attachments/${encodeURIComponent(key)}`,
+                { requireSession: true }
+            ).then(response => {
+                if (!response.ok) throw new Error("Unable to open this attachment.");
+                return response.blob();
+            }).catch(error => {
+                if (attachmentBlobs.get(key) === pending) attachmentBlobs.delete(key);
+                throw error;
+            });
+            attachmentBlobs.set(key, pending);
+            if (attachmentBlobs.size > 16) attachmentBlobs.delete(attachmentBlobs.keys().next().value);
+            return pending;
+        }
+
+        // RENDER CONVERSATION
+        function messageText(item) {
+            const text = item.message || "";
+
+            const attachmentPlaceholder =
+                item.attachmentId &&
+                text === "Attachment: " + item.attachmentName;
+
+            return attachmentPlaceholder ? "" : text;
+        }
+
+        function renderConversation(messages, stickToBottom = true) {
+
+            conversationPreviewUrls.forEach(url =>
+                URL.revokeObjectURL(url)
+            );
+
+            conversationPreviewUrls = [];
+
+            const messageMarkup = messages.map(item => {
+                const isOwn = item.senderRole === "resident";
+                const senderClass = isOwn ? "own" : "staff";
+
+                const text = messageText(item);
+
+                let attachmentMarkup = "";
+
+                if (item.attachmentId) {
+
+                    const attachmentId = escapeHtml(item.attachmentId);
+                    const filename = escapeHtml(item.attachmentName || "Attachment");
+                    const fileType = item.attachmentType || "";
+
+                    if (fileType.startsWith("image/")) {
+
+
+                        attachmentMarkup = `
+                            <button type="button"
+                                class="chat-image-button chat-attachment-button"
+                                data-attachment-id="${attachmentId}"
+                                data-file-name="${filename}"
+                                data-file-type="${escapeHtml(fileType)}"
+                                aria-label="Open attached photo">
+
+                                <span class="chat-image-placeholder">
+                                    Loading photo...
+                                </span>
+
+                            </button>
+                        `;
+
+                    } else if (fileType.startsWith("video/")) {
+
+
+                        attachmentMarkup = `
+                            <button type="button"
+                                class="chat-video-button chat-attachment-button"
+                                data-attachment-id="${attachmentId}"
+                                data-file-name="${filename}"
+                                data-file-type="${escapeHtml(fileType)}"
+                                aria-label="Play attached video">
+
+                                <span class="chat-video-placeholder">
+                                    Loading video preview...
+                                </span>
+
+                            </button>
+                        `;
+
+                    } else {
+                        attachmentMarkup = `
+                            <button type="button"
+                                class="chat-file-button chat-attachment-button"
+                                data-attachment-id="${attachmentId}"
+                                data-file-name="${filename}"
+                                data-file-type="${escapeHtml(fileType)}">
+
+                                <span class="chat-file-icon">
+                                    <svg viewBox="0 0 24 24" width="27" height="27"
+                                        fill="none" stroke="currentColor"
+                                        stroke-width="1.8" stroke-linecap="round"
+                                        stroke-linejoin="round">
+                                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                                        <path d="M14 2v6h6"/>
+                                        <path d="M8 13h8M8 17h8"/>
+                                    </svg>
+                                </span>
+
+                                <span class="chat-file-details">
+                                    <span class="chat-file-name" ${item.attachmentName ? "data-no-translate" : ""}>${filename}</span>
+                                </span>
+
+
+                            </button>
+                        `;
+                    }
+                }
+
+                const attachmentOnly = item.attachmentId && !text.trim();
+
+                return `
+                    <article class="chat-message-row ${senderClass}">
+                        <div class="chat-bubble ${senderClass} chat-message-content${attachmentOnly ? " attachment-only-bubble" : ""}">
+
+                            ${text ? `<p data-no-translate>${escapeHtml(text)}</p>` : ""}
+
+                            ${attachmentMarkup}
+
+                        </div>
+
+                        <small class="chat-message-timestamp">
+                            ${escapeHtml(formatTime(item.timestamp))}
+                        </small>
+
+                    </article>
+                `;
+
+            }).join("");
+
+            const details = `
+                <div class="chat-message-row own special-message-row">
+                    <article class="chat-bubble own report-summary-bubble">
+                        <p><strong>Incident location</strong><br>${escapeHtml(activeReport.address)}, Barangay Yakal</p>
+                        <p>${escapeHtml(activeReport.description)}</p>
+                    </article>
+
+                    <small class="chat-message-timestamp">
+                        ${escapeHtml(formatTime(activeReport.timestamp))}
+                    </small>
+                </div>
+            `;
+
+thread.innerHTML = `${details}${messageMarkup}`;
+
+
+            // LOAD PHOTO ATTACHMENTS
+            thread.querySelectorAll(".chat-image-button").forEach(async button => {
+
+                try {
+
+                    const blob = await fetchAttachmentBlob(button.dataset.attachmentId);
+
+                    if (!button.isConnected) return;
+
+                    const imageUrl = URL.createObjectURL(blob);
+                    conversationPreviewUrls.push(imageUrl);
+                    const image = document.createElement("img");
+
+                    image.src = imageUrl;
+                    image.alt = "Attached photo";
+                    image.className = "chat-image-preview";
+
+
+                    button.replaceChildren(image);
+
+                } catch (error) {
+
+                    if (button.isConnected) {
+                        button.textContent = "Unable to load photo";
+                    }
+                }
+            });
+
+            // LOAD VIDEO ATTACHMENTS
+            thread.querySelectorAll(".chat-video-button").forEach(async button => {
+
+                try {
+
+                    const blob = await fetchAttachmentBlob(button.dataset.attachmentId);
+
+                    if (!button.isConnected) return;
+
+                    const videoUrl = URL.createObjectURL(blob);
+
+                    conversationPreviewUrls.push(videoUrl);
+
+                    const video = document.createElement("video");
+
+                    video.src = videoUrl;
+                    video.muted = true;
+                    video.playsInline = true;
+                    video.preload = "metadata";
+                    video.className = "chat-video-thumbnail";
+
+                    const playIcon = document.createElement("span");
+
+                    playIcon.className = "chat-video-play-icon";
+                    playIcon.textContent = "▶";
+
+                    button.replaceChildren(video, playIcon);
+
+                } catch (error) {
+
+                    if (button.isConnected) {
+                        button.textContent = "Unable to load video";
+                    }
+                }
+            });
+
+            if (stickToBottom) thread.scrollTop = thread.scrollHeight;
+        }
+
+        // SEARCH MESSAGES ONLY
+        function renderConversationSearchResults(messages, query) {
+
+            const matchingMessages = messages
+                .map(item => ({ ...item, text: messageText(item) }))
+                .filter(item => item.text.toLocaleLowerCase("en-PH").includes(query));
+
+            if (!matchingMessages.length) {
+
+                attachmentList.innerHTML = `
+                    <p class="attachment-empty-message">
+                        <strong>No results found</strong>
+
+                        <span>
+                            Try again with different spelling or combination of terms.
+                            Complete words usually work best.
+                        </span>
+                    </p>
+                `;
+
+                return;
+            }
+
+            attachmentList.innerHTML = `
+                <div class="conversation-search-view">
+
+                    <h3><span>Messages</span> (${matchingMessages.length})</h3>
+
+                    ${matchingMessages.map(item => {
+
+                        const sender = item.senderRole === "resident" ? "You" : "Dispatch";
+
+                        return `
+                            <article class="conversation-search-result">
+
+                                <strong>${sender}</strong>
+
+                                <p data-no-translate>${escapeHtml(item.text)}</p>
+
+                                <small>
+                                    ${escapeHtml(formatTime(item.timestamp))}
+                                </small>
+
+                            </article>
+                        `;
+
+                    }).join("")}
+
+                </div>
+            `;
+        }
+
+        // RENDER ATTACHMENTS
+        function renderAttachments() {
+            mediaNeedsRender = false;
+
+            mediaPreviewUrls.forEach(url => URL.revokeObjectURL(url));
+            mediaPreviewUrls = [];
+
+            const query = document.getElementById("media-search-input")
+                .value.trim().toLocaleLowerCase("en-PH");
+
+            if (query) {
+
+                attachmentList.classList.remove(
+                    "is-video-gallery",
+                    "is-photo-gallery",
+                    "files-view"
+                );
+
+                renderConversationSearchResults(conversationMessages, query);
+
+                return;
+            }
+
+            const shown = activeAttachments.filter(file => {
+
+                const isMedia =
+                    file.type?.startsWith("image/") ||
+                    file.type?.startsWith("video/");
+
+                if (attachmentTab === "media" && !isMedia) return false;
+                if (attachmentTab === "files" && isMedia) return false;
+
+                if (
+                    attachmentFilter === "image" &&
+                    !file.type?.startsWith("image/")
+                ) return false;
+
+                if (
+                    attachmentFilter === "video" &&
+                    !file.type?.startsWith("video/")
+                ) return false;
+
+                return !query ||
+                    file.name.toLocaleLowerCase("en-PH").includes(query);
+            });
+
+            const photoGallery =
+                attachmentTab === "media" && attachmentFilter === "image";
+
+            const videoGallery =
+                attachmentTab === "media" && attachmentFilter === "video";
+
+            attachmentList.classList.toggle("is-video-gallery", videoGallery);
+            attachmentList.classList.toggle("is-photo-gallery", photoGallery);
+            attachmentList.classList.toggle("files-view", attachmentTab === "files");
+
+            if (!shown.length) {
+
+                const title = attachmentTab === "media"
+                    ? (activeAttachments.length ? "No videos found" : "No Media")
+                    : "No Files";
+
+                const description = attachmentTab === "media"
+                    ? (
+                        activeAttachments.length
+                            ? ""
+                            : "Photos and videos added to this report will appear here."
+                    )
+                    : activeReport.contactName
+                        ? window.SagipLanguage.format("Files that you exchange with {contact} will appear here.", {
+                            contact: escapeHtml(activeReport.contactName)
+                        })
+                        : "Files that you exchange in this conversation will appear here.";
+
+                attachmentList.innerHTML = `
+                    <p class="attachment-empty-message">
+
+                        <strong>${title}</strong>
+
+                        ${description ? `<span>${description}</span>` : ""}
+
+                    </p>
+                `;
+
+                return;
+            }
+
+            // PHOTO GALLERY
+            if (photoGallery) {
+
+                attachmentList.innerHTML = shown.map(file => `
+                    <button
+                        type="button"
+                        class="media-photo-item"
+                        data-attachment-id="${escapeHtml(file.id)}"
+                        data-file-name="${escapeHtml(file.name)}"
+                        data-file-type="${escapeHtml(file.type || "")}"
+                        aria-label="Open photo">
+
+                        <img
+                            class="media-photo-thumbnail"
+                            data-thumbnail-id="${escapeHtml(file.id)}"
+                            alt="Attached photo"
+                            loading="lazy">
+
+                    </button>
+                `).join("");
+
+                attachmentList.querySelectorAll("[data-thumbnail-id]")
+                    .forEach(async image => {
+
+                        try {
+
+                            const blob = await fetchAttachmentBlob(image.dataset.thumbnailId);
+
+                            if (!image.isConnected) return;
+
+                            const imageUrl = URL.createObjectURL(blob);
+
+                            mediaPreviewUrls.push(imageUrl);
+
+                            image.src = imageUrl;
+
+                        } catch (error) {
+
+                            if (image.isConnected) {
+                                image.alt = "Unable to load photo";
+                                image.classList.add("thumbnail-error");
+                            }
+                        }
+                    });
+
+                return;
+            }
+
+            // VIDEO GALLERY
+            if (videoGallery) {
+
+                attachmentList.innerHTML = shown.map(file => `
+                    <button
+                        type="button"
+                        class="media-video-item"
+                        data-attachment-id="${escapeHtml(file.id)}"
+                        data-file-name="${escapeHtml(file.name)}"
+                        data-file-type="${escapeHtml(file.type || "")}"
+                        aria-label="${escapeHtml(window.SagipLanguage.format("Play {file}", { file: file.name }))}"
+                        data-no-translate>
+
+                        <video
+                            class="media-video-thumbnail"
+                            data-video-thumbnail-id="${escapeHtml(file.id)}"
+                            muted
+                            playsinline
+                            preload="metadata">
+                        </video>
+
+                        <span class="video-play-icon" aria-hidden="true">
+                            ▶
+                        </span>
+
+                    </button>
+                `).join("");
+
+                attachmentList.querySelectorAll("[data-video-thumbnail-id]")
+                    .forEach(async video => {
+
+                        try {
+
+                            const blob = await fetchAttachmentBlob(video.dataset.videoThumbnailId);
+
+                            if (!video.isConnected) return;
+
+                            const videoUrl = URL.createObjectURL(blob);
+
+                            mediaPreviewUrls.push(videoUrl);
+
+                            video.src = videoUrl;
+
+                        } catch (error) {
+
+                            if (video.isConnected) {
+                                video.classList.add("thumbnail-error");
+                            }
+                        }
+                    });
+
+                return;
+            }
+
+            // FILE LIST
+            attachmentList.innerHTML = shown.map(file => `
+                <button
+                    type="button"
+                    class="attachment-download"
+                    data-attachment-id="${escapeHtml(file.id)}"
+                    data-file-name="${escapeHtml(file.name)}"
+                    data-file-type="${escapeHtml(file.type || "")}">
+
+                    <span aria-hidden="true">FILE</span>
+
+                    <span>
+                        <strong data-no-translate>${escapeHtml(file.name)}</strong>
+                        <small>${escapeHtml(file.type || "File")}</small>
+                    </span>
+
+                </button>
+            `).join("");
+        }
+
+        // LOAD CONVERSATION
+        let refreshingMessages = false;
+
+        async function fetchConversationMessages() {
+            const response = await SagipApi.request(
+                "/api/reports/" + encodeURIComponent(reportId) + "/messages",
+                { requireSession: true }
+            );
+            const result = await readApiJson(response, "Unable to load report messages.");
+            if (!response.ok || !result.success || !Array.isArray(result.messages)) {
+                throw new Error(result.message || "Unable to load report messages.");
+            }
+
+            document.dispatchEvent(new Event("sagip:read-update"));
+            return result.messages.filter(item => item.senderRole === "resident" || item.senderRole === "dispatch");
+        }
+
+        async function refreshMessages() {
+            if (!/^\d+$/.test(reportId || "") || refreshingMessages || sendingMessage) return;
+
+            refreshingMessages = true;
+            const previousMessages = conversationMessages;
+            const previousReport = activeReport;
+            const version = sendVersion;
+            try {
+                const report = await fetchConversationReport();
+                const messages = await fetchConversationMessages();
+                if (sendingMessage || version !== sendVersion || activeReport !== previousReport ||
+                    conversationMessages !== previousMessages) return;
+
+                const messagesChanged = !previousReport ||
+                    JSON.stringify(messages) !== JSON.stringify(previousMessages);
+                if (!messagesChanged && JSON.stringify(report) === JSON.stringify(previousReport)) return;
+
+                const scrollTop = thread.scrollTop;
+                const atBottom = !previousReport ||
+                    thread.scrollHeight - thread.clientHeight - scrollTop < 32;
+
+                mediaNeedsRender ||= JSON.stringify(activeAttachments) !== JSON.stringify(report.media || []);
+                setConversationReport(report, messages);
+                conversationMessages = messages;
+                if (messagesChanged) {
+                    renderConversation(messages, atBottom);
+                    if (!atBottom) thread.scrollTop = scrollTop;
+                }
+                if (!mediaScreen.hidden && mediaNeedsRender) renderAttachments();
+            } catch (error) {
+                if (!activeReport) thread.textContent = error.message || "Unable to load conversation.";
+                console.warn("Unable to refresh conversation.", error);
+            } finally {
+                refreshingMessages = false;
+            }
+        }
+
+        async function fetchConversationReport() {
+            const response = await SagipApi.request(
+                `/api/reports/${encodeURIComponent(reportId)}`,
+                { requireSession: true }
+            );
+            const result = await readApiJson(response, "Unable to load report details.");
+            if (!response.ok || !result.success) throw new Error(result.message || "Unable to load report.");
+            return result.report;
+        }
+
+        function setConversationReport(report, messages = []) {
+            activeReport = report;
+            activeAttachments = Array.isArray(report.media) ? report.media : [];
+
+            const latestDispatcherMessage = messages.findLast(
+                item =>
+                    item.senderRole === "dispatch" &&
+                    item.dispatcherName?.trim()
+            );
+
+            const header = document.getElementById("conversation-reference");
+            header.dataset.noTranslate = "";
+            header.textContent = SagipApi.dispatcherName(latestDispatcherMessage?.dispatcherName || report.dispatcherName);
+
+            const mediaReference = document.getElementById("media-report-reference");
+            mediaReference.toggleAttribute("data-no-translate", Boolean(report.reference));
+            mediaReference.textContent = report.reference || "Report media and files";
+        }
+
+        // SELECTED FILES
+        function renderSelectedFiles() {
+
+            const container = document.getElementById("selected-attachments");
+
+            selectedPreviewUrls.forEach(url => URL.revokeObjectURL(url));
+            selectedPreviewUrls = [];
+
+            container.replaceChildren();
+
+            container.hidden = selectedFiles.length === 0;
+
+            selectedFiles.forEach((file, index) => {
+
+                const chip = document.createElement("div");
+
+                chip.className = "selected-attachment-chip";
+
+                if (file.type.startsWith("image/")) {
+
+                    const image = document.createElement("img");
+
+                    image.alt = "";
+                    image.src = URL.createObjectURL(file);
+
+                    selectedPreviewUrls.push(image.src);
+
+                    chip.append(image);
+                }
+
+                const filename = document.createElement("span");
+
+                filename.dataset.noTranslate = "";
+                filename.textContent = file.name;
+
+                chip.append(filename);
+
+                const remove = document.createElement("button");
+
+                remove.type = "button";
+                remove.className = "remove-selected-attachment";
+                remove.dataset.noTranslate = "";
+                remove.setAttribute("aria-label", window.SagipLanguage.format("Remove {file}", { file: file.name }));
+                remove.textContent = "\u00d7";
+
+                remove.addEventListener("click", () => {
+
+                    selectedFiles = selectedFiles.filter(
+                        (_, itemIndex) => itemIndex !== index
+                    );
+
+                    renderSelectedFiles();
+                });
+
+                chip.append(remove);
+
+                container.append(chip);
+            });
+        }
+
+        function queueFiles(fileList) {
+
+            const incoming = Array.from(fileList || []);
+
+            if (selectedFiles.length + incoming.length > 5) {
+                alert(window.SagipLanguage.translate("You can attach up to five files per message."));
+                return;
+            }
+
+            if (!attachmentsFit(incoming)) return;
+
+            selectedFiles = [...selectedFiles, ...incoming];
+
+            renderSelectedFiles();
+        }
+
+        function attachmentsFit(files) {
+            if (files.every(file => file.size <= 10 * 1024 * 1024)) return true;
+            alert(window.SagipLanguage.translate("Each attachment must be 10 MB or smaller."));
+            return false;
+        }
+
+        // OPEN ATTACHMENT
+        let previewRequest = 0;
+
+        async function openAttachment(attachmentId, filename, mimeType) {
+            const isImage = mimeType.startsWith("image/");
+            const isVideo = mimeType.startsWith("video/");
+            const request = isImage || isVideo ? ++previewRequest : null;
+
+            try {
+                const blob = await fetchAttachmentBlob(attachmentId);
+                if (request !== null && request !== previewRequest) return;
+                const blobUrl = URL.createObjectURL(blob);
+
+                if (request === null) {
+                    const link = document.createElement("a");
+                    link.href = blobUrl;
+                    link.download = filename || "attachment";
+                    link.click();
+                    setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+                    return;
+                }
+
+                const dialog = document.getElementById("attachment-preview");
+                const image = document.getElementById("attachment-preview-image");
+                const video = document.getElementById("attachment-preview-video");
+                video.pause();
+                image.removeAttribute("src");
+                video.removeAttribute("src");
+                if (attachmentPreviewUrl) URL.revokeObjectURL(attachmentPreviewUrl);
+
+                attachmentPreviewUrl = blobUrl;
+                image.hidden = !isImage;
+                video.hidden = !isVideo;
+                (isImage ? image : video).src = blobUrl;
+                if (!dialog.open) dialog.showModal();
+            } catch (error) {
+                alert(window.SagipLanguage.translate(error.message || "Unable to open this attachment."));
+            }
+        }
+
+        // HEADER BUTTONS
+        document.getElementById("back-to-complaints")
+            .addEventListener("click", () => {
+                location.href = "index.html";
+            });
+
+        function openReportMedia() {
+            if (activeReport && mediaNeedsRender) renderAttachments();
+
+            mediaScreen.hidden = false;
+
+            document.body.classList.add("media-screen-open");
+        }
+
+        document.getElementById("open-report-media-info")
+            .addEventListener("click", openReportMedia);
+
+        document.getElementById("close-report-media")
+            .addEventListener("click", () => {
+
+                mediaScreen.hidden = true;
+
+                document.body.classList.remove("media-screen-open");
+            });
+
+        // ATTACHMENT INPUTS
+        document.getElementById("composer-media-button")
+            .addEventListener("click", () => {
+                document.getElementById("attachment-input").click();
+            });
+
+        document.getElementById("camera-button")
+            .addEventListener("click", () => {
+                document.getElementById("camera-input").click();
+            });
+
+        function sendPickedFiles(event) {
+            const files = Array.from(event.currentTarget.files);
+            event.currentTarget.value = "";
+
+            if (files.length > 5) {
+                alert(window.SagipLanguage.translate("You can attach up to five files per message."));
+                return;
+            }
+
+            if (files.length && attachmentsFit(files)) void sendMessage(files);
+        }
+
+        document.getElementById("attachment-input")
+            .addEventListener("change", sendPickedFiles);
+
+        document.getElementById("camera-input")
+            .addEventListener("change", sendPickedFiles);
+
+        // MEDIA SEARCH
+        document.getElementById("media-search-input")
+            .addEventListener("input", renderAttachments);
+
+        // MEDIA TABS
+        document.querySelectorAll("[data-media-tab]")
+            .forEach(button => {
+
+                button.addEventListener("click", () => {
+
+                    attachmentTab = button.dataset.mediaTab;
+
+                    attachmentFilter =
+                        attachmentTab === "media" ? "image" : "all";
+
+                    document.querySelector(".media-filters").hidden =
+                        attachmentTab === "files";
+
+                    document.querySelectorAll("[data-media-tab]")
+                        .forEach(item => {
+
+                            const selected = item === button;
+
+                            item.classList.toggle("is-active", selected);
+
+                            item.setAttribute(
+                                "aria-selected",
+                                String(selected)
+                            );
+                        });
+
+                    document.querySelectorAll("[data-media-filter]")
+                        .forEach(item => {
+                            item.classList.toggle(
+                                "is-active",
+                                item.dataset.mediaFilter === "image"
+                            );
+                        });
+
+                    renderAttachments();
+                });
+            });
+
+        // MEDIA FILTERS
+        document.querySelectorAll("[data-media-filter]")
+            .forEach(button => {
+
+                button.addEventListener("click", () => {
+
+                    attachmentFilter = button.dataset.mediaFilter;
+
+                    document.querySelectorAll("[data-media-filter]")
+                        .forEach(item => {
+                            item.classList.toggle(
+                                "is-active",
+                                item === button
+                            );
+                        });
+
+                    renderAttachments();
+                });
+            });
+
+        // ATTACHMENT CLICK HANDLER
+        async function handleAttachmentClick(event) {
+
+            const button = event.target.closest("[data-attachment-id]");
+
+            if (!button) return;
+
+            await openAttachment(
+                button.dataset.attachmentId,
+                button.dataset.fileName,
+                button.dataset.fileType || ""
+            );
+        }
+
+        attachmentList.addEventListener("click", handleAttachmentClick);
+
+        thread.addEventListener("click", handleAttachmentClick);
+
+        // CLOSE ATTACHMENT PREVIEW
+        document.getElementById("close-attachment-preview")
+            .addEventListener("click", () => {
+                document.getElementById("attachment-preview").close();
+            });
+
+        document.getElementById("attachment-preview")
+            .addEventListener("close", event => {
+                if (event.currentTarget.open) return;
+                previewRequest++;
+                document.getElementById("attachment-preview-image").removeAttribute("src");
+                const video = document.getElementById("attachment-preview-video");
+                video.pause();
+                video.removeAttribute("src");
+
+                if (attachmentPreviewUrl) {
+                    URL.revokeObjectURL(attachmentPreviewUrl);
+                }
+
+                attachmentPreviewUrl = null;
+            });
+
+        // SEND MESSAGE
+        async function sendMessage(pickedFiles) {
+            const input = document.getElementById("message-input");
+            const button = document.getElementById("send-message-button");
+
+            const draft = input.value;
+            const message = pickedFiles ? "" : draft.trim();
+            const files = pickedFiles || selectedFiles.slice();
+
+            if (sendingMessage || !activeReport) {
+                if (pickedFiles) queueFiles(files);
+                return;
+            }
+
+            if (!message && files.length === 0) return;
+
+            sendingMessage = true;
+            sendVersion++;
+            button.disabled = true;
+
+            try {
+
+                let body = JSON.stringify({ message });
+
+                if (files.length) {
+
+                    body = new FormData();
+
+                    if (message) {
+                        body.append("message", message);
+                    }
+
+                    files.forEach(file => {
+                        body.append("attachments", file, file.name);
+                    });
+                }
+
+                const response = await SagipApi.request(
+                    `/api/reports/${encodeURIComponent(reportId)}/messages`,
+                    {
+                        method: "POST",
+                        body
+                    }
+                );
+
+                const result = await readApiJson(
+                    response,
+                    "Unable to send your message."
+                );
+
+                if (!response.ok || !result.success) {
+                    throw new Error(
+                        result.message || "Unable to send your message."
+                    );
+                }
+
+                if (!pickedFiles) {
+                    if (input.value === draft) input.value = "";
+                    selectedFiles = selectedFiles.filter(file => !files.includes(file));
+                    renderSelectedFiles();
+                }
+
+
+
+            } catch (error) {
+
+                if (pickedFiles) queueFiles(files);
+                alert(window.SagipLanguage.translate(error.message || "Unable to send your message."));
+
+            } finally {
+
+                sendingMessage = false;
+                button.disabled = false;
+                void refreshConversation?.();
+            }
+        }
+
+        document.getElementById("message-form")
+            .addEventListener("submit", event => {
+                event.preventDefault();
+                void sendMessage();
+            });
+
+        // DELETE CONFIRMATION
+        function showDeleteConfirmation() {
+
+            deleteOverlay.hidden = false;
+
+            deleteOverlay.style.display = "flex";
+
+            document.getElementById("cancel-delete-report").focus();
+        }
+
+        const conversationMenu = document.getElementById("conversation-options-menu");
+
+        document.getElementById("conversation-menu-button")
+            .addEventListener("click", () => {
+
+                conversationMenu.hidden = !conversationMenu.hidden;
+            });
+
+        document.getElementById("open-delete-confirmation")
+            .addEventListener("click", () => {
+
+                conversationMenu.hidden = true;
+
+                showDeleteConfirmation();
+            });
+
+        document.getElementById("cancel-delete-report")
+            .addEventListener("click", () => {
+
+                deleteOverlay.hidden = true;
+            });
+
+        deleteOverlay.addEventListener("click", event => {
+
+            if (event.target === deleteOverlay) {
+                deleteOverlay.hidden = true;
+            }
+        });
+
+        // CONFIRM DELETE
+        document.getElementById("confirm-delete-report")
+            .addEventListener("click", async event => {
+
+                const button = event.currentTarget;
+
+                button.disabled = true;
+
+                try {
+
+                    const response = await SagipApi.request(
+                        `/api/reports/${encodeURIComponent(reportId)}`,
+                        {
+                            method: "DELETE",
+                            requireSession: true
+                        }
+                    );
+
+                    const result = await readApiJson(
+                        response,
+                        "Unable to remove report."
+                    );
+
+                    if (!response.ok || !result.success) {
+                        throw new Error(
+                            result.message || "Unable to remove report."
+                        );
+                    }
+
+                    location.replace("index.html");
+
+                } catch (error) {
+
+                    alert(window.SagipLanguage.translate(error.message || "Unable to remove report."));
+
+                    button.disabled = false;
+                }
+            });
+
+        // CLEAN UP OBJECT URLS
+        window.addEventListener("pagehide", event => {
+            if (event.persisted) return;
+            attachmentBlobs.clear();
+
+            conversationPreviewUrls.forEach(url =>
+                URL.revokeObjectURL(url)
+            );
+
+            selectedPreviewUrls.forEach(url => URL.revokeObjectURL(url));
+
+            mediaPreviewUrls.forEach(url => URL.revokeObjectURL(url));
+
+            if (attachmentPreviewUrl) {
+                URL.revokeObjectURL(attachmentPreviewUrl);
+            }
+        });
+
+        document.addEventListener("sagip:language-change", () => {
+            if (selectedFiles.length) renderSelectedFiles();
+            if (!mediaScreen.hidden && activeReport) renderAttachments();
+        });
+
+        // INITIAL LOAD
+        const viewport = window.visualViewport;
+        if (viewport) {
+            const resizeChat = () => {
+                if (viewport.scale === 1) {
+                    document.body.style.setProperty(
+                        "--chat-viewport-height", viewport.height + "px"
+                    );
+                }
+            };
+            viewport.addEventListener("resize", resizeChat);
+            resizeChat();
+        }
+
+        if (/^\d+$/.test(reportId || "")) {
+            refreshConversation = SagipApi.pollVisible(refreshMessages);
+        } else {
+            thread.textContent = "Invalid report reference.";
+        }
+
+    </script>
+
+</body>
+</html>

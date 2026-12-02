@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">SAGIP LOKAL</string>
+    <string name="title_activity_main">SAGIP LOKAL</string>
+    <string name="package_name">com.sagiplokal.resident</string>
+    <string name="custom_url_scheme">com.sagiplokal.resident</string>
+</resources>

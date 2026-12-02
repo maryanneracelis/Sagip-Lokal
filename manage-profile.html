@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <meta name="theme-color" content="#ffffff">
+
+    <title>SAGIP LOKAL - Manage Profile</title>
+
+    <link rel="preconnect"
+          href="https://fonts.googleapis.com">
+
+    <link rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossorigin>
+
+    <link href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;500;600;700;800;900&display=swap"
+          rel="stylesheet">
+
+    <link rel="stylesheet" href="manage-profile.css">
+    <link rel="stylesheet" href="interaction.css">
+</head>
+
+<body data-require-auth="true">
+
+    <main class="manage-profile-page">
+
+        <!-- Header -->
+        <header class="manage-profile-header">
+
+            <a href="menu.html"
+            class="back-button round-back-arrow"
+            aria-label="Back to Profile">
+
+                <svg class="back-arrow-glyph" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M19 12H5m7 7-7-7 7-7"/>
+                </svg>
+
+            </a>
+
+            <h1>Manage Profile</h1>
+
+        </header>
+
+        <section class="manage-profile-content">
+
+            <!-- Currently logged-in account -->
+            <h2 class="section-label">Current account</h2>
+
+            <div class="current-account">
+
+                <img
+                    src="./images/User.png"
+                    alt="Profile picture"
+                    class="account-image"
+                >
+
+                <div class="account-information">
+
+                    <h3 id="account-name"
+                        aria-live="polite">
+                        Loading account...
+                    </h3>
+
+                    <p id="account-status">
+                        Please wait
+                    </p>
+
+                </div>
+
+                <svg class="account-check"
+                     id="account-check"
+                     viewBox="0 0 24 24"
+                     aria-label="Currently signed in"
+                     hidden>
+
+                    <path d="m5 12 5 5L20 7"/>
+
+                </svg>
+
+            </div>
+
+            <!-- Other accounts -->
+            <section class="other-accounts">
+
+                <h2 class="section-label">
+                    Other accounts
+                </h2>
+
+                <a href="switch-login.html"
+                   class="add-account-button">
+
+                    <span class="add-account-icon">
+
+                        <svg viewBox="0 0 24 24"
+                             aria-hidden="true">
+
+                            <path d="M12 5v14M5 12h14"/>
+
+                        </svg>
+
+                    </span>
+
+                    <span>
+                        Log into another account
+                    </span>
+
+                </a>
+
+            </section>
+
+        </section>
+
+    </main>
+
+    <script src="api.js"></script>
+    <script src="settings-language.js"></script>
+
+    <script>
+        document.addEventListener(
+            "DOMContentLoaded",
+            async function () {
+
+                const accountName =
+                    document.getElementById("account-name");
+
+                const accountStatus =
+                    document.getElementById("account-status");
+
+                const accountCheck =
+                    document.getElementById("account-check");
+
+                try {
+
+                    const response =
+                        await window.SagipApi.request(
+                            "/api/auth/me",
+                            { requireSession: true }
+                        );
+
+                    const result = await response.json();
+
+                    if (
+                        !response.ok ||
+                        !result.success ||
+                        !result.user
+                    ) {
+                        throw new Error(
+                            "Unable to retrieve account."
+                        );
+                    }
+
+                    const user = result.user;
+
+                    const fullName = [
+                        user.firstName,
+                        user.lastName
+                    ].filter(Boolean).join(" ");
+
+                    accountName.toggleAttribute("data-no-translate", Boolean(fullName));
+                    accountName.textContent =
+                        fullName || "Resident";
+
+                    accountStatus.textContent =
+                        "Signed in";
+
+                    accountCheck.hidden = false;
+
+                } catch (error) {
+
+                    console.error(
+                        "Profile loading error:",
+                        error
+                    );
+
+                    accountName.textContent =
+                        "Unable to load account";
+
+                    accountStatus.textContent =
+                        "Please try again.";
+
+                    accountCheck.hidden = true;
+
+                }
+
+            }
+        );
+    </script>
+
+</body>
+</html>

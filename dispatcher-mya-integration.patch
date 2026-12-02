@@ -1,0 +1,545 @@
+--- a/server/server.js
++++ b/server/server.js
+@@ -1309,15 +1309,23 @@
+     const report = found.rows[0];
+ 
+     const { rows } = await pool.query(
+-      `SELECT id, sender_role, sender_name, message, attachment_id, created_at
+-       FROM public.report_messages
+-       WHERE report_id = $1
+-       ORDER BY created_at, id
++      `SELECT m.id, m.sender_role, m.sender_name, m.message, m.attachment_id, m.created_at,
++              a.original_name AS attachment_name, a.mime_type AS attachment_type,
++              m.sender_role = 'dispatch' AND EXISTS (
++                SELECT 1
++                FROM public.report_message_reads rd
++                JOIN public.reports r ON r.id = m.report_id AND r.resident_id = rd.user_id
++                WHERE rd.message_id = m.id
++              ) AS read_by_resident
++       FROM public.report_messages m
++       LEFT JOIN public.report_attachments a ON a.id = m.attachment_id AND a.report_id = m.report_id
++       WHERE m.report_id = $1
++       ORDER BY m.created_at DESC, m.id DESC
+        LIMIT 500`,
+       [report.id]
+     );
+ 
+-    const list = rows.map(m => ({
++    const list = rows.reverse().map(m => ({
+       id: m.id,
+       from: m.sender_role === "resident" ? "resident" : "officer",
+       // the resident's name, or the name of the dispatcher who wrote it
+@@ -1325,6 +1333,9 @@
+       text: m.message,
+       attachment: m.attachment_id != null,
+       attachmentId: m.attachment_id,
++      attachmentName: m.attachment_name,
++      attachmentType: m.attachment_type,
++      readByResident: m.read_by_resident,
+       at: new Date(m.created_at).getTime()
+     }));
+ 
+@@ -1478,8 +1489,20 @@
+ });
+ 
+ // =====================================================
+-// CHAT PHOTOS (report_attachments)
+-// =====================================================
++// CHAT ATTACHMENTS (report_attachments)
++// =====================================================
++
++const CHAT_ATTACHMENT_TYPES = [
++  "image/jpeg", "image/png", "image/gif", "image/webp",
++  "video/mp4", "video/webm", "video/quicktime",
++  "application/pdf", "application/msword",
++  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
++  "application/vnd.ms-excel",
++  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
++  "application/vnd.ms-powerpoint",
++  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
++  "text/plain", "text/csv", "application/zip", "application/x-zip-compressed"
++];
+ 
+ // check the first bytes, so only real images are stored
+ function looksLikeImage(buf, mime) {
+@@ -1493,35 +1516,42 @@
+   return false;
+ }
+ 
+-// show a photo (the dashboard loads it with the login header)
++// The authentication middleware above protects all attachment requests.
+ app.get("/api/attachments/:id", async (req, res) => {
+   try {
+     const id = Number(req.params.id);
+ 
+-    if (!Number.isInteger(id) || id < 1) {
+-      return res.status(400).json({ ok: false, error: "Invalid photo." });
++    if (!Number.isSafeInteger(id) || id < 1) {
++      return res.status(400).json({ ok: false, error: "Invalid attachment." });
+     }
+ 
+     const { rows } = await pool.query(
+-      "SELECT mime_type, file_data FROM public.report_attachments WHERE id = $1",
++      `SELECT a.original_name, a.mime_type, a.file_data
++       FROM public.report_attachments a
++       JOIN public.reports r ON r.id = a.report_id
++       WHERE a.id = $1 AND r.deleted_at IS NULL`,
+       [id]
+     );
+ 
+-    if (rows.length === 0) {
+-      return res.status(404).json({ ok: false, error: "Photo not found." });
+-    }
+-
+-    if (!/^image\/(jpeg|png|gif|webp)$/.test(rows[0].mime_type)) {
+-      return res.status(415).json({ ok: false, error: "This file is not a photo." });
+-    }
+-
++    const file = rows[0];
++    if (!file) {
++      return res.status(404).json({ ok: false, error: "Attachment not found." });
++    }
++
++    if (!CHAT_ATTACHMENT_TYPES.includes(file.mime_type)) {
++      return res.status(415).json({ ok: false, error: "Unsupported attachment type." });
++    }
++
++    if (!/^(image|video)\//.test(file.mime_type)) {
++      res.attachment(file.original_name);
++    }
+     res.set({
+-      "Content-Type": rows[0].mime_type,
+-      "Cache-Control": "private, max-age=3600",
++      "Content-Type": file.mime_type,
++      "Cache-Control": "private, no-store",
+       "X-Content-Type-Options": "nosniff"
+     });
+ 
+-    res.send(rows[0].file_data);
++    res.send(file.file_data);
+ 
+   } catch (e) {
+     console.error("Load photo error:", e.message);
+@@ -1531,8 +1561,8 @@
+ 
+ // send a photo to the resident (the photo is the request body)
+ app.post(
+-  "/api/threads/:reference/photo",
+-  express.raw({ type: ["image/jpeg", "image/png", "image/gif", "image/webp"], limit: "5mb" }),
++  ["/api/threads/:reference/photo", "/api/threads/:reference/attachment"],
++  express.raw({ type: CHAT_ATTACHMENT_TYPES, limit: "10mb" }),
+   async (req, res) => {
+     let client;
+ 
+@@ -1540,15 +1570,20 @@
+       const file = req.body;
+       const mime = String(req.headers["content-type"] || "").split(";")[0].trim();
+ 
+-      if (!Buffer.isBuffer(file) || file.length === 0 || !looksLikeImage(file, mime)) {
++      const photoOnly = req.path.endsWith("/photo");
++      const isImage = mime.startsWith("image/");
++      if (!Buffer.isBuffer(file) || file.length === 0 ||
++          !CHAT_ATTACHMENT_TYPES.includes(mime) ||
++          (isImage && !looksLikeImage(file, mime)) ||
++          (photoOnly && (!isImage || file.length > 5 * 1024 * 1024))) {
+         return res.status(400).json({
+           ok: false,
+-          error: "Send a JPEG, PNG, GIF or WebP photo (up to 5 MB)."
++          error: "Choose a supported attachment within the upload limit."
+         });
+       }
+ 
+-      const name = String(req.query.name || "photo").slice(0, 120);
+-      const caption = String(req.query.caption || "").trim().slice(0, 2000) || "📷 Photo";
++      const name = path.basename(String(req.query.name || "attachment")).slice(0, 120);
++      const caption = String(req.query.caption || "").trim().slice(0, 2000) || "Attachment: " + name;
+ 
+       client = await pool.connect();
+       await client.query("BEGIN");
+--- a/CDRMS---SagipLokal-Application-System/script.js
++++ b/CDRMS---SagipLokal-Application-System/script.js
+@@ -52,7 +52,7 @@
+ 
+     const data = await res.json().catch(() => ({}));
+ 
+-    if (res.status === 413) throw new Error("The photo is too large. The limit is 5 MB.");
++    if (res.status === 413) throw new Error("The attachment is too large. The limit is 10 MB.");
+ 
+     if (!res.ok) throw new Error(data.error || "API error " + res.status);
+ 
+@@ -332,6 +332,9 @@
+             sender: m.sender,
+             text: m.text,
+             attachmentId: m.attachmentId,
++            attachmentName: m.attachmentName,
++            attachmentType: m.attachmentType,
++            readByResident: m.readByResident,
+             time: chatTime(m.at)
+         }));
+ 
+@@ -348,10 +351,10 @@
+ 
+     },
+ 
+-    async sendPhoto(threadId, file, caption = "") {
++    async sendAttachment(threadId, file, caption = "") {
+ 
+         const saved = await api(
+-            "/threads/" + encodeURIComponent(threadId) + "/photo" +
++            "/threads/" + encodeURIComponent(threadId) + "/attachment" +
+             "?name=" + encodeURIComponent(file.name || "photo") +
+             "&caption=" + encodeURIComponent(caption),
+             { method: "POST", headers: { "Content-Type": file.type }, body: file }
+@@ -3368,13 +3371,18 @@
+ 
+ }
+ 
+-// photos already downloaded in this session (photo id -> address)
++// Cache object URLs by attachment ID while the dashboard is open.
+ const chatImages = new Map();
++window.addEventListener("pagehide", event => {
++    if (event.persisted) return;
++    for (const url of chatImages.values()) URL.revokeObjectURL(url);
++    chatImages.clear();
++});
+ 
+ // load the photos of the open conversation (they need the login header)
+ async function hydrateChatImages() {
+ 
+-    const images = [...document.querySelectorAll("#chatMessages img[data-attachment]")];
++    const images = [...document.querySelectorAll("#chatMessages [data-attachment]")];
+ 
+     for (const img of images) {
+ 
+@@ -3389,14 +3397,16 @@
+ 
+             const url = chatImages.get(id);
+ 
+-            img.onload = () => {
+-                const box = document.getElementById("chatMessages");
+-                if (box) box.scrollTop = box.scrollHeight;
+-            };
+-
+-            img.src = url;
+-            img.style.cursor = "pointer";
+-            img.onclick = () => window.open(url, "_blank");
++            if (!img.isConnected) continue;
++            if (img instanceof HTMLAnchorElement) {
++                img.href = url;
++            } else {
++                img.src = url;
++                if (img instanceof HTMLImageElement) {
++                    img.style.cursor = "pointer";
++                    img.onclick = () => window.open(url, "_blank", "noopener");
++                }
++            }
+ 
+         } catch (error) {
+ 
+@@ -3409,6 +3419,19 @@
+ 
+     }
+ 
++}
++
++function chatAttachment(message) {
++    if (!message.attachmentId || !message.attachmentType) return "";
++    const id = escapeHtml(message.attachmentId);
++    const name = escapeHtml(message.attachmentName || "Attachment");
++    if (message.attachmentType.startsWith("image/")) {
++        return `<img class="chat-image" data-attachment="${id}" alt="${name}">`;
++    }
++    if (message.attachmentType.startsWith("video/")) {
++        return `<video class="chat-image" data-attachment="${id}" controls playsinline preload="metadata"></video>`;
++    }
++    return `<a data-attachment="${id}" download="${name}">${name}</a>`;
+ }
+ 
+ function messageBubble(m) {
+@@ -3420,13 +3443,14 @@
+             <div class="chat-bubble">
+                 <span class="chat-who">${escapeHtml(m.sender || (mine ? "Officer" : "Resident"))} <small>${escapeHtml(m.time)}</small></span>
+                 ${m.text ? `<span class="chat-text">${escapeHtml(m.text)}</span>` : ""}
+-                ${m.attachmentId ? `<img class="chat-image" data-attachment="${escapeHtml(m.attachmentId)}" alt="Photo">` : ""}
++                ${chatAttachment(m)}
++                ${mine && m.readByResident ? "<small>Seen</small>" : ""}
+             </div>
+         </div>`;
+ 
+ }
+ 
+-let chatShown = { thread: null, count: 0 };   // what the chat panel is showing now
++let chatShown = { thread: null, signature: "" };   // what the chat panel is showing now
+ 
+ async function openThread(threadId, keepScroll = false) {
+ 
+@@ -3467,7 +3491,13 @@
+     if (keepScroll && (panelState !== "chat" || currentThreadId !== threadId)) return;
+ 
+     // nothing new in the open conversation: leave the panel as it is
+-    if (keepScroll && chatShown.thread === threadId && chatShown.count === messages.length) return;
++    const signature = JSON.stringify(messages.map(item => [item.id, item.readByResident]));
++    if (keepScroll && chatShown.thread === threadId && chatShown.signature === signature) return;
++
++    const previousBox = document.getElementById("chatMessages");
++    const scrollTop = previousBox?.scrollTop || 0;
++    const atBottom = !keepScroll || !previousBox ||
++        previousBox.scrollHeight - previousBox.clientHeight - scrollTop < 32;
+ 
+     // keep what the officer was typing
+     const typing = document.getElementById("chatInput");
+@@ -3476,7 +3506,7 @@
+ 
+     panelState = "chat";
+     currentThreadId = threadId;
+-    chatShown = { thread: threadId, count: messages.length };
++    chatShown = { thread: threadId, signature };
+ 
+     sidePanelTitle.textContent = "Resident: " + thread.resident;
+     sidePanelBack.classList.remove("hidden");
+@@ -3496,15 +3526,15 @@
+             <div class="chat-composer">
+                 <input type="text" id="chatInput" placeholder="Message" autocomplete="off" maxlength="2000">
+                 <button type="button" id="chatSendBtn" class="chat-send">Send</button>
+-                <label class="chat-attach" title="Attach photo">
++                <label class="chat-attach" title="Attach file">
+                     🖼
+-                    <input type="file" id="chatFile" accept="image/*" hidden>
++                    <input type="file" id="chatFile" accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm,video/quicktime,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip" hidden>
+                 </label>
+             </div>
+         </div>`;
+ 
+     const box = document.getElementById("chatMessages");
+-    if (box) box.scrollTop = box.scrollHeight;
++    if (box) box.scrollTop = atBottom ? box.scrollHeight : scrollTop;
+ 
+     hydrateChatImages();
+ 
+@@ -3528,24 +3558,19 @@
+         event.target.value = "";
+ 
+         // the photo is saved in the database (report_attachments) and sent to the resident
+-        if (file) await sendChatPhoto(file);
++        if (file) await sendChatAttachment(file);
+ 
+     });
+ 
+ }
+ 
+ // send a photo; whatever is typed in the message box becomes its caption
+-async function sendChatPhoto(file) {
++async function sendChatAttachment(file) {
+ 
+     if (!currentThreadId) return;
+ 
+-    if (!/^image\/(jpeg|png|gif|webp)$/.test(file.type)) {
+-        showMessage("Photo not sent", "Please choose a JPEG, PNG, GIF or WebP photo.");
+-        return;
+-    }
+-
+-    if (file.size > 5 * 1024 * 1024) {
+-        showMessage("Photo not sent", "The photo is too large. The limit is 5 MB.");
++    if (file.size > 10 * 1024 * 1024) {
++        showMessage("File not sent", "The attachment limit is 10 MB.");
+         return;
+     }
+ 
+@@ -3553,12 +3578,12 @@
+     const caption = input ? input.value.trim() : "";
+ 
+     try {
+-        await SagipDB.sendPhoto(currentThreadId, file, caption);
++        await SagipDB.sendAttachment(currentThreadId, file, caption);
+     } catch (error) {
+ 
+         if (!error.expired) {
+-            console.error("Could not send the photo:", error);
+-            showMessage("Photo not sent", error.message);
++            console.error("Could not send the attachment:", error);
++            showMessage("File not sent", error.message);
+         }
+ 
+         return;
+@@ -4095,4 +4120,4 @@
+ 
+ // ==================================================
+ // END OF SAGIP LOKAL DISPATCHER SCRIPT
+-// ==================================================
+\ No newline at end of file
++// ==================================================
+--- a/server/schema.sql
++++ b/server/schema.sql
+@@ -1,8 +1,8 @@
+ -- =====================================================================
+ -- SAGIP LOKAL - DISPATCHER SYSTEM: ALL DATABASE CHANGES
+ -- =====================================================================
+--- Safe to run more than once (every statement uses IF NOT EXISTS).
+--- It only ADDS things: nothing that already exists is changed or deleted.
++-- Additive and repeatable. Run schema-statuses.sql separately after this file.
++-- This file leaves report status constraints and defaults to schema-statuses.sql.
+ --
+ -- Already applied on the branch "dispatcher-test".
+ -- To go live, run this whole file once on "production" (together with
+@@ -18,6 +18,9 @@
+ -- ---------------------------------------------------------------------
+ 
+ -- urgency shown on the dashboard (Emergency / Urgent / Non-Urgent)
++BEGIN;
++SET LOCAL lock_timeout = '5s';
++
+ ALTER TABLE reports
+     ADD COLUMN IF NOT EXISTS urgency VARCHAR(20) NOT NULL DEFAULT 'Non-Urgent';
+ 
+@@ -138,35 +141,5 @@
+     logged_by  BIGINT REFERENCES dispatchers(id),
+     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+ );
+--- =====================================================================
+--- SAGIP LOKAL - NEW REPORT STATUS WORDS
+--- =====================================================================
+--- Needed for: Escalate to Lupon, Out of Scope, and Close case.
+---
+--- WARNING: this CHANGES a rule on tables of the resident app
+--- (reports and report_status_history). Run it on "dispatcher-test" freely.
+--- On "production" run it ONLY after your co-member has approved it, and
+--- check that the resident app can show these three words:
+---     Escalated    - referred to the Lupon / Peace & Order Committee
+---     Out of Scope - the resident was told to contact PNP, BFP or RHU
+---     Closed       - closed by the dispatcher without being resolved
+---
+--- The five existing words stay exactly as they are.
+--- Safe to run twice.
+--- =====================================================================
+ 
+-ALTER TABLE reports DROP CONSTRAINT IF EXISTS reports_status_check;
+-ALTER TABLE reports ADD CONSTRAINT reports_status_check
+-    CHECK (status::text = ANY (ARRAY[
+-        'Submitted', 'Reviewed', 'Dispatched', 'On-Site', 'Resolved',
+-        'Escalated', 'Out of Scope', 'Closed'
+-    ]::text[]));
+-
+-ALTER TABLE report_status_history DROP CONSTRAINT IF EXISTS report_status_history_status_check;
+-ALTER TABLE report_status_history ADD CONSTRAINT report_status_history_status_check
+-    CHECK (status::text = ANY (ARRAY[
+-        'Submitted', 'Reviewed', 'Dispatched', 'On-Site', 'Resolved',
+-        'Escalated', 'Out of Scope', 'Closed'
+-    ]::text[]));
+-
+-    
+\ No newline at end of file
++COMMIT;
+--- a/server/schema-statuses.sql
++++ b/server/schema-statuses.sql
+@@ -1,92 +1,24 @@
+--- =====================================================================
+--- SAGIP LOKAL - NEW REPORT STATUS WORDS
+--- =====================================================================
+--- Needed for: Escalate to Lupon, Out of Scope, and Close case.
+---
+--- WARNING: this CHANGES a rule on tables of the resident app
+--- (reports and report_status_history). Run it on "dispatcher-test" freely.
+--- On "production" run it ONLY after your co-member has approved it, and
+--- check that the resident app can show these three words:
+---     Escalated    - referred to the Lupon / Peace & Order Committee
+---     Out of Scope - the resident was told to contact PNP, BFP or RHU
+---     Closed       - closed by the dispatcher without being resolved
+---
+--- The five existing words stay exactly as they are.
+--- Safe to run twice.
+--- =====================================================================
+-
+--- =====================================================
+--- SAGIP LOKAL - REPORT STATUS COMPATIBILITY MIGRATION
+--- =====================================================
+-
++-- Keep historic status values and allow the current dispatcher workflow.
++-- Apply after the dispatcher base schema. No report or history rows are rewritten.
+ BEGIN;
+-
+-
+--- REPORT STATUS CONSTRAINT
++SET LOCAL lock_timeout = '5s';
++SET LOCAL statement_timeout = '2min';
+ 
+ ALTER TABLE public.reports
+-DROP CONSTRAINT IF EXISTS reports_status_check;
+-
+-ALTER TABLE public.reports
+-ADD CONSTRAINT reports_status_check
+-
+-CHECK (
+-    status::text = ANY (
+-        ARRAY[
+-
+-            -- Existing resident statuses
+-
+-            'Received',
+-            'Under Review',
+-            'Pending',
+-
+-            -- Dispatcher statuses
+-
+-            'Submitted',
+-            'Reviewed',
+-            'Dispatched',
+-            'On-Site',
+-            'Resolved',
+-            'Escalated',
+-            'Out of Scope',
+-            'Closed'
+-
+-        ]::text[]
+-    )
+-);
+-
+-
+--- REPORT STATUS HISTORY CONSTRAINT
++    DROP CONSTRAINT IF EXISTS reports_status_check,
++    ADD CONSTRAINT reports_status_check CHECK (status IN (
++        'Received', 'Under Review', 'Pending',
++        'Submitted', 'Reviewed', 'Dispatched', 'On-Site', 'Resolved',
++        'Escalated', 'Out of Scope', 'Closed'
++    )),
++    ALTER COLUMN status SET DEFAULT 'Submitted';
+ 
+ ALTER TABLE public.report_status_history
+-DROP CONSTRAINT IF EXISTS report_status_history_status_check;
++    DROP CONSTRAINT IF EXISTS report_status_history_status_check,
++    ADD CONSTRAINT report_status_history_status_check CHECK (status IN (
++        'Received', 'Under Review', 'Pending',
++        'Submitted', 'Reviewed', 'Dispatched', 'On-Site', 'Resolved',
++        'Escalated', 'Out of Scope', 'Closed'
++    ));
+ 
+-ALTER TABLE public.report_status_history
+-ADD CONSTRAINT report_status_history_status_check
+-
+-CHECK (
+-    status::text = ANY (
+-        ARRAY[
+-
+-            -- Existing resident statuses
+-
+-            'Received',
+-            'Under Review',
+-            'Pending',
+-
+-            -- Dispatcher statuses
+-
+-            'Submitted',
+-            'Reviewed',
+-            'Dispatched',
+-            'On-Site',
+-            'Resolved',
+-            'Escalated',
+-            'Out of Scope',
+-            'Closed'
+-
+-        ]::text[]
+-    )
+-);
+-
+-COMMIT;
+\ No newline at end of file
++COMMIT;

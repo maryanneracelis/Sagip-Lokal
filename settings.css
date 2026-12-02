@@ -1,0 +1,953 @@
+/* =========================================
+   SAGIP LOKAL - SETTINGS
+========================================= */
+
+:root {
+    --red: #c91f2b;
+    --orange: #f4511e;
+    --gradient: linear-gradient(
+        100deg,
+        var(--orange),
+        var(--red)
+    );
+
+    --text: #111;
+    --muted: #777;
+    --border: #bcbcbc;
+
+    --page-width: 430px;
+    --gutter: 30px;
+    --normal-size: 15px;
+    --heading-size: 17px;
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+html,
+body {
+    width: 100%;
+    min-height: 100%;
+    overflow-x: hidden;
+}
+
+body.settings-screen {
+    font-family: "Albert Sans", sans-serif;
+    font-size: var(--normal-size);
+    color: var(--text);
+    background: #f3f3f3;
+    -webkit-tap-highlight-color: transparent;
+}
+
+button,
+input,
+select {
+    font: inherit;
+}
+
+button,
+a {
+    -webkit-tap-highlight-color: transparent;
+}
+
+button {
+    cursor: pointer;
+    color: inherit;
+}
+
+button:disabled {
+    opacity: 0.55;
+    cursor: wait;
+}
+
+a {
+    color: inherit;
+    text-decoration: none;
+}
+
+:focus-visible {
+    outline: 2px solid #585756;
+    outline-offset: 2px;
+}
+
+
+/* =========================================
+   SETTINGS PAGE LAYOUT
+========================================= */
+
+.settings-page {
+    position: relative;
+    width: 100%;
+    max-width: var(--page-width);
+    min-height: 100dvh;
+    margin: 0 auto;
+    background: #ffffff;
+    box-shadow: 0 0 24px #00000012;
+    overflow-x: hidden;
+}
+
+.settings-home {
+    min-height: 100dvh;
+    padding: 25px 0 30px;
+}
+
+
+/* SETTINGS HEADER */
+
+.settings-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 var(--gutter) 16px;
+}
+
+.settings-header h1 {
+    font-size: 25px;
+    font-weight: 700;
+    line-height: 1.25;
+}
+
+.settings-header .back-arrow {
+    --back-arrow-offset: -7.667px;
+}
+
+
+/* BACK ARROW */
+.back-arrow {
+    --back-arrow-color: #000;
+    --back-arrow-offset: -3.5px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 36px;
+    flex-shrink: 0;
+    border: none;
+    background: transparent;
+    padding: 0;
+}
+
+
+/* LOADING TEXT */
+#settings-loading {
+    text-align: center;
+    color: var(--muted);
+    padding: 36px var(--gutter);
+}
+
+.retry {
+    display: block;
+    width: 80%;
+    margin: 0 auto;
+}
+
+
+/*SETTINGS CONTENTS*/
+
+.settings-list {
+    padding-bottom: env(safe-area-inset-bottom);
+}
+
+.settings-group {
+    margin-bottom: 20px;
+}
+
+/* Section headings */
+
+.settings-group h2 {
+    padding: 8px var(--gutter);
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--red);
+}
+
+
+/* Settings rows */
+.settings-row {
+    position: relative;
+    width: 100%;
+    min-height: 51px;
+
+    display: flex;
+    align-items: center;
+    gap: 13px;
+
+    padding: 10px var(--gutter);
+
+    border: none;
+    border-radius: 0;
+
+    background: #ffffff;
+    text-align: left;
+
+    transition: background 0.12s;
+}
+
+/* Full-width hover and click effect */
+.settings-row:hover:not(:disabled) {
+    background: #eaeaea;
+}
+
+.settings-row:active:not(:disabled) {
+    background: #dedede;
+}
+
+
+/* SVG icons */
+.settings-row .setting-icon {
+    width: 25px;
+    height: 25px;
+    flex: 0 0 25px;
+}
+
+.setting-icon,
+.chevron {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* Normal text */
+.settings-row .row-label {
+    flex: 1;
+    min-width: 0;
+    font-size: 16px;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
+.settings-row .row-value {
+    flex: 0 1 auto;
+    max-width: 35%;
+    color: #777777;
+    text-align: right;
+    font-size: 16px;
+}
+
+/* Right arrow */
+.chevron {
+    flex: 0 0 15px;
+    width: 15px;
+    height: 15px;
+}
+
+/* Delete account text */
+.settings-row.danger {
+    color: var(--red);
+}
+
+
+/* NOTIFICATION SWITCHES */
+
+.settings-switch {
+    appearance: none;
+    -webkit-appearance: none;
+
+    position: relative;
+
+    flex: 0 0 39px;
+    width: 39px;
+    height: 23px;
+
+    border: none;
+    border-radius: 30px;
+
+    background: #bdbdbd;
+    cursor: pointer;
+
+    transition: background 0.15s;
+}
+
+.settings-switch::after {
+    content: "";
+
+    position: absolute;
+    top: 3px;
+    left: 3px;
+
+    width: 17px;
+    height: 17px;
+
+    border-radius: 50%;
+    background: #ffffff;
+
+    transition: transform 0.15s;
+}
+
+.settings-switch:checked {
+    background: var(--gradient);
+}
+
+.settings-switch:checked::after {
+    transform: translateX(16px);
+}
+
+
+/* SETTINGS FOOTER */
+
+.settings-footer {
+    text-align: center;
+    padding: 8px 28px 30px;
+}
+
+.settings-footer img {
+    display: block;
+    width: 160px;
+    max-width: 80%;
+    height: auto;
+    margin: 0 auto 9px;
+    transform: scale(1.08);
+}
+
+.settings-footer p {
+    font-size: 16px;
+    color: #777777;
+    line-height: 1.4;
+}
+
+.settings-footer p:first-of-type {
+    color: var(--red);
+}
+
+
+/* REUSABLE REGISTRATION-STYLE PAGE */
+
+/* Prevent the entire edit page from scrolling */
+
+html:has(#settings-edit:not([hidden])),
+body.settings-screen:has(#settings-edit:not([hidden])) {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+}
+
+/* Settings edit page */
+
+.settings-edit {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+    background: #ffffff;
+}
+
+/* Stationary background image */
+
+.register-banner {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 45dvh;
+    z-index: 0;
+    pointer-events: none;
+
+    background-image: linear-gradient(
+        to bottom,
+        rgba(226, 53, 65, 0.137) 0%,
+        rgba(220, 35, 47, 0.178) 35%,
+        rgba(255, 255, 255, 0.65) 72%,
+        #ffffff 100%
+    ),
+    url("./images/get-started.png");
+
+    background-repeat: no-repeat;
+    background-size: cover;
+    background-position: center top;
+}
+
+/* Scrollable white panel container */
+
+.settings-panel-scroll {
+    position: relative;
+    z-index: 1;
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+    padding-top: 30dvh;
+
+    overflow-y: auto;
+    overflow-x: hidden;
+
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    touch-action: pan-y;
+}
+
+.settings-panel-scroll::-webkit-scrollbar {
+    display: none;
+}
+
+/* White panel */
+
+.register-panel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+
+    width: 100%;
+    min-height: 70dvh;
+    margin: 0;
+    padding: 30px 45px;
+
+    background: #ffffff;
+    border-radius: 28px 28px 0 0;
+
+    box-sizing: border-box;
+    box-shadow: 0 -10px 25px 50px rgba(224, 224, 224, 0.384);
+}
+
+.register-panel > .back-arrow {
+    margin-left: -10px;
+}
+
+.register-form {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+}
+
+.register-form-content {
+    margin-top: 22px;
+    min-width: 0;
+    width: 100%;
+}
+
+
+/* Page headings */
+.register-form-content h2 {
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1.2;
+    color: #080808;
+}
+
+/* Page description */
+
+.register-form-content > p {
+    margin-top: 10px;
+    font-size: 15px;
+    line-height: 1.45;
+    color: #777777;
+}
+
+
+/* ACCOUNT INFORMATION FIELDS */
+
+.edit-fields {
+    display: grid;
+    gap: 16px;
+    margin-top: 24px;
+}
+
+.field {
+    display: grid;
+    gap: 7px;
+    min-width: 0;
+}
+
+.field label,
+#delete-label {
+    font-size: 15px;
+    font-weight: 500;
+    color: #111111;
+}
+
+.full-input,
+.passcode-input-wrapper,
+#delete-passcode {
+    width: 100%;
+    min-width: 0;
+    height: 45px;
+
+    border: 1.5px solid var(--border);
+    border-radius: 8px;
+
+    background: #ffffff;
+    color: #111111;
+
+    font-size: 15px;
+
+    outline: none;
+}
+
+.full-input,
+#delete-passcode {
+    padding: 0 13px;
+}
+
+.full-input::placeholder,
+.passcode-input-wrapper input::placeholder {
+    color: #999999;
+    opacity: 1;
+}
+
+
+/* Active input effect */
+
+.full-input:focus,
+.passcode-input-wrapper:focus-within,
+#delete-passcode:focus {
+    border-color: #bcbcbc;
+    outline: 2px solid #555555;
+    outline-offset: -1px;
+}
+
+
+/* Read-only fields */
+
+.full-input[readonly] {
+    background: #f7f7f7;
+    color: #666666;
+}
+
+
+/* Dropdown */
+
+select.full-input {
+    appearance: none;
+    padding-right: 35px;
+
+    background:
+        #ffffff
+        url("./images/dropdown.png")
+        no-repeat right 12px center / 13px auto;
+}
+
+
+/* =========================================
+   PASSCODE FIELDS
+========================================= */
+
+.passcode-input-wrapper {
+    display: flex;
+    align-items: center;
+}
+
+.passcode-input-wrapper input {
+    flex: 1;
+    width: 0;
+    min-width: 0;
+    height: 100%;
+
+    font: inherit;
+    padding: 0 13px;
+
+    background: transparent;
+    color: #111111;
+
+    border: none;
+    outline: none;
+}
+
+
+/* Eye icon */
+
+.passcode-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 44px;
+    height: 100%;
+    flex: 0 0 44px;
+
+    border: none;
+    background: transparent;
+
+    color: #888888;
+}
+
+.passcode-toggle svg {
+    width: 21px;
+    height: 21px;
+
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+}
+
+.passcode-toggle[aria-pressed="true"] {
+    color: var(--red);
+}
+
+
+/* =========================================
+   BUTTONS
+========================================= */
+
+.register-actions {
+    margin-top: -20px;
+    padding-top: 35px;
+    padding-bottom: env(safe-area-inset-bottom);
+}
+
+.primary-button,
+.secondary-button {
+    width: 100%;
+    min-height: 43px;
+
+    padding: 10px 14px;
+
+    border: none;
+    border-radius: 30px;
+
+    font-size: var(--normal-size);
+    font-weight: 500;
+
+    transition: filter 0.15s, transform 0.1s;
+}
+
+.primary-button {
+    background: var(--gradient);
+    color: #ffffff;
+}
+
+.secondary-button {
+    background: #e5e5e5;
+    color: #111111;
+}
+
+.primary-button:hover {
+    filter: brightness(0.85);
+}
+
+.secondary-button:hover {
+    background: #d9d9d9;
+}
+
+.primary-button:active,
+.secondary-button:active {
+    transform: scale(0.98);
+}
+
+
+/* Validation text */
+
+.form-message {
+    min-height: 18px;
+    color: var(--red) !important;
+    font-size: 15px;
+    line-height: 1.35;
+}
+
+
+/* =========================================
+   OTP VERIFICATION
+========================================= */
+
+.otp-boxes {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 7px;
+}
+
+.otp-digit {
+    min-width: 0;
+    width: 100%;
+    height: 43px;
+
+    border: 1.5px solid var(--border);
+    border-radius: 7px;
+
+    text-align: center;
+    font-size: 19px;
+    font-weight: 600;
+
+    outline: none;
+}
+
+.otp-digit:focus {
+    border-color: #555555;
+    outline: 1px solid #555555;
+}
+
+.otp-resend {
+    border: none;
+    background: none;
+
+    color: var(--red);
+    text-decoration: underline;
+    font-weight: 500;
+
+    padding: 4px 0;
+}
+
+.otp-instructions {
+    text-align: center;
+    color: #777777;
+    font-size: var(--normal-size);
+    line-height: 1.45;
+}
+
+
+/* =========================================
+   LANGUAGE SELECTION
+========================================= */
+
+.language-choices {
+    display: grid;
+    gap: 10px;
+}
+
+.language-choice {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+
+    padding: 13px;
+
+    border: 1.5px solid var(--border);
+    border-radius: 8px;
+
+    cursor: pointer;
+}
+
+.language-choice input {
+    accent-color: var(--red);
+}
+
+.language-choice:has(input:checked) {
+    border-color: var(--red);
+    color: var(--red);
+}
+
+
+/* PRIVACY, TERMS AND HELP POP-UPS
+   MISSION, VISION AND OBJECTIVE DESIGN */
+
+dialog {
+    color: var(--text);
+    font: inherit;
+}
+
+dialog::backdrop {
+    background: rgba(0, 0, 0, 0.55);
+}
+
+.info-card {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: calc(100% - 45px);
+    max-width: 365px;
+    height: min(480px, calc(100dvh - 48px));
+    max-height: calc(100dvh - 48px);
+    padding: 0;
+    border: 3px solid #b45c36;
+    border-radius: 20px;
+    overflow: hidden;
+    background: #ffffff;
+
+}
+
+.info-card[open] {
+    display: flex;
+    flex-direction: column;
+}
+
+.info-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-shrink: 0;
+    min-height: 55px;
+    padding: 16px 15px;
+    border-bottom: 3px solid #b45c36;
+}
+
+#settings-info .info-header .info-logo {
+    display: block;
+    width: 110px;
+    height: auto;
+    max-width: none;
+    max-height: none;
+    flex-shrink: 0;
+    object-fit: contain;
+}
+
+#info-label {
+    color: var(--red);
+    font-size: 15px;
+    font-weight: 900;
+    text-align: right;
+    overflow-wrap: anywhere;
+}
+
+.info-content {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 16px 19px;
+    scrollbar-width: none;
+}
+
+.info-item {
+    margin-bottom: 20px;
+}
+
+.info-item h3 {
+    color: #e84d20;
+    margin-bottom: 9px;
+    font-size: 15px;
+    font-weight: 800;
+}
+
+.info-item p {
+    font-size: var(--normal-size);
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.info-actions {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    flex-shrink: 0;
+    width: 100%;
+    min-height: 70px;
+
+    margin: 0;
+    padding: 10px 21px;
+
+    background: #ffffff;
+    z-index: 2;
+}
+
+#info-close {
+    width: 85%;
+    margin: 0;
+    position: static;
+    transform: none;
+    align-self: center;
+}
+
+
+/* =========================================
+   CUSTOM NOTICE MODAL
+========================================= */
+
+.app-alert-modal {
+    position: fixed;
+    inset: 0;
+
+    width: calc(100% - 48px);
+    max-width: 340px;
+    max-height: calc(100dvh - 40px);
+
+    overflow-y: auto;
+    scrollbar-width: none;
+
+    margin: auto;
+    padding: 26px 24px;
+
+    border: none;
+    border-radius: 22px;
+
+    text-align: center;
+
+
+    background: #ffffff;
+}
+
+.app-alert-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 55px;
+    height: 55px;
+
+    margin: 0 auto 15px;
+
+    border-radius: 50%;
+
+    background: #fff4d5;
+    color: #c49a00;
+
+    font-size: 32px;
+    font-weight: 700;
+}
+
+#app-alert-title {
+    margin: 0 0 12px;
+    font-size: var(--heading-size);
+    font-weight: 700;
+}
+
+#app-alert-message {
+    margin: 0 0 22px;
+    color: #555555;
+    font-size: var(--normal-size);
+    line-height: 1.5;
+}
+
+.alert-actions {
+    display: flex;
+    gap: 10px;
+}
+
+
+/* =========================================
+   DELETE ACCOUNT CONFIRMATION
+========================================= */
+
+#delete-form {
+    text-align: left;
+    margin-bottom: 12px;
+}
+
+#delete-passcode {
+    margin: 7px 0 12px;
+}
+
+.delete-check {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+
+    font-size: var(--normal-size);
+    line-height: 1.4;
+}
+
+.delete-check input {
+    margin-top: 3px;
+    accent-color: var(--red);
+}
+
+#delete-error {
+    margin-top: 10px;
+}
+
+
+/* Small mobile screens */
+
+@media (max-width: 360px) {
+
+    :root {
+        --gutter: 22px;
+    }
+
+    .register-panel {
+        padding-left: 30px;
+        padding-right: 30px;
+    }
+
+}

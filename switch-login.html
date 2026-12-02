@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <meta name="theme-color" content="#ffffff">
+
+    <title>SAGIP LOKAL - Log into Another Account</title>
+
+    <link rel="preconnect"
+          href="https://fonts.googleapis.com">
+
+    <link rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossorigin>
+
+    <link href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;500;600;700;800;900&display=swap"
+          rel="stylesheet">
+
+    <link rel="stylesheet" href="switch-login.css">
+    <link rel="stylesheet" href="interaction.css">
+</head>
+
+<body data-require-auth="true">
+
+    <main class="switch-login-page">
+
+        <!-- Close button -->
+        <header class="switch-login-header">
+
+            <a href="manage-profile.html"
+               class="close-button"
+               aria-label="Close">
+
+                <svg viewBox="0 0 24 24"
+                     aria-hidden="true">
+
+                    <path d="M6 6l12 12M18 6 6 18"/>
+
+                </svg>
+
+            </a>
+
+        </header>
+
+        <!-- Logo -->
+        <section class="switch-login-brand">
+
+            <img
+                src="./images/colored-logo.png"
+                alt="SAGIP LOKAL"
+                class="switch-login-logo"
+            >
+
+            <p class="switch-login-tagline">
+                Make your complaints and report easy.
+            </p>
+
+        </section>
+
+        <!-- Login fields -->
+        <form id="switch-login-form"
+              class="switch-login-form"
+              novalidate>
+
+            <!-- Verifying credentials -->
+            <p id="switch-login-message"
+               class="switch-login-message"
+               aria-live="polite">
+            </p>
+
+            <!-- Mobile number -->
+            <input
+                type="tel"
+                id="switch-mobile-number"
+                class="switch-input"
+                placeholder="Enter your mobile number"
+                aria-label="Mobile number"
+                inputmode="numeric"
+                autocomplete="username"
+                maxlength="11"
+                required
+            >
+
+            <!-- Passcode -->
+            <div class="switch-passcode-field">
+
+                <input
+                    type="password"
+                    id="switch-passcode"
+                    placeholder="Enter your 5-digit passcode"
+                    aria-label="Passcode"
+                    inputmode="numeric"
+                    autocomplete="current-password"
+                    maxlength="5"
+                    required
+                >
+
+                <button
+                    type="button"
+                    id="toggle-passcode"
+                    class="passcode-toggle"
+                    aria-label="Show passcode"
+                    aria-pressed="false"
+                >
+
+                    <svg viewBox="0 0 24 24"
+                         aria-hidden="true">
+
+                        <path d="M2 12s3.6-7 10-7
+                                 10 7 10 7-3.6 7-10 7
+                                 S2 12 2 12z"/>
+
+                        <circle cx="12" cy="12" r="3"/>
+
+                    </svg>
+
+                </button>
+
+            </div>
+
+            <!-- Login button -->
+            <button
+                type="submit"
+                id="switch-login-submit"
+                class="login-button"
+            >
+                Log in
+            </button>
+
+
+            <!-- Forgot passcode -->
+            <a href="login.html?view=forgot-passcode"
+               class="forgot-passcode-link">
+
+                Forgot passcode?
+
+            </a>
+
+        </form>
+
+        <!-- Create new account -->
+        <footer class="switch-login-footer">
+
+            <a href="login.html?view=register"
+               class="create-account-button">
+
+                Create new account
+
+            </a>
+
+        </footer>
+
+    </main>
+
+    <!-- Custom Notice Modal -->
+    <dialog
+        id="app-alert-modal"
+        class="app-alert-modal"
+        aria-labelledby="app-alert-title"
+        aria-describedby="app-alert-message"
+    >
+
+        <div class="app-alert-icon">!</div>
+
+        <h2 id="app-alert-title">
+            Notice
+        </h2>
+
+        <p id="app-alert-message"></p>
+
+        <form method="dialog">
+
+            <button type="submit"
+                    id="app-alert-ok">
+                OK
+            </button>
+
+        </form>
+
+    </dialog>
+
+    <script src="api.js"></script>
+    <script src="settings-language.js"></script>
+
+    <script>
+
+        // =========================================
+        // PAGE ELEMENTS
+        // =========================================
+
+        const loginForm =
+            document.getElementById("switch-login-form");
+
+        const mobileInput =
+            document.getElementById("switch-mobile-number");
+
+        const passcodeInput =
+            document.getElementById("switch-passcode");
+
+        const toggleButton =
+            document.getElementById("toggle-passcode");
+
+        const loginButton =
+            document.getElementById("switch-login-submit");
+
+        const loginMessage =
+            document.getElementById("switch-login-message");
+
+        let isLoggingIn = false;
+
+
+        // =========================================
+        // CUSTOM NOTICE MODAL
+        // =========================================
+
+        function showAppAlert(message, title = "Notice") {
+
+            const modal =
+                document.getElementById("app-alert-modal");
+
+            document.getElementById(
+                "app-alert-title"
+            ).textContent = title;
+
+            document.getElementById(
+                "app-alert-message"
+            ).textContent = message;
+
+            if (!modal.open) {
+                modal.showModal();
+            }
+
+        }
+
+
+        // =========================================
+        // NUMBERS ONLY
+        // =========================================
+
+        mobileInput.addEventListener(
+            "input",
+            function () {
+
+                mobileInput.value =
+                    mobileInput.value
+                        .replace(/\D/g, "")
+                        .slice(0, 11);
+
+            }
+        );
+
+        passcodeInput.addEventListener(
+            "input",
+            function () {
+
+                passcodeInput.value =
+                    passcodeInput.value
+                        .replace(/\D/g, "")
+                        .slice(0, 5);
+
+            }
+        );
+
+
+        // =========================================
+        // SHOW AND HIDE PASSCODE
+        // =========================================
+
+        toggleButton.addEventListener(
+            "click",
+            function () {
+
+                const isVisible =
+                    passcodeInput.type === "password";
+
+                passcodeInput.type =
+                    isVisible ? "text" : "password";
+
+                toggleButton.setAttribute(
+                    "aria-pressed",
+                    String(isVisible)
+                );
+
+                toggleButton.setAttribute(
+                    "aria-label",
+                    isVisible
+                        ? "Hide passcode"
+                        : "Show passcode"
+                );
+
+            }
+        );
+
+
+        // =========================================
+        // LOGIN TO ANOTHER ACCOUNT
+        // =========================================
+
+        loginForm.addEventListener(
+            "submit",
+            async function (event) {
+
+                event.preventDefault();
+
+                if (isLoggingIn) return;
+
+                const mobileNumber =
+                    mobileInput.value.trim();
+
+                const passcode =
+                    passcodeInput.value.trim();
+
+
+                // Check for empty fields
+
+                if (!mobileNumber || !passcode) {
+
+                    showAppAlert(
+                        "Please enter your mobile number and passcode."
+                    );
+
+                    return;
+
+                }
+
+
+                // Validate mobile number and passcode
+
+                if (
+                    !/^09\d{9}$/.test(mobileNumber) ||
+                    !/^\d{5}$/.test(passcode)
+                ) {
+
+                    showAppAlert(
+                        "The passcode or mobile number is incorrect. Please try again."
+                    );
+
+                    return;
+
+                }
+
+
+                // Prevent multiple login requests
+
+                isLoggingIn = true;
+
+                loginButton.disabled = true;
+
+                loginMessage.textContent =
+                    "Verifying your credentials...";
+
+
+                try {
+
+                    const response = await fetch(
+
+                        `${window.SagipApi.baseUrl}/api/auth/login`,
+
+                        {
+                            method: "POST",
+
+                            headers: {
+                                "Content-Type": "application/json"
+                            },
+
+                            body: JSON.stringify({
+                                mobileNumber: mobileNumber,
+                                passcode: passcode
+                            })
+                        }
+
+                    );
+
+                    const result = await response.json();
+
+
+                    // Incorrect credentials
+
+                    if (
+                        response.status === 400 ||
+                        response.status === 401 ||
+                        response.status === 404
+                    ) {
+
+                        showAppAlert(
+                            "The passcode or mobile number is incorrect. Please try again."
+                        );
+
+                        return;
+
+                    }
+
+
+                    // Too many login attempts
+
+                    if (response.status === 429) {
+
+                        showAppAlert(
+                            "Too many login attempts. Please try again later."
+                        );
+
+                        return;
+
+                    }
+
+
+                    // Other server errors
+
+                    if (
+                        !response.ok ||
+                        !result.success ||
+                        typeof result.token !== "string" ||
+                        !result.token
+                    ) {
+
+                        showAppAlert(
+                            "Unable to log in right now. Please try again later."
+                        );
+
+                        return;
+
+                    }
+
+
+                    sessionStorage.clear();
+
+                    // Save the newly authenticated account
+
+                    sessionStorage.setItem(
+                        "sagip_session_token",
+                        result.token
+                    );
+
+                    window.SagipLanguage.set(result.language);
+                    passcodeInput.value = "";
+
+
+                    // Preserve the existing recovery
+                    // email enrollment process
+
+                    if (result.enrollmentToken) {
+
+                        sessionStorage.setItem(
+                            "sagip_pending_email_enrollment",
+                            result.enrollmentToken
+                        );
+
+                        window.location.replace(
+                            "login.html?view=recovery-email"
+                        );
+
+                        return;
+
+                    }
+
+
+                    // Redirect to the new account's home page
+
+                    window.location.replace("index.html");
+
+
+                } catch (error) {
+
+                    console.error(
+                        "Account login error:",
+                        error
+                    );
+
+                    showAppAlert(
+                        "Cannot connect to the server. Please check your connection and try again."
+                    );
+
+                } finally {
+
+                    isLoggingIn = false;
+
+                    loginButton.disabled = false;
+
+                    loginMessage.textContent = "";
+
+                }
+
+            }
+        );
+
+    </script>
+
+</body>
+</html>

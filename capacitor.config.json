@@ -1,0 +1,12 @@
+{
+    "appId": "com.sagiplokal.resident",
+    "appName": "SAGIP LOKAL",
+    "webDir": "www",
+    "server": {
+        "androidScheme": "https",
+        "cleartext": true
+    },
+    "android": {
+        "allowMixedContent": true
+    }
+}

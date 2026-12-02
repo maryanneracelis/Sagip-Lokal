@@ -1,0 +1,440 @@
+/* =========================================
+   GLOBAL STYLES
+========================================= */
+
+:root {
+    --red: #c91f2b;
+    --orange: #f4511e;
+    --gradient: linear-gradient(
+        100deg,
+        var(--orange),
+        var(--red)
+    );
+
+    --text-color: #111111;
+    --placeholder-color: #999999;
+    --border-color: #bcbcbc;
+
+    --page-width: 430px;
+    --content-width: 88%;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    width: 100%;
+    min-height: 100%;
+    margin: 0;
+    padding: 0;
+    background: #ffffff;
+    color: var(--text-color);
+    font-family: "Albert Sans", sans-serif;
+}
+
+button,
+input,
+a {
+    font-family: inherit;
+}
+
+button,
+a {
+    -webkit-tap-highlight-color: transparent;
+}
+
+a {
+    text-decoration: none;
+}
+
+button {
+    cursor: pointer;
+}
+
+/* =========================================
+   PAGE LAYOUT
+========================================= */
+
+.switch-login-page {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: var(--page-width);
+    min-height: 100dvh;
+    margin: 0 auto;
+    padding-bottom: 30px;
+    background: #ffffff;
+}
+
+/* =========================================
+   HEADER
+========================================= */
+
+.switch-login-header {
+    display: flex;
+    align-items: center;
+    padding: 24px 22px 0;
+}
+
+/* Close button */
+.close-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: #f4f4f4;
+    color: var(--red);
+    transition: background 0.2s ease;
+}
+
+.close-button:hover {
+    background: #e8e8e8;
+}
+
+.close-button svg {
+    width: 23px;
+    height: 23px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+}
+
+/* =========================================
+   LOGO AND TAGLINE
+========================================= */
+
+.switch-login-brand {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: var(--content-width);
+    margin: clamp(40px, 10vh, 100px) auto 35px;
+    text-align: center;
+}
+
+/* SAGIP LOKAL logo */
+.switch-login-logo {
+    display: block;
+    width: 225px;
+    max-width: 100%;
+    height: auto;
+    object-fit: contain;
+    margin-top: -45px;
+}
+
+/* Tagline */
+.switch-login-tagline {
+    margin: 10px 0 0;
+    color: var(--red);
+    font-size: 15px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+
+/* LOGIN FORM */
+.switch-login-form {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 13px;
+    width: var(--content-width);
+    margin: -5px auto 0;
+}
+
+/* MOBILE NUMBER FIELD */
+.switch-input {
+    display: block;
+    width: 98%;
+    height: 48px;
+    padding: 0 15px;
+    border: 1.5px solid var(--border-color);
+    border-radius: 10px;
+    background: #ffffff;
+    color: #111111;
+    font-size: 15px;
+    font-weight: 500;
+    outline: none;
+}
+
+/* PASSCODE FIELD */
+.switch-passcode-field {
+    display: flex;
+    align-items: center;
+    width: 98%;
+    height: 48px;
+    border: 1.5px solid var(--border-color);
+    border-radius: 10px;
+    background: #ffffff;
+}
+
+.switch-passcode-field input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0 15px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: #111111;
+    font-size: 15px;
+    font-weight: 500;
+    outline: none;
+}
+
+/* Placeholder text */
+.switch-input::placeholder,
+.switch-passcode-field input::placeholder {
+    color: var(--placeholder-color);
+    font-size: 15px;
+    font-weight: 400;
+    opacity: 1;
+}
+
+/* ACTIVE INPUT EFFECT */
+
+.switch-input:focus,
+.switch-passcode-field:focus-within {
+    border-color: #bcbcbc;
+    outline: 2px solid #555555;
+    outline-offset: -1px;
+    box-shadow: none;
+}
+
+/* PASSCODE EYE ICON */
+
+.passcode-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 55px;
+    height: 55px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: #888888;
+}
+
+.passcode-toggle svg {
+    width: 23px;
+    height: 23px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* Eye turns red when passcode is visible */
+.passcode-toggle[aria-pressed="true"] {
+    color: var(--red);
+}
+
+/* OGIN BUTTON */
+.login-button {
+    display: block;
+    width: 98%;
+    min-height: 44px;
+    margin-top: 15px;
+    border: none;
+    border-radius: 30px;
+    background: var(--gradient);
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 500;
+    transition: filter 0.2s ease;
+}
+
+.login-button:hover {
+    filter: brightness(0.85);
+}
+
+.login-button:active {
+    transform: scale(0.98);
+}
+
+.login-button:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
+/* LOGIN MESSAGE*/
+.switch-login-message {
+    min-height: 15px;
+    margin: 0 0 -10px;
+    text-align: center;
+}
+
+/* FORGOT PASSCODE */
+.forgot-passcode-link {
+    display: block;
+    margin-top: 10px;
+    color: var(--red);
+    font-size: 14px;
+    font-weight: 500;
+    text-align: center;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+/* CREATE ACCOUNT BUTTON */
+.switch-login-footer {
+    width: 87%;
+    margin: auto auto 0;
+    padding-top: 60px;
+}
+
+.create-account-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 15px;
+    border: 2px solid var(--red);
+    border-radius: 30px;
+    background: #ffffff;
+    color: var(--red);
+    font-size: 15px;
+    font-weight: 500;
+    text-align: center;
+    transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.create-account-button:hover {
+    background: #eeededce;
+}
+
+.create-account-button:active {
+    transform: scale(0.98);
+}
+
+/* CUSTOM NOTICE MODAL */
+
+.app-alert-modal {
+    position: fixed;
+    inset: 0;
+
+    width: calc(100% - 48px);
+    max-width: 320px;
+
+    margin: auto;
+    padding: 28px 24px;
+
+    border: none;
+    border-radius: 22px;
+
+    background: #ffffff;
+    color: #111111;
+
+    font-family: "Albert Sans", sans-serif;
+    text-align: center;
+
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.15);
+}
+
+/* Dark overlay */
+
+.app-alert-modal::backdrop {
+    background: rgba(0, 0, 0, 0.55);
+}
+
+/* Warning icon */
+
+.app-alert-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 55px;
+    height: 55px;
+
+    margin: 0 auto 16px;
+
+    border-radius: 50%;
+
+    background: #fff4d5;
+    color: #c49a00;
+
+    font-size: 32px;
+    font-weight: 700;
+}
+
+/* Modal title */
+
+#app-alert-title {
+    margin: 0 0 12px;
+
+    color: #111111;
+
+    font-size: 20px;
+    font-weight: 700;
+}
+
+/* Modal message */
+
+#app-alert-message {
+    margin: 0 0 24px;
+
+    color: #555555;
+
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.5;
+
+    overflow-wrap: anywhere;
+}
+
+/* Modal OK button */
+
+#app-alert-ok {
+    display: block;
+
+    width: 100%;
+    min-height: 43px;
+
+    padding: 12px;
+
+    border: none;
+    border-radius: 30px;
+
+    background: var(--gradient);
+    color: #ffffff;
+
+    font-size: 14px;
+    font-weight: 600;
+
+    cursor: pointer;
+}
+
+#app-alert-ok:hover {
+    filter: brightness(0.9);
+}
+
+#app-alert-ok:active {
+    transform: scale(0.98);
+}
+
+/* Modal opening animation */
+
+.app-alert-modal[open] {
+    animation: alert-pop-in 0.2s ease-out;
+}
+
+@keyframes alert-pop-in {
+    from {
+        opacity: 0;
+        transform: scale(0.92);
+    }
+
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}

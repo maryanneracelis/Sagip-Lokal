@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <meta name="theme-color" content="#ffffff">
+
+    <title>SAGIP LOKAL - Home</title>
+
+    <link rel="preconnect"
+          href="https://fonts.googleapis.com">
+
+    <link rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossorigin>
+
+    <link href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;500;600;700;800;900&display=swap"
+          rel="stylesheet">
+
+    <link rel="stylesheet" href="app.css">
+    <link rel="stylesheet" href="interaction.css">
+</head>
+
+<body class="home-screen" data-require-auth="true">
+
+    <main class="home-page">
+
+        <!-- HOME HEADER -->
+
+        <header class="home-header">
+
+            <div class="brand-mark">
+                <img src="./images/Logoo.png"
+                     alt="Sagip Lokal Logo">
+            </div>
+
+        </header>
+
+
+        <!-- QUICK ACTIONS -->
+
+        <section class="home-actions"
+                 aria-label="Quick actions">
+
+            <a class="action-card action-card-create"
+               href="create-complaint.html">
+
+                <svg class="action-card-icon"
+                     viewBox="0 0 24 24"
+                     aria-hidden="true">
+
+                    <path d="M6 3h8l5 5v13H6z"/>
+
+                    <path class="icon-cutout"
+                          d="M14 3v5h5M12 11v6m-3-3h6"/>
+
+                </svg>
+
+                <span>Create a<br>Complaint</span>
+
+            </a>
+
+
+            <a class="action-card action-card-urgent"
+               href="tel:+639929323977"
+               aria-label="Call the national emergency hotline 911">
+
+                <svg class="action-card-icon urgent-call-icon"
+                     viewBox="0 0 24 24"
+                     aria-hidden="true">
+
+                    <path d="M7.2 3.5 9.5 7l-1.7 2a15 15 0 0 0 7.2 7.2l2-1.7 3.5 2.3-.8 3.4a2 2 0 0 1-2.2 1.5C9 20.5 3.5 15 2.3 6.5A2 2 0 0 1 3.8 4.3z"/>
+
+                    <path d="M14 3a7 7 0 0 1 7 7M14 6a4 4 0 0 1 4 4"/>
+
+                </svg>
+
+                <span>Urgent Call</span>
+
+            </a>
+
+        </section>
+
+
+        <!-- SEARCH FIELD -->
+
+        <label class="conversation-search">
+
+            <svg viewBox="0 0 24 24"
+                 aria-hidden="true">
+
+                <circle cx="10.8"
+                        cy="10.8"
+                        r="6.5"/>
+
+                <path d="m16 16 4.5 4.5"/>
+
+            </svg>
+
+            <input
+                type="search"
+                id="search-input"
+                placeholder="Search your complaint/report"
+                aria-label="Search complaint reports"
+            >
+
+        </label>
+
+
+        <!-- EMPTY COMPLAINT STATE -->
+
+        <section
+            class="home-empty-state"
+            id="home-empty-state"
+            aria-label="No complaint reports"
+        >
+
+            <!-- New Folder Image -->
+
+            <img
+                src="./images/folder.png"
+                class="empty-illustration"
+                alt="Empty complaint folder"
+            >
+
+            <p>
+                You have no complaint reports yet.
+                Tap<br class="desktop-break">
+                'Create a Complaint' to submit one.
+            </p>
+
+        </section>
+
+
+        <!-- REPORTS CONTAINER -->
+
+        <section
+            id="reports-container"
+            class="home-report-list"
+            aria-label="Your complaint reports"
+            hidden
+        ></section>
+
+
+        <!-- BOTTOM NAVIGATION -->
+
+        <nav class="home-bottom-nav"
+             aria-label="Main navigation">
+
+            <a
+                class="home-nav-item is-current"
+                href="index.html"
+                aria-current="page"
+            >
+
+                <img
+                    src="./images/Chat.png"
+                    alt=""
+                    class="home-nav-icon"
+                >
+
+                <span>Complaints</span>
+
+            </a>
+
+
+            <a class="home-nav-item"
+               href="notification.html">
+
+                <img
+                    src="./images/Notification.png"
+                    alt=""
+                    class="home-nav-icon"
+                >
+
+                <span>Notifications</span>
+
+            </a>
+
+
+            <a class="home-nav-item"
+               href="menu.html">
+
+                <img
+                    src="./images/Profile.png"
+                    alt=""
+                    class="home-nav-icon"
+                >
+
+                <span>Profile</span>
+
+            </a>
+
+
+            <a class="home-nav-item"
+               href="reports.html">
+
+                <img
+                    src="./images/Menu.png"
+                    alt=""
+                    class="home-nav-icon"
+                >
+
+                <span>Reports</span>
+
+            </a>
+
+        </nav>
+
+    </main>
+
+    <script src="api.js"></script>
+    <script src="settings-language.js"></script>
+    <script src="app.js"></script>
+</body>
+
+</html>

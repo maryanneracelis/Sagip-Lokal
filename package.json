@@ -2,9 +2,13 @@
   "name": "cdrms---sagiplokal-appplication-system",
   "version": "1.0.0",
   "description": "SagipLokal is an initial prototype and system skeleton for a Community Complaint and Disaster Reporrting Management System, focusing on database integration, authentication, role-based access, and core system workflows.",
-  "main": "firebase.js",
+  "main": "server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node server.js",
+    "test": "node --test",
+    "mock:otp": "node scripts/mock-otp-server.js",
+    "build:web": "node scripts/copy-web.cjs",
+    "sync:android": "npm run build:web && npx cap sync android"
   },
   "repository": {
     "type": "git",
@@ -17,10 +21,18 @@
   },
   "homepage": "https://github.com/maryanneracelis/CDRMS---SagipLokal-Application-System#readme",
   "dependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
     "axios": "^1.20.0",
     "cors": "^2.8.6",
-    "dotenv": "^18.0.9",
+    "dotenv": "^18.0.10",
     "express": "^5.3.0",
+    "jspdf": "^4.2.1",
+    "multer": "^2.5.0",
+    "nodemailer": "^10.6.1",
     "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.6.3"
   }
 }

@@ -1,0 +1,101 @@
+:root {
+    --search-background: #ececec;
+    --search-height: 43px;
+    --search-radius: 20px;
+    --notification-red: #c31a26;
+    --archive-restore-background: #e1e1e1;
+}
+
+:where(.back-arrow, .back-button, .archive-back, #back-button,
+       #back-to-complaints, #back-to-reports, #close-report-media) {
+    border-radius: 50%;
+}
+
+:is(.back-arrow, .back-button, .archive-back, #back-button,
+    #back-to-complaints, #back-to-reports, #close-report-media) {
+    transition: background-color 0.2s ease, scale 0.2s ease;
+    -webkit-tap-highlight-color: transparent;
+}
+
+@media (hover: hover) {
+    :is(.back-arrow, .back-button, .archive-back, #back-button,
+        #back-to-complaints, #back-to-reports, #close-report-media):hover:not(:disabled) {
+        --back-arrow-highlight: #eee;
+        background-color: var(--back-arrow-surface, var(--back-arrow-highlight));
+    }
+
+    :is(button, a.action-card, a.create-account-button, a.attachment-download):not(:disabled, .settings-row, .archive-item, .notification-item,
+        .back-arrow, .back-button, #back-button, #back-to-complaints,
+        #back-to-reports, #close-report-media, #composer-media-button,
+        #camera-button, #send-message-button):hover {
+        filter: brightness(.96);
+    }
+}
+
+:is(.back-arrow, .back-button, .archive-back, #back-button,
+    #back-to-complaints, #back-to-reports, #close-report-media):active:not(:disabled) {
+    --back-arrow-highlight: #dcdcdc;
+    background-color: var(--back-arrow-surface, var(--back-arrow-highlight));
+    scale: .96;
+}
+
+.round-back-arrow {
+    --back-arrow-center: calc(50% + var(--back-arrow-offset, 0px));
+    --back-arrow-surface: transparent;
+    position: relative;
+    isolation: isolate;
+    transform-origin: var(--back-arrow-center) 50%;
+}
+
+.round-back-arrow::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: 50%;
+    left: var(--back-arrow-center);
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    translate: -50% -50%;
+    background-color: var(--back-arrow-highlight, transparent);
+    transition: background-color 0.2s ease;
+}
+
+.round-back-arrow > .back-arrow-glyph {
+    translate: var(--back-arrow-offset, 0px);
+}
+
+:is(button, a.action-card, a.create-account-button, a.attachment-download):not(:disabled, .settings-row, .archive-item, .notification-item,
+    .back-arrow, .back-button, #back-button, #back-to-complaints,
+    #back-to-reports, #close-report-media, #composer-media-button,
+    #camera-button, #send-message-button):active {
+    filter: brightness(.90);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    :is(button, a.action-card, a.create-account-button, a.attachment-download):not(.settings-row, .archive-item, .notification-item,
+        .back-arrow, .back-button, #back-button, #back-to-complaints,
+        #back-to-reports, #close-report-media, #composer-media-button,
+        #camera-button, #send-message-button) {
+        transition: filter 0.16s ease, background-color 0.16s ease;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :is(.back-arrow, .back-button, .archive-back, #back-button,
+        #back-to-complaints, #back-to-reports, #close-report-media),
+    .round-back-arrow::before {
+        transition: none;
+    }
+}
+
+svg.back-arrow-glyph {
+    width: 25px;
+    height: 25px;
+    flex: none;
+    fill: none;
+    stroke: var(--back-arrow-color, currentColor);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}

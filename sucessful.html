@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SAGIP LOKAL - Submission Successful</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="app.css">
+    <link rel="stylesheet" href="interaction.css">
+</head>
+<body data-require-auth="true">
+    <main class="page">
+        <section class="success-section">
+            <h1>✅ Complaint Submitted Successfully!</h1>
+
+            <p>Your complaint reference number is:</p>
+
+            <h2 id="reference-number">Loading...</h2>
+
+            <p>
+                Your fire incident report has been received. You can check its status from your reports page.
+            </p>
+
+            <p>
+                Please save your reference number so you can track your complaint.
+            </p>
+
+            <button type="button" onclick="location.href='index.html'">
+                Go Back Home
+            </button>
+        </section>
+    </main>
+
+    <script src="api.js"></script>
+    <script src="settings-language.js"></script>
+    <script>
+        const reference = sessionStorage.getItem("sagip_submitted_reference");
+
+        if (reference) document.getElementById("reference-number").dataset.noTranslate = "";
+        document.getElementById("reference-number").textContent =
+            reference || "No reference available";
+    </script>
+    
+</body>
+</html>

@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sagip Lokal - Profile</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="app.css">
+    <link rel="stylesheet" href="interaction.css">
+</head>
+<body class="home-screen" data-require-auth="true">
+    <main class="home-page resident-page menu-page">
+        <div class="resident-page-content">
+            
+            <section class="profile-summary" aria-label="Resident profile">
+            
+                <div class="profile-avatar" aria-hidden="true">
+                <img src="images/User.png" alt="">
+            </div>
+
+                <h1 id="profile-name">Loading...</h1>
+            </section>
+
+        <section class="profile-menu-options" aria-label="Profile options">
+
+            <a href="manage-profile.html" class="profile-menu-option">
+                <img src="images/Profile.png" alt="" aria-hidden="true">
+                <span>Manage Profile</span>
+                <b aria-hidden="true">›</b>
+            </a>
+
+            <a href="settings.html" class="profile-menu-option">
+                <img src="images/setting.png" alt="" aria-hidden="true">
+                <span>Settings</span>
+                <b aria-hidden="true">›</b>
+            </a>
+
+            <a href="archive.html" class="profile-menu-option">
+                <img src="images/archive.png" alt="" aria-hidden="true">
+                <span>Archive</span>
+                <b aria-hidden="true">›</b>
+            </a>
+
+        </section>
+
+            <button type="button" id="logout-button" class="logout-button">Log out</button>
+            
+            <p id="profile-message" role="status"></p>
+        </div>
+
+        <nav class="home-bottom-nav" aria-label="Main navigation">
+
+            <a class="home-nav-item" href="index.html">
+                <img src="./images/Chat.png" alt="" class="home-nav-icon">
+                <span>Complaints</span>
+            </a>
+
+            <a class="home-nav-item" href="notification.html">
+                <img src="./images/Notification.png" alt="" class="home-nav-icon">
+                <span>Notifications</span>
+            </a>
+
+            <a class="home-nav-item is-current"
+            href="menu.html"
+            aria-current="page">
+                <img src="./images/Profile.png" alt="" class="home-nav-icon">
+                <span>Profile</span>
+            </a>
+
+            <a class="home-nav-item" href="reports.html">
+                <img src="./images/Menu.png" alt="" class="home-nav-icon">
+                <span>Reports</span>
+            </a>
+
+        </nav>
+    </main>
+    <div id="logout-overlay" class="confirmation-overlay" hidden>
+        <section class="confirmation-dialog" role="alertdialog" aria-modal="true" aria-labelledby="logout-title" aria-describedby="logout-description">
+            <h2 id="logout-title">Log out?</h2>
+            <p id="logout-description">Are you sure you want to log out of your resident account?</p>
+            <p id="logout-message" class="dialog-message" role="status"></p>
+            <div class="dialog-actions">
+                <button type="button" class="secondary" id="cancel-logout">Cancel</button>
+                <button type="button" class="danger-button" id="confirm-logout">Log out</button>
+            </div>
+        </section>
+    </div>
+    <script src="api.js"></script>
+    <script src="settings-language.js"></script>
+    <script>
+        (async () => {
+            const response = await SagipApi.request("/api/auth/me", { requireSession: true });
+            if (!response.ok) return;
+            const result = await response.json();
+            document.getElementById("profile-name").dataset.noTranslate = "";
+            document.getElementById("profile-name").textContent = `${result.user.firstName} ${result.user.lastName}`;
+
+        })();
+        const logoutOverlay = document.getElementById("logout-overlay");
+        const logoutButton = document.getElementById("logout-button");
+        logoutButton.addEventListener("click", () => {
+            document.getElementById("logout-message").textContent = "";
+            logoutOverlay.hidden = false;
+            document.getElementById("cancel-logout").focus();
+        });
+        document.getElementById("cancel-logout").addEventListener("click", () => {
+            logoutOverlay.hidden = true;
+        });
+        document.getElementById("confirm-logout").addEventListener("click", async event => {
+            const button = event.currentTarget;
+            button.disabled = true;
+            try {
+                const response = await SagipApi.request("/api/auth/logout", { method: "POST", requireSession: true });
+                if (!response.ok) throw new Error("Sign out failed. Please try again.");
+                sessionStorage.removeItem(SagipApi.tokenKey);
+                location.replace("login.html");
+            } catch (error) {
+                document.getElementById("logout-message").textContent = error.message;
+                button.disabled = false;
+            }
+        });
+        logoutOverlay.addEventListener("click", event => {
+            if (event.target === logoutOverlay) logoutOverlay.hidden = true;
+        });
+    </script>
+
+</body>
+</html>

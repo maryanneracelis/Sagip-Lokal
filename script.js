@@ -108,14 +108,17 @@ document.addEventListener("DOMContentLoaded", function () {
     en: {
       label: "OVERVIEW",
       missionHeading: "MISSION",
-      missionText:
-        "Our mission is to provide an accessible and user-friendly app that allows community members to report complaints, disasters, and emergencies quickly and easily.",
-      visionHeading: "VISION",
-      visionText:
-        "Our vision is to build a safer, more organized community with a faster emergency response system, where residents can easily communicate their concerns.",
+
+    missionText:
+      "To provide Barangay Yakal residents and officials with an accessible, reliable, and transparent digital reporting channel that eliminates lost records, deters prank submissions, and accelerates local emergency response.",
+
+    visionText:
+      "A safer, digitally connected Barangay Yakal where every community concern and emergency report is heard, properly documented with clear status updates, and acted upon promptly without bureaucratic delays.",
+
       objectiveHeading: "OBJECTIVE",
       objectiveText:
         "The objective of Sagip Lokal is to develop a user-friendly platform for reporting community complaints and disasters, improving communication, and supporting faster responses.",
+
       back: "Back",
       understood: "Understood"
     },
@@ -123,11 +126,13 @@ document.addEventListener("DOMContentLoaded", function () {
     tl: {
       label: "PANGKALAHATANG-IDEYA",
       missionHeading: "MISYON",
-      missionText:
-        "Layunin naming magbigay ng madaling gamitin na app upang mabilis na maiulat ng mga residente ang mga reklamo, sakuna, at emerhensiya.",
-      visionHeading: "BISYON",
-      visionText:
-        "Layunin naming bumuo ng mas ligtas at organisadong komunidad kung saan madaling maipaabot ng mga residente ang kanilang mga alalahanin.",
+
+    missionText:
+        "Magbigay sa mga residente at opisyal ng Barangay Yakal ng madaling ma-access, maaasahan, at transparent na digital na sistema ng pag-uulat na pumipigil sa pagkawala ng mga rekord at pagsusumite ng mga huwad na ulat, at nagpapabilis sa lokal na pagtugon sa mga emerhensiya.",
+
+    visionText:
+        "Isang mas ligtas at digital na konektadong Barangay Yakal kung saan ang bawat suliranin ng komunidad at ulat ng emerhensiya ay pinakikinggan, maayos na dokumentado, may malinaw na mga update sa katayuan, at agad na tinutugunan nang walang hindi kinakailangang pagkaantala.",
+
       objectiveHeading: "LAYUNIN",
       objectiveText:
         "Bumuo ng madaling gamitin na platform para sa pag-uulat ng mga reklamo at sakuna, pagbutihin ang komunikasyon, at suportahan ang mas mabilis na pagtugon.",
@@ -161,6 +166,8 @@ document.addEventListener("DOMContentLoaded", function () {
   languageButtons.forEach(function (button) {
     button.addEventListener("click", function () {
       selectedLanguage = button.dataset.language;
+      sessionStorage.setItem("selectedLanguage", selectedLanguage);
+      window.SagipLanguage?.set(selectedLanguage);
 
       languageButtons.forEach(function (item) {
         item.classList.remove("selected");
@@ -799,7 +806,7 @@ document.addEventListener("DOMContentLoaded", function () {
           setMessage("login-message", "Login successful!");
 
            window.location.href = "http://127.0.0.1:5501/index.html"; 
-           
+
         } else {
           setMessage(
             "login-message",

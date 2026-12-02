@@ -1,4 +1,3 @@
-
 require("dotenv").config();
 
 const express = require("express");
@@ -6,520 +5,279 @@ const cors = require("cors");
 const { Pool } = require("pg");
 const axios = require("axios");
 const crypto = require("crypto");
+const multer = require("multer");
+const path = require("path");
+
+const { LOCATION_SETTINGS } = require("./config");
+const { createSmsDelivery } = require("./sms-delivery");
+
+const REPORT_STATUSES = new Set([
+    "Submitted", "Reviewed", "Dispatched", "On-Site", "Resolved",
+    "Escalated", "Out of Scope", "Closed"
+]);
+
+// Mya's authenticated dispatcher endpoints store a name from public.dispatchers.
+// Their accounts use a separate ID space from public.users.
+const dispatcherNameSql = hasDispatcherDirectory => `
+    COALESCE(
+        NULLIF(BTRIM(CONCAT_WS(' ', sender.first_name, sender.last_name)), ''),
+        ${hasDispatcherDirectory ? `CASE WHEN m.sender_id IS NULL AND NULLIF(LOWER(BTRIM(m.sender_name)), '') <> 'dispatcher' THEN (
+            SELECT BTRIM(d.name)
+            FROM public.dispatchers d
+            WHERE LOWER(BTRIM(d.name)) = LOWER(BTRIM(m.sender_name))
+            ORDER BY d.id
+            LIMIT 1
+        ) END` : "NULL"}
+    )
+`;
+const reportDispatcherNameSql = dispatcherName => `(
+    SELECT ${dispatcherName}
+    FROM public.report_messages m
+    LEFT JOIN public.users sender ON sender.id = m.sender_id AND sender.role = 'dispatch'
+    WHERE m.report_id = r.id AND m.sender_role = 'dispatch'
+        AND ${dispatcherName} IS NOT NULL
+    ORDER BY m.created_at DESC, m.id DESC
+    LIMIT 1
+)`;
+
+let dispatcherDirectory;
+
+async function getDispatcherNameSql() {
+    dispatcherDirectory ??= pool.query(
+        "SELECT to_regclass('public.dispatchers') IS NOT NULL AS present"
+    ).then(result => result.rows[0].present).catch(error => {
+        dispatcherDirectory = undefined;
+        throw error;
+    });
+    return dispatcherNameSql(await dispatcherDirectory);
+}
+
+const latestReportMessage = (residentOnly = true) => `
+    SELECT
+        m.id,
+        m.message,
+        m.sender_role AS "senderRole",
+        m.created_at AS timestamp,
+        a.mime_type AS "attachmentType",
+        a.original_name AS "attachmentName"
+    FROM public.report_messages m
+    LEFT JOIN public.report_attachments a
+        ON a.id = m.attachment_id AND a.report_id = m.report_id
+    WHERE m.report_id = r.id
+        ${residentOnly ? "AND m.sender_role IN ('resident', 'dispatch')" : ""}
+    ORDER BY m.created_at DESC, m.id DESC
+    LIMIT 1
+`;
+
+// Dispatcher accounts and resident accounts intentionally use separate read tables.
+const messageSeen = (id, role) => `
+    CASE WHEN ${role} = 'resident' THEN
+        EXISTS (
+            SELECT 1 FROM public.dispatcher_message_reads dmr WHERE dmr.message_id = ${id}
+        ) OR EXISTS (
+            SELECT 1 FROM public.report_message_reads mr
+            JOIN public.users reader ON reader.id = mr.user_id
+            WHERE mr.message_id = ${id} AND reader.role IN ('dispatch', 'admin', 'system_admin')
+        )
+    ELSE
+        EXISTS (
+            SELECT 1 FROM public.report_message_reads mr
+            WHERE mr.message_id = ${id} AND mr.user_id = r.resident_id
+        )
+    END
+`;
+
+const registerRecoveryRoutes = require("./recovery-routes");
+const registerEmailEnrollment = require("./email-enrollment");
 
 const app = express();
-const PORT = 3000;
+const PORT = process.env.PORT || 4000;
 
-// Configure CORS once, before all API routes.
+
+// =========================================
+// CORS CONFIGURATION
+// =========================================
+
 app.use(cors({
-    origin: "http://127.0.0.1:5500",
-    methods: ["GET", "POST", "OPTIONS"],
-    allowedHeaders: ["Content-Type"]
+    origin: [
+        "http://localhost",
+        "https://localhost",
+        "http://localhost:5500",
+        "http://localhost:5501",
+        "http://127.0.0.1:5500",
+        "http://127.0.0.1:5501",
+        "http://192.168.254.102:5500",
+        "http://192.168.254.102:5501",
+        ...(process.env.CORS_ORIGINS || "").split(",").map(origin => origin.trim()).filter(Boolean)
+    ],
+    methods: [
+        "GET",
+        "POST",
+        "PATCH",
+        "DELETE",
+        "OPTIONS"
+    ],
+    allowedHeaders: [
+        "Content-Type",
+        "Authorization"
+    ]
 }));
 
-// Read JSON request bodies.
-app.use(express.json({ strict: false }));
+app.use(express.json({
+    strict: false,
+    limit: "64kb"
+}));
 
-if (!process.env.UNISMS_API_KEY) {
-    throw new Error("UNISMS_API_KEY is missing. Check your .env file.");
+
+// =========================================
+// DEBUG API REQUESTS
+// =========================================
+
+app.use((req, res, next) => {
+
+    console.log(`[API] ${req.method} ${req.path}`);
+
+    res.on("finish", () => {
+        console.log(`[STATUS] ${res.statusCode}`);
+    });
+
+    next();
+
+});
+
+
+// =========================================
+// SMS DELIVERY CONFIGURATION
+// =========================================
+
+const smsMode =
+    (process.env.SMS_MODE || "live").toLowerCase();
+
+const localMockOtpCaptureRequested =
+    process.env.SAGIP_MOCK_OTP_CONSOLE === "1" &&
+    Boolean(process.env.SAGIP_TEST_DATABASE_URL) &&
+    process.env.DATABASE_URL ===
+        process.env.SAGIP_TEST_DATABASE_URL;
+
+const smsDelivery = createSmsDelivery({
+
+    mode: smsMode,
+
+    nodeEnv: process.env.NODE_ENV,
+
+    captureMockOtp: localMockOtpCaptureRequested,
+
+    sendProvider: async (mobileNumber, otp) => {
+
+        const response = await axios.post(
+
+            "https://unismsapi.com/api/sms",
+
+            {
+                recipient: `+63${mobileNumber.slice(1)}`,
+
+                content:
+                    `Your Sagip Lokal verification code is ${otp}. ` +
+                    `It expires in 60 seconds. Do not share this code.`,
+
+                sender_id: process.env.UNISMS_SENDER_ID
+            },
+
+            {
+                auth: {
+                    username: process.env.UNISMS_API_KEY,
+                    password: ""
+                },
+
+                timeout: 10000
+            }
+
+        );
+
+        return response.data;
+
+    }
+
+});
+
+if (
+    smsMode !== "mock" &&
+    !process.env.UNISMS_API_KEY
+) {
+    throw new Error(
+        "UNISMS_API_KEY is missing. Check your .env file."
+    );
 }
 
-if (!process.env.OTP_SECRET || process.env.OTP_SECRET.length < 32) {
-    throw new Error("OTP_SECRET is missing or too short. Check your .env file.");
+if (
+    !process.env.OTP_SECRET ||
+    process.env.OTP_SECRET.length < 32
+) {
+    throw new Error(
+        "OTP_SECRET is missing or too short. Check your .env file."
+    );
 }
 
-// Generate a cryptographically secure five-digit OTP.
+
+// =========================================
+// OTP SECURITY
+// =========================================
+
 function generateOtp() {
-    return crypto.randomInt(10000, 100000).toString();
+
+    return crypto
+        .randomInt(10000, 100000)
+        .toString();
+
 }
 
-// Hash an OTP before storing it in PostgreSQL.
 function hashOtp(mobileNumber, otp) {
+
     return crypto
         .createHmac("sha256", process.env.OTP_SECRET)
         .update(`${mobileNumber}:${otp}`)
         .digest("hex");
+
 }
 
+
+// =========================================
+// PASSCODE SECURITY
+// =========================================
 
 function hashPasscode(passcode) {
+
     return new Promise((resolve, reject) => {
+
         const salt = crypto.randomBytes(16);
 
-        crypto.scrypt(passcode, salt, 64, (error, derivedKey) => {
-            if (error) {
-                return reject(error);
-            }
+        crypto.scrypt(
+            passcode,
+            salt,
+            64,
+            (error, derivedKey) => {
 
-            resolve(
-                `${salt.toString("hex")}:${derivedKey.toString("hex")}`
-            );
-        });
+                if (error) {
+                    return reject(error);
+                }
+
+                resolve(
+                    `${salt.toString("hex")}:${derivedKey.toString("hex")}`
+                );
+
+            }
+        );
+
     });
+
 }
 
-async function sendOtpSms(mobileNumber, otp) {
-    const response = await axios.post(
-        "https://unismsapi.com/api/sms",
-        {
-            recipient: `+63${mobileNumber.slice(1)}`,
-            content: `Your Sagip Lokal verification code is ${otp}. It expires in 60 seconds. Do not share this code.`,
-            sender_id: process.env.UNISMS_SENDER_ID
-        },
-        {
-            auth: {
-                username: process.env.UNISMS_API_KEY,
-                password: ""
-            },
-            timeout: 10000
-        }
-    );
+function verifyPasscode(passcode, encodedHash) {
 
-    return response.data;
-}
+    return new Promise((resolve, reject) => {
 
-// Connect to the Sagip Lokal PostgreSQL database.
-const pool = new Pool({
-    host: process.env.DB_HOST,
-    port: Number(process.env.DB_PORT || 5432),
-    database: process.env.DB_NAME,
-    user: process.env.DB_USER,
-    password: process.env.DB_PASSWORD
-});
-
-// Check that the backend is running.
-app.get("/api/health", (req, res) => {
-    res.json({
-        success: true,
-        message: "Sagip Lokal backend is running!"
-    });
-});
-
-// Check that PostgreSQL is reachable.
-app.get("/api/db-health", async (req, res) => {
-    try {
-        const result = await pool.query("SELECT NOW() AS current_time");
-
-        res.json({
-            success: true,
-            message: "PostgreSQL connection successful!",
-            databaseTime: result.rows[0].current_time
-        });
-    } catch (error) {
-        console.error("Database connection failed:", error.message);
-
-        res.status(500).json({
-            success: false,
-            message: "Could not connect to the database. Check the server configuration."
-        });
-    }
-});
-
-// Check whether a mobile number belongs to an active, verified account
-app.post("/api/auth/check-account", async (req, res) => {
-    const { mobileNumber } = req.body;  
-
-    if (!mobileNumber || !/^09\d{9}$/.test(mobileNumber)) {
-        return res.status(400).json({
-            success: false,
-            message: "Please enter a valid 11-digit mobile number."
-        });
-    }
-
-    try {
-        const result = await pool.query(
-            `SELECT id
-             FROM users
-             WHERE mobile_number = $1
-               AND is_mobile_verified = TRUE
-               AND account_status = 'active'
-             LIMIT 1`,
-            [mobileNumber]
-        );
-
-        if (result.rows.length === 0) {
-            return res.status(404).json({
-                success: false,
-                message: "No active, verified account was found for that number."
-            });
-        }
-
-        return res.json({
-            success: true,
-            message: "Account found. Please verify your identity to continue."
-        });
-    } catch (error) {
-        console.error("Account check failed:", error.message);
-
-        return res.status(500).json({
-            success: false,
-            message: "Unable to check the account right now."
-        });
-    }
-});
-
-/*
-  Request a registration OTP.
-  Note: SMS delivery uses real provider credits, so don't test with
-  a real phone number until the route's safeguards have been reviewed.
- */
-app.post("/api/auth/send-otp", async (req, res) => {
-    const { firstName, lastName, birthday, mobileNumber } = req.body;
-
-    if (
-        typeof firstName !== "string" ||
-        !firstName.trim() ||
-        typeof lastName !== "string" ||
-        !lastName.trim() ||
-        typeof birthday !== "string" ||
-        !/^\d{4}-\d{2}-\d{2}$/.test(birthday) ||
-        typeof mobileNumber !== "string" ||
-        !/^09\d{9}$/.test(mobileNumber)
-    ) {
-        return res.status(400).json({
-            success: false,
-            message: "Please provide valid registration details."
-        });
-    }
-
-    const parsedBirthday = new Date(`${birthday}T00:00:00Z`);
-
-    if (
-        Number.isNaN(parsedBirthday.getTime()) ||
-        parsedBirthday.toISOString().slice(0, 10) !== birthday ||
-        birthday > new Date().toISOString().slice(0, 10)
-    ) {
-        return res.status(400).json({
-            success: false,
-            message: "Please provide a valid birthday."
-        });
-    }
-
-    try {
-        const existingUser = await pool.query(
-            "SELECT id FROM users WHERE mobile_number = $1",
-            [mobileNumber]
-        );
-
-        if (existingUser.rows.length > 0) {
-            return res.status(409).json({
-                success: false,
-                message: "An account already exists for this mobile number."
-            });
-        }
-
-        // Check the existing cooldown before replacing a pending code.
-        const existingOtp = await pool.query(
-            `SELECT last_sent_at
-             FROM registration_otps
-             WHERE mobile_number = $1`,
-            [mobileNumber]
-        );
-
-        if (existingOtp.rows.length > 0) {
-            const lastSentAt = new Date(existingOtp.rows[0].last_sent_at);
-            const secondsSinceLastSend =
-                (Date.now() - lastSentAt.getTime()) / 1000;
-
-            if (secondsSinceLastSend < 60) {
-                return res.status(429).json({
-                    success: false,
-                    message: "Please wait before requesting another code."
-                });
-            }
-        }
-
-        const otp = generateOtp();
-        const otpHash = hashOtp(mobileNumber, otp);
-
-        // Save the pending registration before sending the SMS.
-        await pool.query(
-            `INSERT INTO registration_otps
-                (mobile_number, first_name, last_name, birthday,
-                 otp_hash, expires_at, attempts, last_sent_at)
-             VALUES (
-                 $1, $2, $3, $4, $5,
-                 NOW() + INTERVAL '60 seconds', 0, NOW()
-             )
-             ON CONFLICT (mobile_number) DO UPDATE SET
-                 first_name = EXCLUDED.first_name,
-                 last_name = EXCLUDED.last_name,
-                 birthday = EXCLUDED.birthday,
-                 otp_hash = EXCLUDED.otp_hash,
-                 expires_at = EXCLUDED.expires_at,
-                 attempts = 0,
-                 last_sent_at = NOW()`,
-            [
-                mobileNumber,
-                firstName.trim(),
-                lastName.trim(),
-                birthday,
-                otpHash
-            ]
-        );
-
-        try {
-            await sendOtpSms(mobileNumber, otp);
-        } catch (smsError) {
-            
-            console.error("SMS delivery failed:", smsError.message);
-
-            return res.status(502).json({
-                success: false,
-                message: "The verification SMS could not be sent. Please try again later."
-            });
-        }
-
-        return res.status(200).json({
-            success: true,
-            message: "Verification code sent. It expires in 60 seconds."
-        });
-    } catch (error) {
-        console.error("Send OTP error:", error.message);
-
-        return res.status(500).json({
-            success: false,
-            message: "Could not request a verification code. Please try again."
-        });
-    }
-});
-
-
- // Verify the OTP and create the account only after successful verification.
-app.post("/api/auth/verify-otp", async (req, res) => {
-    const { mobileNumber, otp, passcode } = req.body;
-
-    // Validate the submitted mobile number and OTP.
-    if (
-        typeof mobileNumber !== "string" ||
-        !/^09\d{9}$/.test(mobileNumber) ||
-        typeof otp !== "string" ||
-        !/^\d{5}$/.test(otp)
-    ) {
-        return res.status(400).json({
-            success: false,
-            message: "Enter a valid mobile number and 5-digit verification code."
-        });
-    }
-
-    // Validate the five-digit passcode.
-    if (
-        typeof passcode !== "string" ||
-        !/^\d{5}$/.test(passcode)
-    ) {
-        return res.status(400).json({
-            success: false,
-            message: "Passcode must be exactly 5 digits."
-        });
-    }
-
-    try {
-        // Find the pending registration.
-        const result = await pool.query(
-            `SELECT first_name, last_name, birthday, otp_hash,
-                    expires_at, attempts
-             FROM registration_otps
-             WHERE mobile_number = $1`,
-            [mobileNumber]
-        );
-
-        if (result.rows.length === 0) {
-            return res.status(400).json({
-                success: false,
-                message: "No pending verification was found. Please request a new code."
-            });
-        }
-
-        const pending = result.rows[0];
-
-        // Enforce the attempt limit.
-        if (pending.attempts >= 5) {
-            await pool.query(
-                "DELETE FROM registration_otps WHERE mobile_number = $1",
-                [mobileNumber]
-            );
-
-            return res.status(429).json({
-                success: false,
-                message: "Too many attempts. Please request a new code."
-            });
-        }
-
-        // Reject expired codes.
-        if (new Date(pending.expires_at).getTime() <= Date.now()) {
-            await pool.query(
-                "DELETE FROM registration_otps WHERE mobile_number = $1",
-                [mobileNumber]
-            );
-
-            return res.status(400).json({
-                success: false,
-                message: "Your code has expired. Please request a new one."
-            });
-        }
-
-        // Compare OTP hashes without a normal string comparison.
-        const expectedHash = Buffer.from(pending.otp_hash, "hex");
-        const submittedHash = Buffer.from(
-            hashOtp(mobileNumber, otp),
-            "hex"
-        );
-
-        if (
-            expectedHash.length !== submittedHash.length ||
-            !crypto.timingSafeEqual(expectedHash, submittedHash)
-        ) {
-            const updated = await pool.query(
-                `UPDATE registration_otps
-                 SET attempts = attempts + 1
-                 WHERE mobile_number = $1
-                   AND attempts < 5
-                 RETURNING attempts`,
-                [mobileNumber]
-            );
-
-            const attemptsLeft = Math.max(
-                0,
-                5 - (updated.rows[0]?.attempts ?? 5)
-            );
-
-            return res.status(400).json({
-                success: false,
-                message: `Incorrect code. Attempts remaining: ${attemptsLeft}.`
-            });
-        }
-
-        // Create the user only after successful verification.
-        const passcodeHash = await hashPasscode(passcode);
-        const client = await pool.connect();
-
-        try {
-            await client.query("BEGIN");
-
-            // Lock and recheck the pending code to reduce race conditions.
-            const locked = await client.query(
-                `SELECT mobile_number
-                 FROM registration_otps
-                 WHERE mobile_number = $1
-                   AND otp_hash = $2
-                   AND expires_at > NOW()
-                   AND attempts < 5
-                 FOR UPDATE`,
-                [mobileNumber, pending.otp_hash]
-            );
-
-            if (locked.rows.length === 0) {
-                await client.query("ROLLBACK");
-
-                return res.status(400).json({
-                    success: false,
-                    message: "The code is no longer valid. Please request a new one."
-                });
-            }
-
-            // TODO: Hash the passcode securely and save it in passcode_hash
-            // before enabling registration in the frontend.
-            await client.query(
-                `INSERT INTO users
-                    (first_name, last_name, birthday, mobile_number,
-                    is_mobile_verified, passcode_hash)
-                VALUES ($1, $2, $3, $4, TRUE, $5)`,
-                [
-                    pending.first_name,
-                    pending.last_name,
-                    pending.birthday,
-                    mobileNumber,
-                    passcodeHash
-                ]
-            );
-
-            await client.query(
-                "DELETE FROM registration_otps WHERE mobile_number = $1",
-                [mobileNumber]
-            );
-
-            await client.query("COMMIT");
-
-            return res.status(201).json({
-                success: true,
-                message: "Mobile number verified and account created."
-            });
-        } catch (error) {
-            await client.query("ROLLBACK");
-
-            if (error.code === "23505") {
-                return res.status(409).json({
-                    success: false,
-                    message: "An account already exists for this mobile number."
-                });
-            }
-
-            throw error;
-        } finally {
-            client.release();
-        }
-    } catch (error) {
-        console.error("OTP verification error:", error.message);
-
-        return res.status(500).json({
-            success: false,
-            message: "Verification failed due to a server error. Please try again."
-        });
-    }
-});
-
-// Register a user in PostgreSQL.
-app.post("/api/auth/register", (req, res) => {
-    return res.status(403).json({
-        success: false,
-        message: "Please verify your mobile number before registering."
-    });
-});
-
-// Verify a user's mobile number and five-digit passcode.
-app.post("/api/auth/login", async (req, res) => {
-    const { mobileNumber, passcode } = req.body;
-
-    if (
-        typeof mobileNumber !== "string" ||
-        !/^09\d{9}$/.test(mobileNumber) ||
-        typeof passcode !== "string" ||
-        !/^\d{5}$/.test(passcode)
-    ) {
-        return res.status(400).json({
-            success: false,
-            message: "Enter a valid mobile number and five-digit passcode."
-        });
-    }
-
-    try {
-        const result = await pool.query(
-            `SELECT id, passcode_hash
-             FROM users
-             WHERE mobile_number = $1
-               AND is_mobile_verified = TRUE
-               AND account_status = 'active'
-             LIMIT 1`,
-            [mobileNumber]
-        );
-
-        if (result.rows.length === 0) {
-            return res.status(401).json({
-                success: false,
-                message: "Invalid mobile number or passcode."
-            });
-        }
-
-        const storedHash = result.rows[0].passcode_hash;
-
-        if (typeof storedHash !== "string") {
-            return res.status(401).json({
-                success: false,
-                message: "Invalid mobile number or passcode."
-            });
-        }
-
-        const [saltHex, hashHex] = storedHash.split(":");
+        const [saltHex, hashHex] =
+            String(encodedHash || "").split(":");
 
         if (
             !saltHex ||
@@ -527,70 +285,3762 @@ app.post("/api/auth/login", async (req, res) => {
             !/^[a-f0-9]{32}$/i.test(saltHex) ||
             !/^[a-f0-9]{128}$/i.test(hashHex)
         ) {
-            throw new Error("Stored passcode hash has an invalid format.");
+
+            return reject(
+                new Error(
+                    "Stored passcode hash has an invalid format."
+                )
+            );
+
         }
 
-        const salt = Buffer.from(saltHex, "hex");
-        const expectedHash = Buffer.from(hashHex, "hex");
+        const expectedHash =
+            Buffer.from(hashHex, "hex");
 
-        crypto.scrypt(passcode, salt, 64, (error, derivedKey) => {
-            if (error) {
-                console.error("Passcode verification failed:", error.message);
+        crypto.scrypt(
+            passcode,
+            Buffer.from(saltHex, "hex"),
+            64,
 
-                return res.status(500).json({
-                    success: false,
-                    message: "Unable to sign in right now. Please try again."
-                });
+            (error, derivedKey) => {
+
+                if (error) {
+                    return reject(error);
+                }
+
+                resolve(
+                    expectedHash.length === derivedKey.length &&
+                    crypto.timingSafeEqual(
+                        expectedHash,
+                        derivedKey
+                    )
+                );
+
             }
 
-            if (
-                expectedHash.length !== derivedKey.length ||
-                !crypto.timingSafeEqual(expectedHash, derivedKey)
+        );
+
+    });
+
+}
+
+
+// =========================================
+// RATE LIMITING
+// =========================================
+
+const rateLimitBuckets = new Map();
+
+function rateLimit({
+    windowMs,
+    max,
+    keyForRequest,
+    message
+}) {
+
+    return (req, res, next) => {
+
+        const now = Date.now();
+
+        const key = keyForRequest(req);
+
+        let bucket = rateLimitBuckets.get(key);
+
+        if (!bucket || bucket.resetAt <= now) {
+
+            bucket = {
+                count: 0,
+                resetAt: now + windowMs
+            };
+
+            rateLimitBuckets.set(key, bucket);
+
+        }
+
+        bucket.count += 1;
+
+        if (rateLimitBuckets.size > 5000) {
+
+            for (
+                const [bucketKey, value]
+                of rateLimitBuckets
             ) {
-                return res.status(401).json({
-                    success: false,
-                    message: "Invalid mobile number or passcode."
-                });
+
+                if (value.resetAt <= now) {
+                    rateLimitBuckets.delete(bucketKey);
+                }
+
             }
 
-            return res.status(200).json({
-                success: true,
-                message: "Login successful."
+            while (rateLimitBuckets.size > 4000) {
+
+                rateLimitBuckets.delete(
+                    rateLimitBuckets.keys().next().value
+                );
+
+            }
+
+        }
+
+        if (bucket.count > max) {
+
+            res.set(
+                "Retry-After",
+                String(
+                    Math.max(
+                        1,
+                        Math.ceil(
+                            (bucket.resetAt - now) / 1000
+                        )
+                    )
+                )
+            );
+
+            return res.status(429).json({
+                success: false,
+                message
             });
+
+        }
+
+        return next();
+
+    };
+
+}
+
+
+// =========================================
+// OTP REQUEST LIMITS
+// =========================================
+
+const otpRequestIpRateLimit = rateLimit({
+
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+
+    keyForRequest: req =>
+        `otp:ip:${req.ip}`,
+
+    message:
+        "Too many verification requests. Please try again later."
+
+});
+
+const otpRequestMobileRateLimit = rateLimit({
+
+    windowMs: 60 * 60 * 1000,
+    max: 3,
+
+    keyForRequest: req =>
+        `otp:mobile:${
+            /^09\d{9}$/.test(req.body?.mobileNumber || "")
+                ? req.body.mobileNumber
+                : "invalid"
+        }`,
+
+    message:
+        "Too many verification requests for this number. Please try again later."
+
+});
+
+
+// =========================================
+// OTP VERIFICATION LIMITS
+// =========================================
+
+const otpVerifyIpRateLimit = rateLimit({
+
+    windowMs: 15 * 60 * 1000,
+    max: 30,
+
+    keyForRequest: req =>
+        `otp-verify:ip:${req.ip}`,
+
+    message:
+        "Too many code verification attempts. Please try again later."
+
+});
+
+const otpVerifyMobileRateLimit = rateLimit({
+
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+
+    keyForRequest: req =>
+        `otp-verify:mobile:${
+            /^09\d{9}$/.test(req.body?.mobileNumber || "")
+                ? req.body.mobileNumber
+                : "invalid"
+        }`,
+
+    message:
+        "Too many code verification attempts for this number. Please try again later."
+
+});
+
+
+// =========================================
+// LOGIN RATE LIMITS
+// =========================================
+
+const loginIpRateLimit = rateLimit({
+
+    windowMs: 15 * 60 * 1000,
+    max: 30,
+
+    keyForRequest: req =>
+        `login:ip:${req.ip}`,
+
+    message:
+        "Too many sign-in attempts. Please try again later."
+
+});
+
+const loginMobileRateLimit = rateLimit({
+
+    windowMs: 15 * 60 * 1000,
+    max: 8,
+
+    keyForRequest: req =>
+        `login:mobile:${
+            /^09\d{9}$/.test(req.body?.mobileNumber || "")
+                ? req.body.mobileNumber
+                : "invalid"
+        }`,
+
+    message:
+        "Too many sign-in attempts for this number. Please try again later."
+
+});
+
+const reportMessageRateLimit = rateLimit({
+
+    windowMs: 5 * 60 * 1000,
+    max: 20,
+
+    keyForRequest: req =>
+        `report-message:user:${req.auth?.userId || "unknown"}`,
+
+    message:
+        "Too many messages. Please wait before sending another."
+
+});
+
+
+// =========================================
+// ACCOUNT SESSION SECURITY
+// =========================================
+
+const SESSION_TTL_MS =
+    7 * 24 * 60 * 60 * 1000;
+
+function createSessionToken() {
+
+    return crypto
+        .randomBytes(32)
+        .toString("base64url");
+
+}
+
+function hashSessionToken(token) {
+
+    return crypto
+        .createHash("sha256")
+        .update(token)
+        .digest("hex");
+
+}
+
+
+// =========================================
+// AUTHENTICATION MIDDLEWARE
+// =========================================
+
+async function requireAuth(req, res, next) {
+
+    const authorization =
+        req.get("authorization") || "";
+
+    const match =
+        authorization.match(/^Bearer ([A-Za-z0-9_-]{43})$/);
+
+    if (!match) {
+
+        return res.status(401).json({
+            success: false,
+            message: "Authentication required."
         });
+
+    }
+
+    try {
+
+        const result = await pool.query(
+
+            `SELECT
+                u.id,
+                u.role,
+                u.first_name,
+                u.last_name,
+                u.mobile_number,
+                u.barangay
+             FROM public.account_sessions s
+             JOIN public.users u
+                ON u.id = s.user_id
+             WHERE s.token_hash = $1
+                AND s.expires_at > NOW()
+                AND u.is_mobile_verified = TRUE
+                AND u.account_status = 'active'
+             LIMIT 1`,
+
+            [hashSessionToken(match[1])]
+
+        );
+
+        if (result.rows.length === 0) {
+
+            return res.status(401).json({
+                success: false,
+                message: "Authentication required."
+            });
+
+        }
+
+        req.auth = {
+            userId: result.rows[0].id,
+            role: result.rows[0].role,
+            firstName: result.rows[0].first_name,
+            lastName: result.rows[0].last_name,
+            mobileNumber: result.rows[0].mobile_number,
+            barangay: result.rows[0].barangay
+        };
+
+        return next();
+
     } catch (error) {
-        console.error("Login error:", error.message);
+
+        console.error(
+            "Session verification failed:",
+            error.code || "database error"
+        );
+
+        return res.status(503).json({
+            success: false,
+            message:
+                "Authentication is temporarily unavailable."
+        });
+
+    }
+
+}
+
+
+// =========================================
+// ROLE AUTHORIZATION
+// =========================================
+
+function requireAdministrator(req, res, next) {
+
+    if (
+        !new Set([
+            "system_admin",
+            "admin"
+        ]).has(req.auth?.role)
+    ) {
+
+        return res.status(403).json({
+            success: false,
+            message: "Administrator access required."
+        });
+
+    }
+
+    return next();
+
+}
+
+function requireResident(req, res, next) {
+
+    if (req.auth?.role !== "resident") {
+
+        return res.status(403).json({
+            success: false,
+            message: "Resident access required."
+        });
+
+    }
+
+    return next();
+
+}
+
+function requireDispatchOrAdministrator(req, res, next) {
+
+    if (
+        !new Set([
+            "dispatch",
+            "system_admin",
+            "admin"
+        ]).has(req.auth?.role)
+    ) {
+
+        return res.status(403).json({
+            success: false,
+            message: "Dispatch access required."
+        });
+
+    }
+
+    return next();
+
+}
+
+
+// =========================================
+// REPORT ID VALIDATION
+// =========================================
+
+function validateReportId(req, res, next) {
+
+    const reportId = Number(req.params.id);
+
+    if (
+        !Number.isInteger(reportId) ||
+        reportId <= 0
+    ) {
+
+        return res.status(400).json({
+            success: false,
+            message: "Invalid report ID."
+        });
+
+    }
+
+    req.reportId = reportId;
+
+    return next();
+
+}
+
+
+// =========================================
+// POSTGRESQL / NEON DATABASE CONNECTION
+// =========================================
+
+const databaseUrl = process.env.DATABASE_URL;
+
+const databaseHost = databaseUrl
+    ? new URL(databaseUrl).hostname
+    : (process.env.DB_HOST || "");
+
+const isNeon =
+    databaseHost.endsWith(".neon.tech");
+
+let verifiedNeonUrl = databaseUrl;
+
+if (databaseUrl && isNeon) {
+
+    const parsedNeonUrl = new URL(databaseUrl);
+
+    parsedNeonUrl.searchParams.set(
+        "sslmode",
+        "verify-full"
+    );
+
+    verifiedNeonUrl = parsedNeonUrl.toString();
+
+}
+
+const pool = new Pool(
+
+    databaseUrl
+
+        ? {
+            connectionString: verifiedNeonUrl,
+
+            ...(isNeon
+                ? {
+                    ssl: {
+                        rejectUnauthorized: true
+                    }
+                }
+                : {}
+            )
+        }
+
+        : {
+            host: process.env.DB_HOST,
+
+            port: Number(
+                process.env.DB_PORT || 5432
+            ),
+
+            database: process.env.DB_NAME,
+
+            user: process.env.DB_USER,
+
+            password: process.env.DB_PASSWORD,
+
+            ...(isNeon
+                ? {
+                    ssl: {
+                        rejectUnauthorized: true
+                    }
+                }
+                : {}
+            )
+        }
+
+);
+
+
+// =========================================
+// FILE UPLOAD CONFIGURATION
+// =========================================
+
+const upload = multer({
+
+    storage: multer.memoryStorage(),
+
+    limits: {
+        fileSize: 10 * 1024 * 1024,
+        files: 5
+    }
+
+});
+
+
+// =========================================
+// SERVER HEALTH CHECK
+// =========================================
+
+app.get("/api/health", (req, res) => {
+
+    res.json({
+        success: true,
+        message: "Sagip Lokal backend is running!"
+    });
+
+});
+
+
+// =========================================
+// LOCATION CONFIGURATION
+// =========================================
+
+app.get("/api/config", (req, res) => {
+
+    res.set("Cache-Control", "no-store");
+
+    return res.json({
+        success: true,
+        location: LOCATION_SETTINGS
+    });
+
+});
+
+
+// =========================================
+// DATABASE HEALTH CHECK
+// =========================================
+
+app.get("/api/db-health", async (req, res) => {
+
+    try {
+
+        const result = await pool.query(
+            "SELECT NOW() AS current_time"
+        );
+
+        res.json({
+            success: true,
+            message: "PostgreSQL connection successful!",
+            databaseTime: result.rows[0].current_time
+        });
+
+    } catch (error) {
+
+        console.error(
+            "Database connection failed:",
+            error.message
+        );
+
+        res.status(500).json({
+            success: false,
+
+            message:
+                "Could not connect to the database. Check the server configuration."
+        });
+
+    }
+
+});
+
+
+// =========================================
+// CHECK EXISTING ACCOUNT
+// =========================================
+
+app.post("/api/auth/check-account", async (req, res) => {
+
+    const { mobileNumber } = req.body;
+
+    if (
+        !mobileNumber ||
+        !/^09\d{9}$/.test(mobileNumber)
+    ) {
+
+        return res.status(400).json({
+            success: false,
+            message:
+                "Please enter a valid 11-digit mobile number."
+        });
+
+    }
+
+    try {
+
+        await pool.query(
+
+            `SELECT id
+             FROM users
+             WHERE mobile_number = $1
+                AND is_mobile_verified = TRUE
+                AND account_status = 'active'
+             LIMIT 1`,
+
+            [mobileNumber]
+
+        );
+
+        return res.json({
+            success: true,
+
+            message:
+                "If an eligible account exists, you can continue with verification."
+        });
+
+    } catch (error) {
+
+        console.error(
+            "Account check failed:",
+            error.message
+        );
 
         return res.status(500).json({
             success: false,
-            message: "Unable to sign in right now. Please try again."
+
+            message:
+                "Unable to check the account right now."
         });
+
+    }
+
+});
+
+// =========================================
+// SEND REGISTRATION SMS OTP
+// =========================================
+
+app.post(
+
+    "/api/auth/send-otp",
+
+    otpRequestIpRateLimit,
+
+    otpRequestMobileRateLimit,
+
+    async (req, res) => {
+
+        const {
+            firstName,
+            lastName,
+            birthday,
+            mobileNumber,
+            barangay,
+            phase,
+            streetNumber
+        } = req.body || {};
+
+
+        // =========================================
+        // VALIDATE REGISTRATION INFORMATION
+        // =========================================
+
+        if (
+            typeof firstName !== "string" ||
+            !firstName.trim() ||
+            firstName.trim().length > 150 ||
+
+            typeof lastName !== "string" ||
+            !lastName.trim() ||
+            lastName.trim().length > 150 ||
+
+            typeof birthday !== "string" ||
+            !/^\d{4}-\d{2}-\d{2}$/.test(birthday) ||
+
+            typeof mobileNumber !== "string" ||
+            !/^09\d{9}$/.test(mobileNumber) ||
+
+            typeof phase !== "string" ||
+            !phase.trim() ||
+            phase.trim().length > 100 ||
+
+            typeof streetNumber !== "string" ||
+            !streetNumber.trim() ||
+            streetNumber.trim().length > 150 ||
+
+            typeof barangay !== "string" ||
+            barangay.trim().toLocaleLowerCase("en-PH") !==
+                LOCATION_SETTINGS.barangay.toLocaleLowerCase("en-PH")
+        ) {
+
+            return res.status(400).json({
+
+                success: false,
+
+                message:
+                    "Please provide valid registration details."
+
+            });
+
+        }
+
+
+        // =========================================
+        // VALIDATE BIRTHDAY
+        // =========================================
+
+        const parsedBirthday =
+            new Date(`${birthday}T00:00:00Z`);
+
+        if (
+            Number.isNaN(parsedBirthday.getTime()) ||
+
+            parsedBirthday.toISOString().slice(0, 10) !==
+                birthday ||
+
+            birthday >
+                new Date().toISOString().slice(0, 10)
+        ) {
+
+            return res.status(400).json({
+
+                success: false,
+
+                message:
+                    "Please provide a valid birthday."
+
+            });
+
+        }
+
+
+        try {
+
+            // =========================================
+            // CHECK EXISTING MOBILE NUMBER
+            // =========================================
+
+            const existingUser = await pool.query(
+
+                `SELECT id
+                 FROM users
+                 WHERE mobile_number = $1`,
+
+                [mobileNumber]
+
+            );
+
+            if (existingUser.rows.length > 0) {
+
+                return res.status(409).json({
+
+                    success: false,
+
+                    message:
+                        "An account already exists for this mobile number."
+
+                });
+
+            }
+
+
+            // =========================================
+            // CHECK SMS OTP COOLDOWN
+            // =========================================
+
+            const existingOtp = await pool.query(
+
+                `SELECT last_sent_at
+                 FROM registration_otps
+                 WHERE mobile_number = $1`,
+
+                [mobileNumber]
+
+            );
+
+            if (existingOtp.rows.length > 0) {
+
+                const lastSentAt = new Date(
+                    existingOtp.rows[0].last_sent_at
+                );
+
+                const secondsSinceLastSend =
+                    (Date.now() - lastSentAt.getTime()) / 1000;
+
+                if (secondsSinceLastSend < 60) {
+
+                    return res.status(429).json({
+
+                        success: false,
+
+                        message:
+                            "Please wait before requesting another code."
+
+                    });
+
+                }
+
+            }
+
+
+            // =========================================
+            // GENERATE SMS OTP
+            // =========================================
+
+            const otp = generateOtp();
+
+            const otpHash = hashOtp(
+                mobileNumber,
+                otp
+            );
+
+
+            // =========================================
+            // SAVE PENDING REGISTRATION INFORMATION
+            // =========================================
+
+            await pool.query(
+
+                `INSERT INTO registration_otps
+                    (
+                        mobile_number,
+                        first_name,
+                        last_name,
+                        birthday,
+                        barangay,
+                        phase,
+                        street_number,
+                        otp_hash,
+                        expires_at,
+                        attempts,
+                        last_sent_at
+                    )
+
+                 VALUES (
+                    $1,
+                    $2,
+                    $3,
+                    $4,
+                    $5,
+                    $6,
+                    $7,
+                    $8,
+                    NOW() + INTERVAL '60 seconds',
+                    0,
+                    NOW()
+                 )
+
+                 ON CONFLICT (mobile_number)
+
+                 DO UPDATE SET
+
+                    first_name = EXCLUDED.first_name,
+
+                    last_name = EXCLUDED.last_name,
+
+                    birthday = EXCLUDED.birthday,
+
+                    barangay = EXCLUDED.barangay,
+
+                    phase = EXCLUDED.phase,
+
+                    street_number = EXCLUDED.street_number,
+
+                    otp_hash = EXCLUDED.otp_hash,
+
+                    expires_at = EXCLUDED.expires_at,
+
+                    attempts = 0,
+
+                    last_sent_at = NOW()`,
+
+                [
+                    mobileNumber,
+                    firstName.trim(),
+                    lastName.trim(),
+                    birthday,
+                    LOCATION_SETTINGS.barangay,
+                    phase.trim(),
+                    streetNumber.trim(),
+                    otpHash
+                ]
+
+            );
+
+
+            // =========================================
+            // SEND SMS VERIFICATION CODE
+            // =========================================
+
+            try {
+
+                await smsDelivery.sendOtpSms(
+                    mobileNumber,
+                    otp
+                );
+
+            } catch (smsError) {
+
+                console.error(
+
+                    "SMS delivery failed:",
+
+                    smsError.message
+
+                );
+
+                return res.status(502).json({
+
+                    success: false,
+
+                    message:
+                        "The verification SMS could not be sent. Please try again later."
+
+                });
+
+            }
+
+
+            return res.status(200).json({
+
+                success: true,
+
+                message:
+                    "Verification code sent. It expires in 60 seconds."
+
+            });
+
+
+        } catch (error) {
+
+            console.error(
+
+                "Send OTP error:",
+
+                error.message
+
+            );
+
+            return res.status(500).json({
+
+                success: false,
+
+                message:
+                    "Could not request a verification code. Please try again."
+
+            });
+
+        }
+
+    }
+
+);
+
+// =========================================
+// VERIFY REGISTRATION SMS OTP
+// =========================================
+
+app.post(
+
+    "/api/auth/verify-otp",
+
+    otpVerifyIpRateLimit,
+
+    otpVerifyMobileRateLimit,
+
+    async (req, res) => {
+
+        const {
+            mobileNumber,
+            otp,
+            passcode,
+            emailEnrollmentToken,
+            language = "en"
+        } = req.body || {};
+
+        if (language !== "en" && language !== "tl") {
+            return res.status(400).json({
+                success: false,
+                message: "Select a supported language."
+            });
+        }
+
+
+        // =========================================
+        // VALIDATE MOBILE NUMBER AND OTP
+        // =========================================
+
+        if (
+            typeof mobileNumber !== "string" ||
+            !/^09\d{9}$/.test(mobileNumber) ||
+
+            typeof otp !== "string" ||
+            !/^\d{5}$/.test(otp)
+        ) {
+
+            return res.status(400).json({
+
+                success: false,
+
+                message:
+                    "Enter a valid mobile number and 5-digit verification code."
+
+            });
+
+        }
+
+
+        // =========================================
+        // VALIDATE PASSCODE
+        // =========================================
+
+        if (
+            typeof passcode !== "string" ||
+            !/^\d{5}$/.test(passcode)
+        ) {
+
+            return res.status(400).json({
+
+                success: false,
+
+                message:
+                    "Passcode must be exactly 5 digits."
+
+            });
+
+        }
+
+
+        // =========================================
+        // VALIDATE VERIFIED RECOVERY EMAIL
+        // =========================================
+
+        const recoveryEmail =
+            getVerifiedRegistrationEmail(
+                emailEnrollmentToken
+            );
+
+        if (!recoveryEmail) {
+
+            return res.status(400).json({
+
+                success: false,
+
+                code: "EMAIL_VERIFICATION_REQUIRED",
+
+                message:
+                    "Please verify your recovery email again."
+
+            });
+
+        }
+
+
+        const client = await pool.connect();
+
+
+        try {
+
+            await client.query("BEGIN");
+
+
+            // =========================================
+            // RETRIEVE PENDING REGISTRATION DETAILS
+            // =========================================
+
+            const result = await client.query(
+
+                `SELECT
+
+                    first_name,
+                    last_name,
+                    birthday,
+                    barangay,
+                    phase,
+                    street_number,
+                    otp_hash,
+                    expires_at,
+                    attempts,
+
+                    expires_at > NOW() AS is_valid
+
+                 FROM public.registration_otps
+
+                 WHERE mobile_number = $1
+
+                 FOR UPDATE`,
+
+                [mobileNumber]
+
+            );
+
+
+            if (result.rows.length === 0) {
+
+                await client.query("ROLLBACK");
+
+                return res.status(400).json({
+
+                    success: false,
+
+                    message:
+                        "No pending verification was found. Please request a new code."
+
+                });
+
+            }
+
+
+            const pending = result.rows[0];
+
+
+            // =========================================
+            // VALIDATE REGISTRATION BARANGAY
+            // =========================================
+
+            if (
+                typeof pending.barangay !== "string" ||
+
+                pending.barangay.toLocaleLowerCase("en-PH") !==
+
+                    LOCATION_SETTINGS.barangay.toLocaleLowerCase("en-PH")
+            ) {
+
+                await client.query("ROLLBACK");
+
+                return res.status(400).json({
+
+                    success: false,
+
+                    message:
+                        `Registration is limited to Barangay ${LOCATION_SETTINGS.barangay}. ` +
+                        `Please request a new code with the correct barangay.`
+
+                });
+
+            }
+
+
+            // =========================================
+            // VALIDATE COMPLETE LOCATION
+            // =========================================
+
+            if (
+                typeof pending.phase !== "string" ||
+                !pending.phase.trim() ||
+                pending.phase.trim().length > 100 ||
+
+                typeof pending.street_number !== "string" ||
+                !pending.street_number.trim() ||
+                pending.street_number.trim().length > 150
+            ) {
+
+                await client.query("ROLLBACK");
+
+                return res.status(400).json({
+
+                    success: false,
+
+                    message:
+                        "Please go back and request a new SMS code with your complete location."
+
+                });
+
+            }
+
+
+            // =========================================
+            // CHECK MAXIMUM OTP ATTEMPTS
+            // =========================================
+
+            if (pending.attempts >= 5) {
+
+                await client.query(
+
+                    `DELETE FROM public.registration_otps
+
+                     WHERE mobile_number = $1`,
+
+                    [mobileNumber]
+
+                );
+
+                await client.query("COMMIT");
+
+                return res.status(429).json({
+
+                    success: false,
+
+                    message:
+                        "Too many attempts. Please request a new code."
+
+                });
+
+            }
+
+
+            // =========================================
+            // CHECK SMS OTP EXPIRATION
+            // =========================================
+
+            if (!pending.is_valid) {
+
+                await client.query(
+
+                    `DELETE FROM public.registration_otps
+
+                     WHERE mobile_number = $1`,
+
+                    [mobileNumber]
+
+                );
+
+                await client.query("COMMIT");
+
+                return res.status(400).json({
+
+                    success: false,
+
+                    message:
+                        "Your code has expired. Please request a new one."
+
+                });
+
+            }
+
+
+            // =========================================
+            // COMPARE OTP HASHES
+            // =========================================
+
+            const expectedHash = Buffer.from(
+
+                pending.otp_hash,
+
+                "hex"
+
+            );
+
+
+            const submittedHash = Buffer.from(
+
+                hashOtp(mobileNumber, otp),
+
+                "hex"
+
+            );
+
+
+            const otpMatches =
+
+                expectedHash.length === submittedHash.length &&
+
+                crypto.timingSafeEqual(
+
+                    expectedHash,
+
+                    submittedHash
+
+                );
+
+
+            // =========================================
+            // INCORRECT OTP
+            // =========================================
+
+            if (!otpMatches) {
+
+                const updated = await client.query(
+
+                    `UPDATE public.registration_otps
+
+                     SET attempts = attempts + 1
+
+                     WHERE mobile_number = $1
+
+                     RETURNING attempts`,
+
+                    [mobileNumber]
+
+                );
+
+
+                await client.query("COMMIT");
+
+
+                const attemptsLeft = Math.max(
+
+                    0,
+
+                    5 - updated.rows[0].attempts
+
+                );
+
+
+                return res.status(400).json({
+
+                    success: false,
+
+                    message:
+                        `Incorrect code. Attempts remaining: ${attemptsLeft}.`
+
+                });
+
+            }
+
+
+            // =========================================
+            // HASH RESIDENT PASSCODE
+            // =========================================
+
+            const passcodeHash =
+                await hashPasscode(passcode);
+
+
+            // =========================================
+            // CREATE COMPLETE RESIDENT ACCOUNT
+            // =========================================
+
+            const createdUser = await client.query(
+
+                `INSERT INTO public.users
+
+                    (
+                        first_name,
+                        last_name,
+                        birthday,
+                        mobile_number,
+                        barangay,
+                        is_mobile_verified,
+                        passcode_hash,
+                        role,
+                        recovery_email,
+                        is_recovery_email_verified,
+                        phase,
+                        street_number,
+                        settings_language
+                    )
+
+                 VALUES (
+
+                    $1,
+                    $2,
+                    $3,
+                    $4,
+                    $5,
+                    TRUE,
+                    $6,
+                    'resident',
+                    $7,
+                    TRUE,
+                    $8,
+                    $9,
+                    $10
+
+                 )
+
+                 RETURNING id`,
+
+                [
+
+                    pending.first_name,
+
+                    pending.last_name,
+
+                    pending.birthday,
+
+                    mobileNumber,
+
+                    LOCATION_SETTINGS.barangay,
+
+                    passcodeHash,
+
+                    recoveryEmail,
+
+                    pending.phase,
+
+                    pending.street_number,
+                    language
+
+                ]
+
+            );
+
+
+            // =========================================
+            // REMOVE USED REGISTRATION OTP
+            // =========================================
+
+            await client.query(
+
+                `DELETE FROM public.registration_otps
+
+                 WHERE mobile_number = $1`,
+
+                [mobileNumber]
+
+            );
+
+
+            await client.query("COMMIT");
+
+
+            // =========================================
+            // COMPLETE REGISTRATION
+            // =========================================
+
+            consumeRegistrationEmail(
+                emailEnrollmentToken
+            );
+
+
+            res.set("Cache-Control", "no-store");
+
+
+            return res.status(201).json({
+
+                success: true,
+
+                message:
+                    "Mobile number verified and account created."
+
+            });
+
+
+        } catch (error) {
+
+            await client.query("ROLLBACK");
+
+
+            // Duplicate mobile number or recovery email
+
+            if (error.code === "23505") {
+
+                return res.status(409).json({
+
+                    success: false,
+
+                    message:
+                        "An account already exists for this mobile number or recovery email."
+
+                });
+
+            }
+
+
+            console.error(
+
+                "OTP verification error:",
+
+                error.code || "database error"
+
+            );
+
+
+            return res.status(500).json({
+
+                success: false,
+
+                message:
+                    "Verification failed due to a server error. Please try again."
+
+            });
+
+
+        } finally {
+
+            client.release();
+
+        }
+
+    }
+
+);
+
+// =========================================
+// REGISTRATION SECURITY ROUTE
+// =========================================
+
+app.post("/api/auth/register", (req, res) => {
+
+    return res.status(403).json({
+
+        success: false,
+
+        message:
+            "Please verify your mobile number before registering."
+
+    });
+
+});
+
+
+// =========================================
+// RESIDENT LOGIN
+// =========================================
+
+app.post(
+
+    "/api/auth/login",
+
+    loginIpRateLimit,
+
+    loginMobileRateLimit,
+
+    async (req, res) => {
+
+        const {
+            mobileNumber,
+            passcode
+        } = req.body;
+
+        if (
+            typeof mobileNumber !== "string" ||
+            !/^09\d{9}$/.test(mobileNumber) ||
+
+            typeof passcode !== "string" ||
+            !/^\d{5}$/.test(passcode)
+        ) {
+
+            return res.status(400).json({
+                success: false,
+
+                message:
+                    "Enter a valid mobile number and five-digit passcode."
+            });
+
+        }
+
+        try {
+
+            const result = await pool.query(
+
+                `SELECT
+                    id,
+                    passcode_hash,
+                    settings_language AS language,
+                    role,
+                    recovery_email
+
+                 FROM public.users
+
+                 WHERE mobile_number = $1
+                    AND is_mobile_verified = TRUE
+                    AND account_status = 'active'
+
+                 LIMIT 1`,
+
+                [mobileNumber]
+
+            );
+
+            if (result.rows.length === 0) {
+
+                return res.status(401).json({
+                    success: false,
+
+                    message:
+                        "Invalid mobile number or passcode."
+                });
+
+            }
+
+            const user = result.rows[0];
+
+            const isValidPasscode =
+                await verifyPasscode(
+                    passcode,
+                    user.passcode_hash
+                );
+
+            if (!isValidPasscode) {
+
+                return res.status(401).json({
+                    success: false,
+
+                    message:
+                        "Invalid mobile number or passcode."
+                });
+
+            }
+
+
+            // Create login session
+
+            const token = createSessionToken();
+
+            const expiresAt = new Date(
+                Date.now() + SESSION_TTL_MS
+            );
+
+            await pool.query(
+
+                `DELETE FROM public.account_sessions
+                 WHERE user_id = $1
+                    AND expires_at <= NOW()`,
+
+                [user.id]
+
+            );
+
+            await pool.query(
+
+                `INSERT INTO public.account_sessions
+                    (
+                        token_hash,
+                        user_id,
+                        expires_at
+                    )
+                 VALUES ($1, $2, $3)`,
+
+                [
+                    hashSessionToken(token),
+                    user.id,
+                    expiresAt
+                ]
+
+            );
+
+
+            // =========================================
+            // EMAIL ENROLLMENT FOR EXISTING RESIDENTS
+            // =========================================
+
+            const enrollmentToken =
+                user.role === "resident" &&
+                user.recovery_email === null
+
+                    ? issueEmailEnrollmentToken(
+                        user.id,
+                        user.passcode_hash
+                    )
+
+                    : null;
+
+
+            // Successful login
+
+            res.set("Cache-Control", "no-store");
+
+            return res.status(200).json({
+
+                success: true,
+
+                message: "Login successful.",
+
+                token,
+
+                enrollmentToken,
+                language: user.language,
+
+                expiresAt: expiresAt.toISOString()
+
+            });
+
+        } catch (error) {
+
+            console.error(
+                "Login error:",
+                error.code || "authentication error"
+            );
+
+            return res.status(500).json({
+                success: false,
+
+                message:
+                    "Unable to sign in right now. Please try again."
+            });
+
+        }
+
+    }
+
+);
+
+
+// =========================================
+// CHECK AUTHENTICATED USER
+// =========================================
+
+app.get("/api/auth/me", requireAuth, (req, res) => {
+
+    res.set("Cache-Control", "no-store");
+
+    return res.json({
+
+        success: true,
+
+        authenticated: true,
+
+        user: {
+            firstName: req.auth.firstName,
+            lastName: req.auth.lastName,
+            mobileNumber: req.auth.mobileNumber,
+            barangay: req.auth.barangay,
+            role: req.auth.role
+        }
+
+    });
+
+});
+
+
+// =========================================
+// LOGOUT
+// =========================================
+
+app.post("/api/auth/logout", requireAuth, async (req, res) => {
+
+    try {
+
+        const token = req
+            .get("authorization")
+            .slice("Bearer ".length);
+
+        await pool.query(
+
+            `DELETE FROM public.account_sessions
+             WHERE token_hash = $1`,
+
+            [hashSessionToken(token)]
+
+        );
+
+        return res.json({
+            success: true,
+            message: "Signed out."
+        });
+
+    } catch (error) {
+
+        console.error(
+            "Logout error:",
+            error.code || "database error"
+        );
+
+        return res.status(500).json({
+            success: false,
+
+            message:
+                "Unable to sign out right now."
+        });
+
+    }
+
+});
+
+
+// =========================================
+// SUBMIT GENERAL COMPLAINT REPORT
+// =========================================
+
+app.post(
+
+    "/api/reports",
+
+    requireAuth,
+    requireResident,
+    upload.array("attachments", 5),
+
+    async (req, res) => {
+
+        const {
+            name,
+            contact,
+            followup,
+            reportType,
+            category,
+            categoryOther,
+            description,
+            address,
+            barangay
+        } = req.body;
+
+
+        // =========================================
+        // VALIDATE GENERAL REPORT TYPE
+        // =========================================
+
+        if (reportType !== "Complaint") {
+
+            return res.status(400).json({
+                success: false,
+                message: "Invalid report type. Please submit a general complaint."
+            });
+
+        }
+
+
+        // =========================================
+        // ALLOWED COMPLAINT CATEGORIES
+        // =========================================
+
+        const allowedComplaintCategories = new Set([
+            "Noise Complaint",
+            "Waste Management",
+            "Road and Infrastructure",
+            "Water and Drainage",
+            "Public Safety",
+            "Environmental Concern"
+        ]);
+
+
+        // =========================================
+        // VALIDATE REPORT CATEGORY
+        // =========================================
+
+        if (
+            typeof category !== "string" ||
+            !allowedComplaintCategories.has(category.trim())
+        ) {
+
+            return res.status(400).json({
+                success: false,
+                message: "Please select a valid report category."
+            });
+
+        }
+
+
+        // =========================================
+        // VALIDATE DESCRIPTION
+        // =========================================
+
+        if (
+            typeof description !== "string" ||
+            !description.trim()
+        ) {
+
+            return res.status(400).json({
+                success: false,
+                message: "Please enter a report description."
+            });
+
+        }
+
+
+        // =========================================
+        // VALIDATE STREET ADDRESS
+        // =========================================
+
+        if (
+            typeof address !== "string" ||
+            !address.trim()
+        ) {
+
+            return res.status(400).json({
+                success: false,
+                message: "Please enter your street address."
+            });
+
+        }
+
+
+        // =========================================
+        // VALIDATE DESIGNATED BARANGAY
+        // =========================================
+
+        if (
+            typeof barangay !== "string" ||
+            barangay.trim().toLowerCase() !==
+                LOCATION_SETTINGS.barangay.toLowerCase()
+        ) {
+
+            return res.status(400).json({
+                success: false,
+                message: "The designated barangay is invalid."
+            });
+
+        }
+
+
+        // =========================================
+        // VALIDATE ADDITIONAL INFORMATION
+        // =========================================
+
+        const optionalFields = [
+
+            ["name", name, 150],
+
+            ["contact", contact, 30],
+
+            ["followup", followup, 30],
+
+            ["categoryOther", categoryOther, 150],
+
+            ["address", address, 10000],
+
+            ["barangay", barangay, 150]
+
+        ];
+
+
+        for (
+            const [field, value, maxLength]
+            of optionalFields
+        ) {
+
+            if (
+                value !== undefined &&
+                (
+                    typeof value !== "string" ||
+                    value.length > maxLength
+                )
+            ) {
+
+                return res.status(400).json({
+                    success: false,
+
+                    message:
+                        `The ${field} field is invalid or too long.`
+                });
+
+            }
+
+        }
+
+
+        if (
+            category.length > 100 ||
+            description.length > 20000
+        ) {
+
+            return res.status(400).json({
+                success: false,
+
+                message:
+                    "One or more report fields are too long."
+            });
+
+        }
+
+
+        // =========================================
+        // EXISTING ATTACHMENTS SUPPORT
+        // =========================================
+
+        const files = req.files || [];
+
+
+        const allowedMimeTypes = new Set([
+
+            "image/jpeg",
+            "image/png",
+            "image/gif",
+            "image/webp",
+
+            "video/mp4",
+            "video/webm",
+            "video/quicktime",
+
+            "application/pdf",
+            "application/msword",
+
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+
+            "application/vnd.ms-excel",
+
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+
+            "application/vnd.ms-powerpoint",
+
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+
+            "text/plain",
+            "text/csv",
+
+            "application/zip",
+            "application/x-zip-compressed"
+
+        ]);
+
+
+        for (const file of files) {
+
+            if (!allowedMimeTypes.has(file.mimetype)) {
+
+                return res.status(400).json({
+
+                    success: false,
+
+                    message:
+                        `The file type of "${file.originalname}" is not supported.`
+
+                });
+
+            }
+
+        }
+
+
+        // =========================================
+        // CONNECT TO NEON POSTGRESQL
+        // =========================================
+
+        const client = await pool.connect();
+
+
+        try {
+
+            await client.query("BEGIN");
+
+
+            // =========================================
+            // GENERATE COMPLAINT REFERENCE
+            // =========================================
+
+            const year = new Date().getFullYear();
+
+            const reference =
+                `CN-${year}-${crypto.randomBytes(5).toString("hex").toUpperCase()}`;
+
+
+            // =========================================
+            // SAVE GENERAL COMPLAINT
+            // =========================================
+
+            const reportResult = await client.query(
+
+                `INSERT INTO public.reports
+
+                    (
+                        reference,
+                        resident_id,
+                        name,
+                        contact,
+                        followup,
+                        report_type,
+                        category,
+                        category_other,
+                        description,
+                        address,
+                        barangay,
+                        status
+                    )
+
+                 VALUES (
+
+                    $1,
+                    $2,
+                    $3,
+                    $4,
+                    $5,
+                    'Complaint',
+                    $6,
+                    $7,
+                    $8,
+                    $9,
+                    $10,
+                    'Submitted'
+
+                 )
+
+                 RETURNING
+
+                    id,
+                    reference,
+                    status,
+                    created_at`,
+
+                [
+
+                    reference,
+
+                    req.auth.userId,
+
+                    `${req.auth.firstName} ${req.auth.lastName}`.trim(),
+
+                    req.auth.mobileNumber,
+
+                    followup?.trim() || null,
+
+                    category.trim(),
+
+                    categoryOther?.trim() || null,
+
+                    description.trim(),
+
+                    address.trim(),
+
+                    LOCATION_SETTINGS.barangay
+
+                ]
+
+            );
+
+
+            const report = reportResult.rows[0];
+
+
+            // =========================================
+            // SAVE INITIAL REPORT STATUS
+            // =========================================
+
+            await client.query(
+
+                `INSERT INTO public.report_status_history
+
+                    (
+                        report_id,
+                        status,
+                        changed_by
+                    )
+
+                 VALUES ($1, 'Submitted', $2)`,
+
+                [
+                    report.id,
+                    req.auth.userId
+                ]
+
+            );
+
+
+            // =========================================
+            // SAVE EXISTING ATTACHMENTS IF AVAILABLE
+            // =========================================
+
+            for (const file of files) {
+
+                await client.query(
+
+                    `INSERT INTO public.report_attachments
+
+                        (
+                            report_id,
+                            original_name,
+                            mime_type,
+                            file_size,
+                            file_data
+                        )
+
+                     VALUES ($1, $2, $3, $4, $5)`,
+
+                    [
+
+                        report.id,
+
+                        file.originalname,
+
+                        file.mimetype,
+
+                        file.size,
+
+                        file.buffer
+
+                    ]
+
+                );
+
+            }
+
+
+            // =========================================
+            // COMPLETE DATABASE TRANSACTION
+            // =========================================
+
+            await client.query("COMMIT");
+
+
+            // =========================================
+            // RETURN SUCCESSFUL SUBMISSION
+            // =========================================
+
+            return res.status(201).json({
+
+                success: true,
+
+                message: "Report submitted successfully.",
+
+                report: {
+
+                    ...report,
+
+                    attachments: files.map(file => ({
+
+                        name: file.originalname,
+
+                        type: file.mimetype,
+
+                        size: file.size
+
+                    }))
+
+                }
+
+            });
+
+
+        } catch (error) {
+
+
+            // =========================================
+            // HANDLE FAILED SUBMISSION
+            // =========================================
+
+            await client.query("ROLLBACK");
+
+
+            console.error(
+
+                "Report submission failed:",
+
+                error.message
+
+            );
+
+
+            return res.status(500).json({
+
+                success: false,
+
+                message:
+                    "The report could not be saved. Please try again."
+
+            });
+
+
+        } finally {
+
+            client.release();
+
+        }
+
+    }
+
+);
+
+// =========================================
+// GET ALL REPORTS
+// =========================================
+
+app.get("/api/reports", requireAuth, async (req, res) => {
+
+    try {
+
+        const isResident =
+            req.auth.role === "resident";
+
+        const scope = isResident
+
+            ? `WHERE r.resident_id = $1
+                AND r.barangay = $2
+                AND r.deleted_at IS NULL
+                AND r.resident_archived_at IS NULL
+                AND r.resident_removed_at IS NULL`
+
+            : `WHERE r.barangay = $1
+                AND r.deleted_at IS NULL`;
+
+        const userIdParam = isResident ? 3 : 2;
+
+        const residentParam = isResident ? 4 : 3;
+
+        const values = isResident
+
+            ? [
+                req.auth.userId,
+                LOCATION_SETTINGS.barangay,
+                req.auth.userId,
+                true
+            ]
+
+            : [
+                LOCATION_SETTINGS.barangay,
+                req.auth.userId,
+                false
+            ];
+
+        const dispatcherName = await getDispatcherNameSql();
+        const result = await pool.query(`
+
+            SELECT
+
+                r.id,
+                r.reference,
+                r.name,
+                r.contact,
+                r.followup,
+                r.report_type AS "reportType",
+                r.category,
+                r.category_other AS "categoryOther",
+                r.description,
+                r.address,
+                r.barangay,
+                r.status,
+                r.created_at AS timestamp,
+                ${reportDispatcherNameSql(dispatcherName)} AS "dispatcherName",
+
+                COALESCE(
+                    json_agg(
+                        json_build_object(
+                            'id', a.id,
+                            'name', a.original_name,
+                            'type', a.mime_type,
+                            'size', a.file_size
+                        )
+                     ORDER BY a.id) FILTER (WHERE a.id IS NOT NULL),
+                    '[]'
+                ) AS media,
+
+                (
+                    SELECT COUNT(*)::int
+                    FROM public.report_messages m
+                    WHERE m.report_id = r.id
+
+                    AND (
+                        CASE WHEN $${residentParam}::boolean
+                            THEN m.sender_role = 'dispatch'
+                            ELSE m.sender_role = 'resident'
+                        END
+                    )
+
+                    AND NOT EXISTS (
+                        SELECT 1
+                        FROM public.report_message_reads mr
+                        WHERE mr.message_id = m.id
+                            AND mr.user_id = $${userIdParam}
+                    )
+
+                ) AS "unreadCount",
+
+                lm.message AS "lastMessage",
+                lm."attachmentType" AS "lastAttachmentType",
+                lm."attachmentName" AS "lastAttachmentName",
+
+                lm."senderRole" AS "lastMessageSenderRole",
+
+                lm.timestamp AS "lastMessageAt",
+
+                CASE
+
+                    WHEN lm.id IS NULL
+                        THEN 'no_messages'
+
+                    WHEN (
+                        (lm."senderRole" = 'resident')
+                        = $${residentParam}::boolean
+                    ) THEN 'my_reply'
+
+                    WHEN EXISTS (
+                        SELECT 1
+                        FROM public.report_message_reads mr
+                        WHERE mr.message_id = lm.id
+                            AND mr.user_id = $${userIdParam}
+                    ) THEN 'seen'
+
+                    ELSE 'unread'
+
+                END AS "lastMessageStatus",
+
+                CASE
+
+                    WHEN lm.id IS NULL THEN FALSE
+
+                    WHEN (
+                        (lm."senderRole" = 'resident')
+                        = $${residentParam}::boolean
+                    )
+
+                    THEN ${messageSeen("lm.id", 'lm."senderRole"')}
+
+                    ELSE FALSE
+
+                END AS "lastMessageSeen"
+
+            FROM public.reports r
+
+            LEFT JOIN public.report_attachments a
+                ON a.report_id = r.id
+
+            LEFT JOIN LATERAL (${latestReportMessage(isResident)}) lm ON TRUE
+
+            ${scope}
+
+            GROUP BY
+                r.id,
+                lm.id,
+                lm.message,
+                lm."senderRole",
+                lm.timestamp,
+                lm."attachmentType",
+                lm."attachmentName"
+
+            ORDER BY r.created_at DESC
+
+        `, values);
+
+        res.set("Cache-Control", "no-store");
+
+        return res.json({
+            success: true,
+            reports: result.rows
+        });
+
+    } catch (error) {
+
+        console.error(
+            "Get reports error:",
+            error.code || "database error"
+        );
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to retrieve reports."
+        });
+
+    }
+
+});
+
+
+// =========================================
+// GET REPORT DETAILS
+// =========================================
+
+app.get("/api/reports/:id", requireAuth, async (req, res) => {
+
+    const reportId = Number(req.params.id);
+
+    if (
+        !Number.isInteger(reportId) ||
+        reportId <= 0
+    ) {
+
+        return res.status(400).json({
+            success: false,
+            message: "Invalid report ID."
+        });
+
+    }
+
+    try {
+
+        const isResident =
+            req.auth.role === "resident";
+
+        const ownerScope = isResident
+
+            ? `AND r.resident_id = $3
+            AND r.resident_archived_at IS NULL
+            AND r.resident_removed_at IS NULL`
+
+            : "";
+
+        const values = isResident
+
+            ? [
+                reportId,
+                LOCATION_SETTINGS.barangay,
+                req.auth.userId
+            ]
+
+            : [
+                reportId,
+                LOCATION_SETTINGS.barangay
+            ];
+
+        const dispatcherName = await getDispatcherNameSql();
+        const result = await pool.query(`
+
+            SELECT
+
+                r.id,
+                r.reference,
+                r.name,
+                r.contact,
+                r.followup,
+                r.report_type AS "reportType",
+                r.category,
+                r.category_other AS "categoryOther",
+                r.description,
+                r.address,
+                r.barangay,
+                r.status,
+                r.created_at AS timestamp,
+                ${reportDispatcherNameSql(dispatcherName)} AS "dispatcherName",
+
+                COALESCE(
+                    json_agg(
+                        json_build_object(
+                            'id', a.id,
+                            'name', a.original_name,
+                            'type', a.mime_type,
+                            'size', a.file_size
+                        )
+                     ORDER BY a.id) FILTER (WHERE a.id IS NOT NULL),
+                    '[]'
+                ) AS media
+
+            FROM public.reports r
+
+            LEFT JOIN public.report_attachments a
+                ON a.report_id = r.id
+
+            WHERE r.id = $1
+                AND r.barangay = $2
+                AND r.deleted_at IS NULL
+
+            ${ownerScope}
+
+            GROUP BY r.id
+
+            LIMIT 1
+
+        `, values);
+
+        if (result.rows.length === 0) {
+
+            return res.status(404).json({
+                success: false,
+                message: "Report not found."
+            });
+
+        }
+
+        const history = await pool.query(
+
+            `SELECT
+                status,
+                notes,
+                created_at AS timestamp
+
+             FROM public.report_status_history
+
+             WHERE report_id = $1
+
+             ORDER BY created_at ASC`,
+
+            [reportId]
+
+        );
+
+        const referrals = isResident
+
+            ? []
+
+            : (
+                await pool.query(
+
+                    `SELECT
+
+                        organization_name AS "organizationName",
+
+                        referral_reference AS "referralReference",
+
+                        notes,
+
+                        referred_at AS "referredAt"
+
+                     FROM public.external_referrals
+
+                     WHERE report_id = $1
+
+                     ORDER BY referred_at DESC`,
+
+                    [reportId]
+
+                )
+            ).rows;
+
+        return res.json({
+
+            success: true,
+
+            report: {
+                ...result.rows[0],
+                history: history.rows,
+                referrals
+            }
+
+        });
+
+    } catch (error) {
+
+        console.error(
+            "Get report details error:",
+            error.code || "database error"
+        );
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to retrieve report."
+        });
+
+    }
+
+});
+
+
+// =========================================
+// GET REPORT MESSAGES
+// =========================================
+
+app.get(
+
+    "/api/reports/:id/messages",
+
+    requireAuth,
+
+    async (req, res) => {
+
+        const reportId = Number(req.params.id);
+
+        if (
+            !Number.isInteger(reportId) ||
+            reportId <= 0
+        ) {
+
+            return res.status(400).json({
+                success: false,
+                message: "Invalid report ID."
+            });
+
+        }
+
+        const allowedRoles = new Set([
+            "dispatch",
+            "system_admin",
+            "admin"
+        ]);
+
+        const isResident =
+            req.auth.role === "resident";
+
+        if (
+            !isResident &&
+            !allowedRoles.has(req.auth.role)
+        ) {
+
+            return res.status(403).json({
+                success: false,
+
+                message:
+                    "You cannot view this conversation."
+            });
+
+        }
+
+        const values = isResident
+
+            ? [
+                reportId,
+                LOCATION_SETTINGS.barangay,
+                req.auth.userId
+            ]
+
+            : [
+                reportId,
+                LOCATION_SETTINGS.barangay
+            ];
+
+        let client;
+        let transactionOpen = false;
+        try {
+            const dispatcherName = await getDispatcherNameSql();
+            client = await pool.connect();
+            await client.query("BEGIN");
+            transactionOpen = true;
+
+            const residentOnly = isResident
+
+                ? `AND r.resident_id = $3
+                AND r.resident_archived_at IS NULL
+                AND r.resident_removed_at IS NULL`
+
+                : "";
+
+            const exists = await client.query(`
+
+                SELECT r.id
+
+                FROM public.reports r
+
+                WHERE r.id = $1
+                    AND r.barangay = $2
+                    AND r.deleted_at IS NULL
+
+                ${residentOnly}
+
+                LIMIT 1
+
+            `, values);
+
+            if (!exists.rowCount) {
+
+                await client.query("ROLLBACK");
+                transactionOpen = false;
+
+                return res.status(404).json({
+                    success: false,
+                    message: "Report not found."
+                });
+
+            }
+
+            await client.query(`
+
+                INSERT INTO public.report_message_reads
+                    (
+                        message_id,
+                        user_id
+                    )
+
+                SELECT m.id, $2
+
+                FROM public.report_messages m
+
+                WHERE m.report_id = $1
+
+                AND (
+                    CASE WHEN $3::boolean
+                        THEN m.sender_role = 'dispatch'
+                        ELSE m.sender_role = 'resident'
+                    END
+                )
+
+                ON CONFLICT (message_id, user_id)
+                DO NOTHING
+
+            `, [
+                reportId,
+                req.auth.userId,
+                isResident
+            ]);
+
+            const result = await client.query(`
+
+                SELECT
+
+                    m.id,
+
+                    m.sender_role AS "senderRole",
+
+                    CASE WHEN m.sender_role = 'dispatch' THEN ${dispatcherName} END AS "dispatcherName",
+
+                    m.message,
+
+                    m.attachment_id AS "attachmentId",
+
+                    a.original_name AS "attachmentName",
+
+                    a.mime_type AS "attachmentType",
+
+                    m.created_at AS timestamp,
+
+                    ${messageSeen("m.id", "m.sender_role")} AS "isRead"
+
+                FROM public.report_messages m
+
+                JOIN public.reports r
+                    ON r.id = m.report_id
+
+                LEFT JOIN public.users sender
+                    ON sender.id = m.sender_id AND sender.role = 'dispatch'
+
+                LEFT JOIN public.report_attachments a
+                    ON a.id = m.attachment_id
+                    AND a.report_id = m.report_id
+
+                WHERE r.id = $1
+                    AND r.barangay = $2
+                    AND r.deleted_at IS NULL
+
+                ${residentOnly}
+                ${isResident ? "AND m.sender_role IN ('resident', 'dispatch')" : ""}
+
+                ORDER BY m.created_at ASC, m.id ASC
+
+            `, values);
+
+            await client.query("COMMIT");
+
+            return res.json({
+                success: true,
+                messages: result.rows
+            });
+
+        } catch (error) {
+
+            if (transactionOpen) await client.query("ROLLBACK").catch(() => {});
+
+            console.error(
+                "Get report messages error:",
+                error.code || "database error"
+            );
+
+            return res.status(500).json({
+                success: false,
+
+                message:
+                    "Unable to load this conversation."
+            });
+
+        } finally {
+
+            client?.release();
+
+        }
+
+    }
+
+);
+
+
+// =========================================
+// SEND REPORT MESSAGE
+// =========================================
+
+app.post(
+
+    "/api/reports/:id/messages",
+
+    requireAuth,
+    requireResident,
+
+    reportMessageRateLimit,
+
+    upload.array("attachments", 5),
+
+    async (req, res) => {
+
+        const reportId = Number(req.params.id);
+        const body = req.body || {};
+        const senderFields = ["sender_role", "sender_name", "sender_id", "senderRole", "senderName", "senderId"];
+        if (senderFields.some(field => Object.hasOwn(body, field))) {
+            return res.status(400).json({
+                success: false,
+                message: "Sender identity is set by your session."
+            });
+        }
+
+        const message = typeof body.message === "string" ? body.message.trim() : "";
+
+        const files = req.files || [];
+
+        if (
+            !Number.isInteger(reportId) ||
+            reportId <= 0 ||
+            (!message && files.length === 0) ||
+            message.length > 2000
+        ) {
+
+            return res.status(400).json({
+                success: false,
+
+                message:
+                    "Enter a message or attach a file. Messages must be 2,000 characters or fewer."
+            });
+
+        }
+
+        const allowedMimeTypes = new Set([
+            "image/jpeg",
+            "image/png",
+            "image/gif",
+            "image/webp",
+            "video/mp4",
+            "video/webm",
+            "video/quicktime",
+            "application/pdf",
+            "application/msword",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/vnd.ms-excel",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "application/vnd.ms-powerpoint",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "text/plain",
+            "text/csv",
+            "application/zip",
+            "application/x-zip-compressed"
+        ]);
+
+        for (const file of files) {
+
+            if (
+                !allowedMimeTypes.has(file.mimetype) ||
+                file.size > 10 * 1024 * 1024
+            ) {
+
+                return res.status(400).json({
+                    success: false,
+
+                    message:
+                        "One or more attachments have an unsupported file type or exceed the 10 MB limit."
+                });
+
+            }
+
+        }
+
+        const client = await pool.connect();
+
+        let transactionOpen = false;
+
+        try {
+
+            await client.query("BEGIN");
+
+            transactionOpen = true;
+
+            const report = await client.query(`
+
+                SELECT id
+
+                FROM public.reports
+
+                WHERE id = $1
+                    AND barangay = $2
+                    AND deleted_at IS NULL
+
+                    AND resident_id = $3
+                    AND resident_archived_at IS NULL
+                    AND resident_removed_at IS NULL
+
+                FOR UPDATE
+
+            `, [reportId, LOCATION_SETTINGS.barangay, req.auth.userId]);
+
+            if (!report.rowCount) {
+
+                await client.query("ROLLBACK");
+
+                transactionOpen = false;
+
+                return res.status(404).json({
+                    success: false,
+                    message: "Report not found."
+                });
+
+            }
+
+            const savedMessages = [];
+
+            if (files.length === 0) {
+
+                const result = await client.query(`
+
+                    INSERT INTO public.report_messages
+                        (
+                            report_id,
+                            sender_id,
+                            sender_role,
+                            message
+                        )
+
+                    VALUES ($1, $2, $3, $4)
+
+                    RETURNING
+
+                        id,
+
+                        sender_role AS "senderRole",
+
+                        message,
+
+                        NULL::bigint AS "attachmentId",
+
+                        NULL::text AS "attachmentName",
+
+                        NULL::text AS "attachmentType",
+
+                        created_at AS timestamp
+
+                `, [
+                    reportId,
+                    req.auth.userId,
+                    req.auth.role,
+                    message
+                ]);
+
+                savedMessages.push(result.rows[0]);
+
+            } else {
+
+                for (
+                    let index = 0;
+                    index < files.length;
+                    index += 1
+                ) {
+
+                    const file = files[index];
+
+                    const filename =
+                        path.basename(
+                            file.originalname || "attachment"
+                        )
+                        .replace(/[\0\r\n"\\/]/g, "_")
+                        .slice(0, 255) || "attachment";
+
+                    const attachment = await client.query(`
+
+                        INSERT INTO public.report_attachments
+                            (
+                                report_id,
+                                original_name,
+                                mime_type,
+                                file_size,
+                                file_data
+                            )
+
+                        VALUES ($1, $2, $3, $4, $5)
+
+                        RETURNING
+
+                            id,
+
+                            original_name AS "attachmentName",
+
+                            mime_type AS "attachmentType"
+
+                    `, [
+                        reportId,
+                        filename,
+                        file.mimetype,
+                        file.size,
+                        file.buffer
+                    ]);
+
+                    const savedFile =
+                        attachment.rows[0];
+
+                    const caption =
+                        index === 0 && message
+
+                            ? message
+
+                            : `Attachment: ${filename}`;
+
+                    const result = await client.query(`
+
+                        INSERT INTO public.report_messages
+                            (
+                                report_id,
+                                sender_id,
+                                sender_role,
+                                message,
+                                attachment_id
+                            )
+
+                        VALUES ($1, $2, $3, $4, $5)
+
+                        RETURNING
+
+                            id,
+
+                            sender_role AS "senderRole",
+
+                            message,
+
+                            attachment_id AS "attachmentId",
+
+                            created_at AS timestamp
+
+                    `, [
+                        reportId,
+                        req.auth.userId,
+                        req.auth.role,
+                        caption,
+                        savedFile.id
+                    ]);
+
+                    savedMessages.push({
+
+                        ...result.rows[0],
+
+                        attachmentName: savedFile.attachmentName,
+                        attachmentType: savedFile.attachmentType
+
+                    });
+
+                }
+
+            }
+
+            await client.query("COMMIT");
+
+            transactionOpen = false;
+
+            return res.status(201).json({
+                success: true,
+                messages: savedMessages
+            });
+
+        } catch (error) {
+
+            if (transactionOpen) {
+                await client.query("ROLLBACK");
+            }
+
+            console.error(
+                "Send report message error:",
+                error.code || "database error"
+            );
+
+            return res.status(500).json({
+                success: false,
+
+                message:
+                    "Unable to send your message."
+            });
+
+        } finally {
+
+            client.release();
+
+        }
+
+    }
+
+);
+
+
+// =========================================
+// SETTINGS AND RESIDENT NOTIFICATIONS
+// =========================================
+
+const registerSettingsRoutes = require("./settings-routes");
+
+const { notifyResident } = registerSettingsRoutes({
+
+    app,
+    pool,
+    requireAuth,
+    requireResident,
+    rateLimit,
+    hashPasscode,
+    verifyPasscode,
+    smsDelivery,
+    LOCATION_SETTINGS,
+    latestReportMessage,
+
+    sendUpdateSms: async (mobileNumber, message) => {
+
+        if (smsMode === "mock") return;
+
+        await axios.post(
+            "https://unismsapi.com/api/sms",
+            {
+                recipient: "+63" + mobileNumber.slice(1),
+                content: message,
+                sender_id: process.env.UNISMS_SENDER_ID
+            },
+            {
+                auth: {
+                    username: process.env.UNISMS_API_KEY,
+                    password: ""
+                },
+
+                timeout: 10000
+            }
+        );
     }
 });
 
-// Handle malformed JSON request bodies.
+
+// =========================================
+// GET REPORT ATTACHMENT
+// =========================================
+
+app.get(
+
+    "/api/reports/:id/attachments/:attachmentId",
+
+    requireAuth,
+
+    async (req, res) => {
+
+        const reportId = Number(req.params.id);
+
+        const attachmentId =
+            Number(req.params.attachmentId);
+
+        if (
+            !Number.isInteger(reportId) ||
+            reportId <= 0 ||
+
+            !Number.isInteger(attachmentId) ||
+            attachmentId <= 0
+        ) {
+
+            return res.status(400).json({
+                success: false,
+
+                message:
+                    "Invalid attachment request."
+            });
+
+        }
+
+        try {
+
+            const ownerScope =
+                req.auth.role === "resident"
+
+                    ? `AND r.resident_id = $4
+                    AND r.resident_archived_at IS NULL
+                    AND r.resident_removed_at IS NULL`
+
+                    : "";
+
+            const values =
+                req.auth.role === "resident"
+
+                    ? [
+                        attachmentId,
+                        reportId,
+                        LOCATION_SETTINGS.barangay,
+                        req.auth.userId
+                    ]
+
+                    : [
+                        attachmentId,
+                        reportId,
+                        LOCATION_SETTINGS.barangay
+                    ];
+
+            const result = await pool.query(`
+
+                SELECT
+
+                    a.original_name,
+
+                    a.mime_type,
+
+                    a.file_data
+
+                FROM public.report_attachments a
+
+                JOIN public.reports r
+                    ON r.id = a.report_id
+
+                WHERE a.id = $1
+                    AND r.id = $2
+                    AND r.barangay = $3
+                    AND r.deleted_at IS NULL
+
+                ${ownerScope}
+
+                LIMIT 1
+
+            `, values);
+
+            if (result.rows.length === 0) {
+
+                return res.status(404).json({
+                    success: false,
+                    message: "Attachment not found."
+                });
+
+            }
+
+            const file = result.rows[0];
+
+            const safeFilename =
+                path.basename(file.original_name)
+                    .replace(/[\r\n"\\]/g, "_");
+
+            res.set(
+                "Content-Type",
+                file.mime_type
+            );
+
+            res.set(
+                "Content-Disposition",
+                `inline; filename="${safeFilename}"`
+            );
+
+            res.set(
+                "X-Content-Type-Options",
+                "nosniff"
+            );
+
+            return res.send(file.file_data);
+
+        } catch (error) {
+
+            console.error(
+                "Get report attachment error:",
+                error.code || "database error"
+            );
+
+            return res.status(500).json({
+                success: false,
+
+                message:
+                    "Unable to retrieve attachment."
+            });
+
+        }
+
+    }
+
+);
+
+
+// =========================================
+// CHECK REPORT STATUS (dispatcher actions own status changes)
+// =========================================
+
+app.patch(
+    "/api/reports/:id/status",
+    requireAuth,
+    requireDispatchOrAdministrator,
+    async (req, res) => {
+        const reportId = Number(req.params.id);
+        const { status, notes } = req.body || {};
+
+        if (!Number.isInteger(reportId) || reportId <= 0 || !REPORT_STATUSES.has(status)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid report ID or status."
+            });
+        }
+
+        if (notes !== undefined && (typeof notes !== "string" || notes.length > 2000)) {
+            return res.status(400).json({
+                success: false,
+                message: "Status notes are invalid or too long."
+            });
+        }
+
+        try {
+            const { rows } = await pool.query(
+                `SELECT status FROM public.reports
+                 WHERE id = $1 AND barangay = $2 AND deleted_at IS NULL`,
+                [reportId, LOCATION_SETTINGS.barangay]
+            );
+
+            if (!rows.length) {
+                return res.status(404).json({ success: false, message: "Report not found." });
+            }
+
+            if (status === rows[0].status) return res.json({ success: true, status });
+
+            return res.status(409).json({
+                success: false,
+                message: "Use the dispatcher dashboard to change this report status."
+            });
+        } catch (error) {
+            console.error("Check report status error:", error.code || "database error");
+            return res.status(500).json({ success: false, message: "Unable to check report status." });
+        }
+    }
+);
+
+
+// =========================================
+// CREATE EXTERNAL REFERRAL
+// =========================================
+
+app.post(
+
+    "/api/reports/:id/referrals",
+
+    requireAuth,
+
+    requireDispatchOrAdministrator,
+
+    async (req, res) => {
+
+        const reportId = Number(req.params.id);
+
+        const {
+            organizationName,
+            referralReference,
+            notes
+        } = req.body;
+
+        if (
+            !Number.isInteger(reportId) ||
+            reportId <= 0 ||
+
+            typeof organizationName !== "string" ||
+            !organizationName.trim() ||
+            organizationName.trim().length > 200 ||
+
+            (
+                referralReference !== undefined &&
+                (
+                    typeof referralReference !== "string" ||
+                    referralReference.length > 100
+                )
+            ) ||
+
+            (
+                notes !== undefined &&
+                (
+                    typeof notes !== "string" ||
+                    notes.length > 2000
+                )
+            )
+        ) {
+
+            return res.status(400).json({
+                success: false,
+
+                message:
+                    "Provide a valid external referral."
+            });
+
+        }
+
+        try {
+
+            const result = await pool.query(
+
+                `INSERT INTO public.external_referrals
+                    (
+                        report_id,
+                        organization_name,
+                        referral_reference,
+                        notes,
+                        referred_by
+                    )
+
+                 SELECT
+                    id,
+                    $3,
+                    $4,
+                    $5,
+                    $6
+
+                 FROM public.reports
+
+                 WHERE id = $1
+                    AND barangay = $2
+                    AND deleted_at IS NULL
+
+                 RETURNING
+
+                    id,
+
+                    organization_name AS "organizationName",
+
+                    referral_reference AS "referralReference",
+
+                    notes,
+
+                    referred_at AS "referredAt"`,
+
+                [
+                    reportId,
+                    LOCATION_SETTINGS.barangay,
+                    organizationName.trim(),
+                    referralReference?.trim() || null,
+                    notes?.trim() || null,
+                    req.auth.userId
+                ]
+
+            );
+
+            if (result.rows.length === 0) {
+
+                return res.status(404).json({
+                    success: false,
+                    message: "Report not found."
+                });
+
+            }
+
+            return res.status(201).json({
+                success: true,
+                referral: result.rows[0]
+            });
+
+        } catch (error) {
+
+            console.error(
+                "Create external referral error:",
+                error.code || "database error"
+            );
+
+            return res.status(500).json({
+                success: false,
+
+                message:
+                    "Unable to record referral."
+            });
+
+        }
+
+    }
+
+);
+
+
+// =========================================
+// DISPATCH ANALYTICS
+// =========================================
+
+app.get(
+
+    "/api/dispatch/analytics",
+
+    requireAuth,
+
+    requireDispatchOrAdministrator,
+
+    async (req, res) => {
+
+        try {
+
+            const [
+                totals,
+                recent,
+                referrals
+            ] = await Promise.all([
+
+                pool.query(
+
+                    `SELECT
+
+                        COUNT(*)::int AS total,
+
+                        COUNT(*) FILTER (
+                            WHERE status = 'Received'
+                        )::int AS received,
+
+                        COUNT(*) FILTER (
+                            WHERE status = 'Under Review'
+                        )::int AS under_review,
+
+                        COUNT(*) FILTER (
+                            WHERE status = 'Pending'
+                        )::int AS pending
+
+                     FROM public.reports
+
+                     WHERE barangay = $1
+                        AND deleted_at IS NULL`,
+
+                    [LOCATION_SETTINGS.barangay]
+
+                ),
+
+                pool.query(
+
+                    `SELECT
+
+                        DATE(created_at) AS date,
+
+                        COUNT(*)::int AS reports
+
+                     FROM public.reports
+
+                     WHERE barangay = $1
+                        AND deleted_at IS NULL
+                        AND created_at >= NOW() - INTERVAL '30 days'
+
+                     GROUP BY DATE(created_at)
+
+                     ORDER BY date ASC`,
+
+                    [LOCATION_SETTINGS.barangay]
+
+                ),
+
+                pool.query(
+
+                    `SELECT COUNT(*)::int AS total
+
+                     FROM public.external_referrals x
+
+                     JOIN public.reports r
+                        ON r.id = x.report_id
+
+                     WHERE r.barangay = $1
+                        AND r.deleted_at IS NULL`,
+
+                    [LOCATION_SETTINGS.barangay]
+
+                )
+
+            ]);
+
+            return res.json({
+
+                success: true,
+
+                barangay: LOCATION_SETTINGS.barangay,
+
+                reports: totals.rows[0],
+
+                recentReports: recent.rows,
+
+                externalReferrals:
+                    referrals.rows[0].total
+
+            });
+
+        } catch (error) {
+
+            console.error(
+                "Dispatch analytics error:",
+                error.code || "database error"
+            );
+
+            return res.status(500).json({
+                success: false,
+
+                message:
+                    "Unable to load dispatch analytics."
+            });
+
+        }
+
+    }
+
+);
+
+// =========================================
+// RESIDENT ARCHIVE ROUTES
+// =========================================
+
+require("./archive-routes")({
+
+    app,
+    pool,
+    requireAuth,
+    requireResident,
+    LOCATION_SETTINGS
+
+});
+
+
+// =========================================
+// ACCOUNT RECOVERY ROUTES
+// SMS AND EMAIL OTP
+// =========================================
+
+registerRecoveryRoutes({
+
+    app,
+
+    pool,
+
+    hashPasscode,
+
+    smsDelivery,
+
+    rateLimit
+
+});
+
+
+// =========================================
+// EMAIL ENROLLMENT ROUTES
+// REGISTRATION AND EXISTING RESIDENTS
+// =========================================
+
+const {
+
+    issueEmailEnrollmentToken,
+
+    getVerifiedRegistrationEmail,
+
+    consumeRegistrationEmail
+
+} = registerEmailEnrollment({
+
+    app,
+
+    pool,
+
+    rateLimit
+
+});
+
+
+// =========================================
+// HANDLE INVALID JSON REQUESTS
+// =========================================
+
 app.use((err, req, res, next) => {
+
     if (
         err instanceof SyntaxError &&
         err.status === 400 &&
         "body" in err
     ) {
+
         return res.status(400).json({
+
             success: false,
-            message: "Invalid JSON format. Please check your request body."
+
+            message:
+                "Invalid JSON format. Please check your request body."
+
         });
+
     }
 
     next(err);
+
 });
 
-// Start the server.
-app.listen(PORT, () => {
-    console.log(`Sagip Lokal backend running at http://localhost:${PORT}`);
-});
 
-// Close the database connection pool when needed.
-process.on("SIGINT", async () => {
-    await pool.end();
-    process.exit(0);
-});
+// =========================================
+// START BACKEND SERVER
+// =========================================
+
+if (require.main === module) {
+
+    app.listen(PORT, "0.0.0.0", () => {
+
+        console.log(
+            `Sagip Lokal backend running at http://localhost:${PORT}`
+        );
+
+    });
+
+    process.on("SIGINT", async () => {
+
+        await pool.end();
+
+        process.exit(0);
+
+    });
+
+}
+
+
+// =========================================
+// EXPORT SERVER FOR INTEGRATION TESTS
+// =========================================
+
+module.exports = smsDelivery.captureEnabled
+
+    ? {
+        app,
+        pool,
+        consumeMockOtp: smsDelivery.consumeMockOtp
+    }
+
+    : {
+        app,
+        pool
+    };

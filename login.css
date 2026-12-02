@@ -1,0 +1,3497 @@
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+:root {
+    --red: #c91f2b;
+    --orange: #f4511e;
+    --dark-red: #851b2b;
+    --text: #262626;
+    --muted: #777;
+    --font-main: "Albert Sans", sans-serif;
+}
+
+html,
+body,
+button,
+input,
+textarea,
+select {
+    font-family: var(--font-main);
+}
+
+body {
+    margin: 0;
+    width: 100%;
+    min-height: 100vh;
+    min-height: 100dvh;
+    color: #111;
+    background: #f3f3f3;
+    font-family: "Albert Sans", sans-serif;
+}
+
+button {
+    font: inherit;
+    cursor: pointer;
+    border: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+button:focus-visible {
+    outline: 3px solid #222;
+    outline-offset: 3px;
+}
+
+.app {
+    position: relative;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 768px;
+    min-height: 100vh;
+    min-height: 100dvh;
+    margin: 0 auto;
+    overflow: hidden;
+    padding: 0;
+    box-shadow: 0 0 24px #00000012;
+    background: #fff;
+    border-radius: 0;
+}
+
+.screen {
+    width: 100%;
+    min-height: 100vh;
+    min-height: 100dvh;
+}
+
+.hidden {
+    display: none !important;
+}
+
+/* Title Page */
+
+/* Title page layout */
+.title-screen {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: 24px;
+    background: linear-gradient(
+        160deg,
+        #861b2b 0%,
+        #a8202c 40%,
+        #c94029 72%,
+        #f05a24 100%
+    );
+}
+
+.title-screen {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: 24px;
+}
+
+/* Logo container */
+.title-screen .logo {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    text-align: center;
+}
+
+/* Logo image size */
+.title-screen .logo-image {
+    width: 245px !important;
+    max-width: 85vw;
+    height: auto;
+    max-height: none;
+    object-fit: contain;
+    margin: 0 auto;
+}
+
+/* Government logo size */
+.login-card .login-logo:last-child img {
+    width: 270px !important;
+    height: auto !important;
+    max-width: none !important;
+    object-fit: contain;
+}
+
+/* Description underneath the logo */
+.title-screen .logo-description {
+    display: block;
+    width: 100%;
+    margin-top: 12px;
+    padding: 0 10px;
+    color: #ffffff;
+    font-family: "Albert Sans", sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+    font-weight: 400;
+    text-align: center;
+    letter-spacing: 0.3px;
+}
+
+.primary-button {
+    display: block;
+    width: 100%;
+    min-height: 46px;
+    padding: 13px 18px;
+    color: white;
+    background: linear-gradient(100deg, var(--orange), var(--red));
+    border-radius: 30px;
+    font-size: 14px;
+    font-weight: 700;
+    transition: opacity 0.2s, transform 0.2s;
+}
+
+.primary-button:active {
+    transform: scale(0.98);
+}
+
+.primary-button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.title-screen .primary-button {
+    max-width: 330px;
+}
+
+/* LANGUAGE PREFERENCES PAGE */
+.language-screen {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: 24px;
+    background: linear-gradient(
+        155deg,
+        #81212f 0%,
+        #9e2930 65%,
+        #bd402b 100%
+    );
+}
+
+/* Main language card */
+.language-card {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+    max-width: 290px;
+    max-height: 237px;
+    padding: 50px 48px;
+    background: linear-gradient(
+        145deg,
+        #a3342e 0%,
+        #ad3b2c 100%
+    );
+    border-radius: 30px;
+    box-shadow:
+        0 8px 0 rgba(65, 20, 22, 0.32),
+        0 14px 20px rgba(45, 12, 20, 0.20);
+}
+
+/* Heading */
+.language-card h2 {
+    margin: 0 0 30px;
+    color: #ffffff;
+    font-family: "Albert Sans", sans-serif;
+    font-size: 18px;
+    font-weight: 00;
+    line-height: 1.5;
+    text-align: center;
+}
+
+/* English and Tagalog buttons */
+.language-button {
+    display: block;
+    width: 100%;
+    min-height: 40px;
+    margin: 0 0 10px;
+    padding: 10px 15px;
+    background: #ffffff;
+    color: #171717;
+    border: 3px solid #f36b32;
+    border-radius: 30px;
+    font-family: "Albert Sans", sans-serif;
+    font-size: 15px;
+    font-weight: 500;
+    text-align: center;
+    transition: background 0.2s, color 0.2s, transform 0.2s;
+}
+
+/* Remove extra space after the last language button */
+.language-button:last-of-type {
+    margin-bottom: 0; 
+}
+
+/* Selected language */
+.language-button.selected {
+    background: #f8f5f5;
+    border-color: #f36b32;
+    color: #000000;
+    font-weight: 500;
+}
+
+.language-button:hover {
+    background: #BEBABA;
+    color: #000000;
+    border-color: #BEBABA;
+}
+
+/* Press effect */
+.language-button:active {
+    transform: scale(0.98);
+}
+
+
+/* Continue button */
+.language-card .primary-button {
+    margin-top: 10px;
+}
+
+/* MISSION, VISION, OBJECTIVES PAGE */
+.info-screen {
+  min-height: 100vh;
+  min-height: 100dvh;
+  box-sizing: border-box;
+  padding: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(
+    155deg,
+    #81212f 0%,
+    #9e2930 65%,
+    #bd402b 100%
+  );
+}
+
+/* Compact white card */
+.info-card {
+  width: 110%;
+  max-width: 310px;
+  height: min(430px, calc(100dvh - 28px));
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #fff;
+  border: 3px solid #f36b32;
+  border-radius: 10px;
+  box-shadow: 0 5px 0 rgba(45, 12, 20, 0.35);
+  font-family: "Albert Sans", sans-serif;
+}
+
+/* Logo and overview label */
+.info-header {
+  flex-shrink: 0;
+  min-height: 55px;
+  box-sizing: border-box;
+  padding: 6px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 3px solid #f36b32;
+}
+
+/*SAGIP LOKAL Logo beside overview*/
+.info-logo {
+  display: block;
+  width: 58px;
+  height: 24px;
+  object-fit: contain;
+  object-position: left center;
+}
+
+/*OVERVIEW text*/
+#info-label {
+  color: #c51e2b;
+  font-size: 18px;
+  font-weight: 900;
+}
+
+/* Scrollable content area */
+.info-content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 19px;
+  scrollbar-width: thin;
+  scrollbar-color: #BEBABA transparent;
+}
+
+.info-item {
+  margin: 0 0 20px;
+}
+
+/*MISSION, VISION and OBJECTIVE text*/
+.info-item h3 {
+  margin: 0 0 13px;
+  color: #e84d20;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.info-item p {
+  margin: 0;
+  color: #020202;
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* Buttons stay visible below the scrolling text */
+.info-actions {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 21px 12px;
+  background: #fff;
+}
+
+.secondary-button,
+.primary-button {
+  min-width: 120px;
+  min-height: 27px;
+  padding: 9px 8px;
+  border-radius: 20px;
+  font-family: "Albert Sans", sans-serif;
+  font-size: 14px;
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.secondary-button {
+  color: #222;
+  background: #fff;
+  border: 3px solid #BEBABA;
+}
+
+.primary-button {
+  color: #fff;
+  background: #c91e2b;
+  border: 3px solid #c91e2b;
+}
+
+.secondary-button:hover {
+  background: #BEBABA;
+}
+
+.primary-button:hover {
+  background: #a91723;
+}
+
+/* Get Started screen */
+.get-started-screen {
+  position: relative;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+
+  display: flex;
+  flex-direction: column;
+
+  overflow: hidden;
+  box-sizing: border-box;
+  background: #fff;
+  border: none;
+  border-radius: inherit;
+
+  font-family: "Albert Sans", sans-serif;
+}
+
+/* Upper image with red tint fading to white */
+.get-started-image {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 58%;
+  z-index: 0;
+  pointer-events: none;
+
+  background-image:
+    linear-gradient(
+      to bottom,
+      rgba(226, 53, 65, 0.137) 0%,
+      rgba(220, 35, 47, 0.178) 35%,
+      rgba(255, 255, 255, 0.65) 72%,
+      #fff 100%
+    ),
+    url("./images/get-started.png");
+
+  background-repeat: no-repeat;
+  background-position: center top;
+  background-size: cover;
+}
+
+/* Heading and description */
+.get-started-content {
+  position: relative;
+  z-index: 1;
+  margin-top: 245px;
+  padding: 0 28px;
+   transform: translateY(39px) !important;
+}
+
+.get-started-content h1 {
+  margin: 35px 18px 13px;
+  color: #080808;
+  font-size: 30px !important;
+  font-weight: 800;
+}
+
+.get-started-content p {
+  margin: 0 18px 97px;
+  color: #111;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 500;
+}
+
+/* Buttons at the bottom */
+.get-started-actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: auto;
+  padding: 0 45px 36px;
+}
+
+#register-button,
+#login-button {
+  width: 100%;
+  min-height: 43px;
+  border: none;
+  border-radius: 30px;
+  font-family: "Albert Sans", sans-serif;
+  font-size: 13.5px;
+  font-weight: 450;
+  cursor: pointer;
+}
+
+#register-button {
+  color: #fff;
+  background: linear-gradient(to right, #f45122, #c91e2b);
+  font-size: 14px;
+}
+
+#login-button {
+  color: #111;
+  font-size: 13px;
+  background: #e5e5e5;
+  font-weight: 540;
+}
+
+#register-button:hover {
+  filter: brightness(0.86);
+}
+
+#login-button:hover {
+  background: #cfcece;
+}
+
+/* Keep inactive pages hidden */
+.hidden {
+  display: none !important;
+}
+
+
+/* LOGIN PAGE INPUT POSITION */
+#login-page #login-mobile-number {
+    position: relative;
+    width: 270px;
+    top: -65px;
+}
+
+#login-page .login-passcode-field {
+    position: relative;
+    top: -66px;
+}
+
+/* MOVE SIGN-IN BUTTON UP */
+#login-page #login-submit {
+    position: relative;
+    top: -65px;
+    margin-bottom: 120px !important;
+}
+
+
+/* MOVE LOGIN LOGO AND DESCRIPTION UP */
+/* MOVE LOGIN LOGO IMAGE UP */
+#login-page .login-logo:first-child img {
+    position: relative;
+    top: -40px;
+    width: 230px;
+}
+
+#login-page .login-description {
+    position: relative;
+    top: -43px;
+    white-space: nowrap;
+    left: -6px;
+}
+
+
+/* FORGOT PASSCODE BUTTON */
+#forgot-passcode {
+    display: block;
+    margin-top: 13px;
+    margin-left: 2px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: #c91e2b;
+    font-family: "Albert Sans", sans-serif;
+    font-size: 12px;
+    font-weight: 500;
+    text-align: right;
+    cursor: pointer;
+}
+
+
+
+/* UNDERLINE Forgot passcode and Register here text*/
+#forgot-passcode,
+#login-page #login-register-button {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-thickness: 1px;
+    color: #a51e2b !important;
+    font-weight: 500 !important;
+}
+
+
+/* Equal width and centered alignment */
+#login-page #login-mobile-number,
+#login-page .login-passcode-field,
+#login-page #login-submit {
+    width: 114%;
+    position: relative;
+    left: 50%;
+    transform: translateX(-50%);
+    margin-left: 0;
+    margin-right: 0;
+}
+
+#login-page .login-register-area {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    margin-top: 20px !important;
+    font-size: 15px;
+}
+
+/* REGISTER HERE TEXT COLOR */
+#login-page #login-register-button {
+    color: #a51e2b !important;
+    -webkit-text-fill-color: #a51e2b !important;
+    background: transparent !important;
+    border: none !important;
+    padding: 0;
+    font-family: "Albert Sans", sans-serif;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+
+/* Restore "I already have an account" button */
+.get-started-actions .login-button {
+    display: block;
+    width: 100%;
+    min-height: 43px;
+    border: none;
+    border-radius: 30px;
+    padding: 12px;
+    color: #111;
+    background: #e5e5e5;
+    font-family: "Albert Sans", sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.get-started-actions .login-button:hover {
+    background: #cfcece;
+}
+
+.register-screen {
+  position: relative;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-sizing: border-box;
+  background: #fff;
+  border-radius: 10px;
+  font-family: "Albert Sans", sans-serif;
+}
+
+/* Same image and red gradient as Get Started */
+.register-banner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 45%;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(
+      to bottom,
+      rgba(226, 53, 65, 0.137) 0%,
+      rgba(220, 35, 47, 0.178) 35%,
+      rgba(255, 255, 255, 0.65) 72%,
+      #fff 100%
+    ),
+    url("./images/get-started.png");
+  background-repeat: no-repeat;
+  background-position: center top;
+  background-size: cover;
+}
+
+/* White panel overlapping the image */
+.register-panel {
+  position: absolute;
+  inset: 30% 0 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 36px 45px 30px;
+  box-sizing: border-box;
+  background: #fff;
+  border-radius: 28px 28px 0 0;
+}
+
+/* Back arrow PNG button */
+.back-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  left: -10px;
+}
+
+.back-arrow img {
+  display: block;
+  width: 18px;
+  height: 22px;
+  object-fit: contain;
+}
+
+.success-icon img {
+  width: 60px;
+  height: 60px;
+  object-fit: contain;
+}
+
+/* Form heading and description */
+.register-form-content {
+  width: 100%;
+  min-width: 0;
+  margin-top: 33px;
+}
+
+.register-form-content h2 {
+  margin: 0;
+  color: #080808;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.register-form-content p {
+  margin: 11px 0 0;
+  color: #777;
+  font-size: 13px;
+  line-height: 1.3;
+  font-weight: 500;
+}
+
+/* Name fields */
+.name-inputs {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  gap: 10px;
+  margin-top: 32px;
+}
+
+.name-inputs input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+}
+
+/* Shared registration input styling */
+.register-screen input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 12px;
+  border: 1px solid #bdbdbd;
+  border-radius: 8px;
+  outline: none;
+  box-shadow: none;
+  background: #fff;
+  color: #222;
+  font-family: "Albert Sans", sans-serif;
+  font-size: 14px;
+  transition: border-color 0.2s ease;
+}
+
+.register-screen input::placeholder {
+  color: #999;
+  opacity: 1;
+}
+
+.register-screen input:focus,
+.register-screen input:focus-visible {
+  border-color: #585756;
+  outline: 0.5px solid #5857566c;
+  box-shadow: none;
+}
+
+/* Name, birthday, and mobile input sizing */
+.name-inputs input,
+.register-form-content .full-input {
+  height: 45px;
+  padding: 0 16px;
+  border-color: #bbb;
+  color: #111;
+  font-size: 13px;
+}
+
+.register-form-content .full-input {
+  display: block;
+  width: 100%;
+  margin: 20px 0 0;
+}
+
+
+
+/* Birthday input wrapper */
+#register-birthday-page .birthday-input-wrapper {
+    position: relative;
+    width: 100%;
+}
+
+#register-birthday-page #birthday {
+    width: 100%;
+    height: 45px;
+    padding: 0 45px 0 16px;
+    color: #111 !important;
+    -webkit-text-fill-color: #111;
+    background: #fff;
+    font-size: 13px;
+    font-family: "Albert Sans", sans-serif;
+    border: 1px solid #bbb;
+    border-radius: 8px;
+}
+
+#register-birthday-page #birthday::placeholder {
+    color: #777;
+    opacity: 1;
+}
+
+/* Calendar button */
+#register-birthday-page #birthday-calendar-button {
+    position: absolute;
+    top: 50%;
+    right: 12px;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: #858585;
+    transform: translateY(-50%);
+    cursor: pointer;
+}
+
+#register-birthday-page .birthday-calendar-icon {
+    display: block;
+    width: 20px;
+    height: 20px;
+    pointer-events: none;
+}
+
+/* Keep the native date picker available to JavaScript */
+#register-birthday-page .birthday-hidden-picker {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+}
+
+#register-birthday-page #birthday::placeholder {
+    color: #757575 !important;
+    -webkit-text-fill-color: #757575 !important;
+    opacity: 1 !important;
+}
+
+
+
+
+/*BARANGAY / LOCATION REGISTRATION*/
+/* Keep the same registration page layout */
+#register-barangay-page {
+  width: 100%;
+  min-height: 100vh;
+}
+
+/* Match the name page form content */
+#register-barangay-page .register-form-content {
+  width: 100%;
+}
+
+/* Stack the three location fields */
+#register-barangay-page .name-inputs {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  margin-top: 18px !important;
+}
+
+/* Match the existing name page field layout */
+#register-barangay-page .name-inputs > div {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+/* Field labels */
+#register-barangay-page label {
+  display: block;
+  margin-bottom: -8px !important;
+  
+}
+
+/* Match the existing input appearance */
+#register-barangay-page input,
+#register-barangay-page select {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+}
+
+/* Keep the Barangay dropdown consistent */
+#register-barangay-page select {
+  cursor: pointer;
+}
+
+/* Prevent fields from overflowing */
+#register-barangay-page input,
+#register-barangay-page select {
+  max-width: 100%;
+}
+
+
+
+/* =====================================
+   GLOBAL REGISTRATION FONT SIZE CONTROL
+===================================== */
+
+/* Main headings */
+.register-screen .register-form-content h2 {
+    font-size: 23px !important;
+}
+
+/* Descriptions */
+.register-screen .register-form-content p {
+    font-size: 15px !important;
+}
+
+/* Labels Barangay, Phase, Street Number*/
+.register-screen label {
+    font-size: 14px !important;
+}
+
+/* Input text */
+.register-screen input,
+.register-screen select {
+    font-size: 14px !important;
+}
+
+/* Custom dropdown text */
+.register-screen .custom-dropdown-trigger,
+.register-screen .custom-dropdown-option {
+    font-size: 14px !important;
+}
+
+/* Buttons */
+.register-screen .register-next,
+.register-screen .register-login,
+.register-screen #resend-otp,
+.register-screen #confirmation-login {
+    font-size: 14px !important;
+}
+
+/* OTP timer and messages */
+.register-screen .otp-timer,
+.register-screen .form-message {
+    font-size: 13px !important;
+}
+
+
+/* Move First Name and Last Name input boxes upward */
+#register-name-page .name-inputs {
+    transform: translateY(-10px);
+}
+
+/* Move both buttons upward on the Location page */
+#register-barangay-page .register-actions {
+    transform: translateY(-25px);
+}
+
+
+
+/* Location page: prevent page scrolling */
+#register-barangay-page {
+    overflow: hidden !important;
+    touch-action: none;
+}
+
+/* White panel */
+#register-barangay-page .register-panel {
+    position: absolute;
+    inset: 30% 0 0;
+    transform: translateY(0);
+    transition: none;
+    touch-action: none;
+    will-change: transform;
+}
+
+/* White shadow layer behind the Location panel */
+#register-barangay-page .register-panel {
+    box-shadow: 0 -10px 25px 40px rgba(255, 255, 255, 0.247);
+}
+
+
+
+/* Keep the buttons below the location fields */
+#register-barangay-page .register-actions {
+    margin-top: 35px;
+    padding-top: 15px;
+    transform: none;
+}
+
+
+
+/* UPDATED OTP DESIGN */
+/* Countdown timer */
+.otp-timer {
+  margin: 22px 0 16px;
+  color: #777;
+  text-align: center;
+  font-family: "Albert Sans", sans-serif;
+  font-size: 12px;
+  font-weight: 400;
+}
+
+#otp-countdown {
+  color: #a11420;
+  font-weight: 560;
+}
+
+/* Five separate OTP digit boxes */
+.otp-boxes {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  margin-top: 8px;
+}
+
+.register-screen input.otp-digit {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  height: 48px;
+  padding: 0;
+  border: 1px solid #bdbdbd;
+  border-radius: 8px;
+  box-sizing: border-box;
+  background: #fff;
+  color: #030303;
+  text-align: center;
+  letter-spacing: normal;
+  font-family: "Albert Sans", sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.register-screen input.otp-digit:focus,
+.register-screen input.otp-digit:focus-visible {
+  border-color: #585756;
+  outline: 0.5px solid #5857566c;
+  box-shadow: none;
+}
+
+/* OTP messages */
+.form-message {
+  margin-top: 6px !important;
+  color: #c91e2b !important;
+}
+
+#otp-expired {
+  margin-top: 10px !important;
+  color: #c91e2b !important;
+  font-size: 12px;
+  text-align: center;
+}
+
+/* Bottom buttons */
+.register-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  margin: auto 0 0;
+  padding: 35px 0 3px;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+.register-next,
+.register-login,
+#resend-otp,
+#confirmation-login {
+  width: 100%;
+  min-height: 43px;
+  border: none;
+  border-radius: 30px;
+  font-family: "Albert Sans", sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.register-next,
+#confirmation-login {
+  color: #fff;
+  background: linear-gradient(to right, #f45122, #c91e2b);
+}
+
+.register-login,
+#resend-otp {
+  color: #111;
+  background: #e5e5e5;
+  font-weight: 500;
+}
+
+/* Resend code button */
+#resend-otp {
+  margin-top: 12px;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+#resend-otp:hover {
+  background-color: #bbbaba;
+  color: #000;
+}
+
+#resend-otp:focus-visible {
+  outline: 2px solid #c91e2b;
+  outline-offset: 3px;
+}
+
+#resend-otp:active {
+  background-color: #bdbdbd;
+}
+
+/* Hide elements until needed */
+.hidden {
+  display: none !important;
+}
+
+/* Confirmation overlay */
+.confirmation-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  box-sizing: border-box;
+  background: rgba(0, 0, 0, 0.7);
+}
+
+.confirmation-card {
+  width: 100%;
+  max-width: 260px;
+  padding: 28px 24px 32px;
+  box-sizing: border-box;
+  border-radius: 25px;
+  background: #fff;
+  text-align: center;
+  font-family: "Albert Sans", sans-serif;
+}
+
+.success-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 54px;
+  height: 54px;
+  margin: 0 auto 14px;
+  border: 4px solid #08bd35;
+  border-radius: 50%;
+  color: #08bd35;
+  font-size: 34px;
+  font-weight: 800;
+}
+
+.confirmation-card h2 {
+  margin: 0 0 10px;
+  font-size: 16px;
+}
+
+.confirmation-card p {
+  margin: 0 0 20px;
+  color: #444;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.confirmation-card button {
+  max-width: 170px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* Shared alignment for registration content */
+.register-panel > .back-arrow,
+.register-panel > .register-form-content,
+.register-panel > .register-actions {
+  box-sizing: border-box;
+  width: 100%;
+  margin-right: 0;
+}
+
+/* Preserve original back-arrow position */
+.register-panel > .back-arrow {
+  position: relative;
+  margin-top: 5px;
+  margin-left: -160px;
+  margin-bottom: 0;
+}
+
+#register-otp-page .register-actions {
+  margin-top: 13px;
+  gap: 0;
+}
+
+/* LOGIN PAGE */
+.login-screen {
+    position: relative;
+    width: 100%;
+    max-width: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    background: #3f3f3f;
+    font-family: "Albert Sans", sans-serif;
+}
+
+/* LOGIN CARD */
+.login-card {
+    width: 100%;
+    max-width: 430px;
+    min-height: 100vh;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 130px 67px 60px;
+    background: #fff;
+    border-radius: 10px;
+    font-family: "Albert Sans", sans-serif;
+}
+
+/* LOGIN LOGO */
+.login-logo {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 10px;
+}
+
+.login-logo img {
+    display: block;
+    height: auto;
+    object-fit: contain;
+}
+
+/* LOGIN DESCRIPTION */
+.login-description {
+    width: 100%;
+    margin: 14px 0px 38px;
+    color: #c91f2b;
+    font-family: "Albert Sans", sans-serif;
+    font-size: 15px;
+    line-height: 1.5;
+    font-weight: 500;
+    text-align: center;
+}
+
+/* LOGIN FORM */
+.login-form {
+    width: 100%;
+}
+
+/* MOBILE NUMBER INPUT */
+#login-mobile-number {
+    display: block;
+    width: 100%;
+    height: 47px;
+    box-sizing: border-box;
+    padding: 23px 16px;
+    border: 2px solid #c9c9c9;
+    border-radius: 8px;
+    outline: none;
+    box-shadow: none;
+    background: #fff;
+    color: #111;
+    font-family: "Albert Sans", sans-serif;
+    font-size: 14px !important;
+    transition: border-color 0.2s ease;
+}
+
+/* Login passcode placeholder font size */
+/* Consistent login placeholder styling */
+#login-mobile-number::placeholder,
+#login-passcode::placeholder {
+    color: #999;
+    opacity: 1;
+    font-family: "Albert Sans", sans-serif;
+    font-size: 14px;
+    font-weight: 400;
+}
+
+#login-mobile-number:focus,
+#login-mobile-number:focus-visible {
+    border-color: #c9c9c9;
+    outline: revert;
+    box-shadow: none;
+}
+
+/* LOGIN MESSAGE */
+#login-page #login-message {
+    position: relative;
+    top: -68px;
+    z-index: 5;
+    min-height: 18px;
+    margin-top: 6px !important;
+    color: #c91e2b !important;
+    font-size: 12px !important;
+    line-height: 1.3;
+    text-align: center;
+    transform: none;
+}
+
+/* SIGN-IN BUTTON*/
+.login-signin-button {
+  display: block;
+    width: 100%;
+    min-height: 43px;
+    margin-top: 10px;
+    padding: 13px 12px;
+    border: none;
+    border-radius: 30px;
+    color: #fff;
+    background: linear-gradient(
+        to right,
+        #f45122,
+        #c91e2b
+    );
+    font-family: "Albert Sans", sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+        opacity 0.2s ease,
+        transform 0.2s ease;
+}
+
+.login-signin-button:hover {
+    filter: brightness(0.92);
+}
+.login-signin-button:active {
+    transform: scale(0.98);
+}
+.login-signin-button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+/* FIRST-TIME USER / REGISTER */
+.login-register {
+    width: 100%;
+    min-height: 43px;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    margin-top: auto;
+    padding: 16px 12px;
+    border-radius: 30px;
+    background: #e5e5e5;
+    color: #111;
+    font-family: "Albert Sans", sans-serif;
+    font-size: 12px;
+    font-weight: 450;
+}
+
+.login-register span {
+    color: #111;
+    font-size: 13px;
+}
+
+.login-register button {
+    border: none;
+    background: transparent;
+    color: #c91e2b;
+    font-family: "Albert Sans", sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.login-register button:hover {
+    text-decoration: underline;
+}
+
+/* DIVIDER */
+.login-divider {
+    width: 125%;
+    height: 2px;
+    margin-top: 13px;
+    margin-bottom: 4px;
+    background: #aaa;
+}
+
+/* GOVERNMENT LOGOS */
+.government-logos {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.government-logos img {
+    display: block;
+    object-fit: contain;
+}
+
+/* Center the entire OTP group for login only */
+#register-otp-page.login-otp-mode .register-panel {
+  inset: 0;
+  justify-content: center;
+  padding: 35px 52px;
+}
+
+#register-otp-page.login-otp-mode .register-form-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  margin-top: 0;
+  text-align: center;
+}
+
+#register-otp-page.login-otp-mode .register-form-content h2,
+#register-otp-page.login-otp-mode .register-form-content > p {
+  text-align: center;
+}
+
+#register-otp-page.login-otp-mode .otp-timer {
+  margin: 22px 0 16px;
+  text-align: center;
+}
+
+#register-otp-page.login-otp-mode .otp-boxes {
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+#register-otp-page.login-otp-mode .register-actions {
+  width: 100%;
+  margin: 24px 0 0;
+  padding: 0;
+}
+
+
+/* ===== Passcode input and eye button ===== */
+
+.passcode-input-wrapper {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+.passcode-input-wrapper input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 14px 48px 14px 15px;
+}
+
+.passcode-toggle {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 4px;
+  border: none;
+  background: transparent;
+  color: #777;
+  cursor: pointer;
+  z-index: 2;
+}
+
+.passcode-toggle .eye-icon {
+  display: block;
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Hidden passcode - original gray color */
+.passcode-toggle[aria-pressed="false"] {
+    color: #777;
+}
+
+/* Visible passcode - red color */
+.passcode-toggle[aria-pressed="true"] {
+    color: #c91d2b;
+}
+
+.passcode-toggle:focus-visible {
+  outline: 2px solid #c91d2b;
+  outline-offset: 2px;
+  border-radius: 5px;
+}
+
+/* Login passcode field: same width as the mobile field */
+.login-passcode-field {
+  display: block;
+  width: 100%;
+  margin: 12px 0 20px;
+}
+
+.login-passcode-field .passcode-input-wrapper {
+  width: 100%;
+}
+
+.login-passcode-field #login-passcode {
+  width: 100%;
+  min-height: 43px;
+  border: 2px solid #c9c9c9;
+  border-radius: 9px;
+  background: #fff;
+  font: inherit;
+}
+
+/* Keep the registration passcode fields consistent */
+#create-passcode-page .passcode-input-wrapper,
+#confirm-passcode-page .passcode-input-wrapper {
+  width: 100%;
+}
+
+
+/* Hide the built-in browser password reveal icon */
+#login-passcode::-ms-reveal,
+#login-passcode::-ms-clear {
+    display: none !important;
+}
+
+#login-passcode::-webkit-credentials-auto-fill-button {
+    display: none !important;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+
+/* Hide browser-generated password reveal icons */
+#create-passcode-input::-ms-reveal,
+#confirm-passcode-input::-ms-reveal,
+#login-passcode::-ms-reveal {
+    display: none !important;
+}
+
+#create-passcode-input::-ms-clear,
+#confirm-passcode-input::-ms-clear,
+#login-passcode::-ms-clear {
+    display: none !important;
+}
+
+
+/* GLOBAL REGISTRATION FIELD BORDER THICKNESS */
+.register-screen input:not(.birthday-hidden-picker),
+.register-screen select,
+.register-screen .custom-dropdown-trigger {
+    border-width: 1.6px !important;
+}
+
+/* GLOBAL REGISTRATION FIELD FOCUS EFFECT */
+.register-screen input:focus,
+.register-screen input:focus-visible,
+.register-screen select:focus,
+.register-screen select:focus-visible,
+.register-screen .custom-dropdown-trigger:focus,
+.register-screen .custom-dropdown-trigger:focus-visible,
+.register-screen .custom-dropdown.open .custom-dropdown-trigger {
+    border-color: #c9c9c9 !important;
+    outline: revert !important;
+    box-shadow: none !important;
+}
+
+
+
+/* IPHONE SE LAYOUT */
+@media (min-width: 600px) {
+    body {
+        padding: 24px 0;
+    }
+
+    .app {
+        min-height: calc(100vh - 48px);
+        border-radius: 22px;
+    }
+
+    .screen {
+        min-height: calc(100vh - 48px);
+    }
+}
+
+@media (max-width: 480px) {
+    .language-screen {
+        padding: 16px;
+    }
+
+    .language-card {
+        width: 100%;
+        max-width: 290px;
+        max-height: none;
+        padding: 28px 24px;
+        border-radius: 24px;
+    }
+
+    .language-card h2 {
+        margin-bottom: 22px;
+        font-size: 18px;
+        font-weight: 600;
+    }
+
+    .language-button {
+        min-height: 42px;
+        margin-bottom: 10px;
+        padding: 10px 15px;
+        font-size: 14px;
+    }
+}
+
+@media (max-width: 380px) {
+    .get-started-content {
+        padding: 0 24px;
+    }
+
+    .get-started-actions {
+        padding-right: 24px;
+        padding-left: 24px;
+    }
+
+    .register-panel {
+        padding-right: 24px;
+        padding-left: 24px;
+    }
+
+    .name-inputs {
+        gap: 8px;
+    }
+
+    .login-card {
+        padding-right: 24px;
+        padding-left: 24px;
+    }
+
+    .login-logo img {
+        width: 240px;
+    }
+
+    .government-logos {
+        gap: 4px;
+    }
+
+    .government-logos img {
+        width: 25px;
+        height: 25px;
+    }
+}
+
+@media (max-height: 680px) {
+    .get-started-screen {
+        min-height: 0;
+    }
+
+    .get-started-content {
+        margin-top: 38vh;
+    }
+
+    .get-started-actions {
+        padding-bottom: 20px;
+    }
+}
+
+@media (max-height: 600px) {
+    .info-screen {
+        align-items: flex-start;
+    }
+
+    .info-card {
+        height: calc(100dvh - 28px);
+    }
+
+    .register-panel {
+        padding-top: 18px;
+        padding-bottom: 18px;
+    }
+
+    .register-form-content {
+        margin-top: 22px;
+    }
+
+    .register-actions {
+        padding-top: 14px;
+    }
+
+    .login-card {
+        padding-top: 25px;
+        padding-bottom: 18px;
+    }
+
+    .login-description {
+        margin-bottom: 25px;
+    }
+
+    .login-register {
+        margin-top: 25px;
+    }
+
+    .government-logos {
+        margin-top: 8px;
+    }
+}
+
+@media (max-height: 500px) {
+    .info-screen {
+        align-items: flex-start;
+    }
+
+    .info-card {
+        height: calc(100dvh - 28px);
+    }
+}
+
+/* Match the compact mobile frame shown in the resident app references. */
+@media (max-width: 480px) {
+    body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+        min-height: 100dvh;
+        padding: 10px 21px;
+        background: #f1f1f1;
+    }
+
+    .app {
+        width: min(100%, 388px);
+        height: calc(100dvh - 20px);
+        min-height: calc(100dvh - 20px);
+        border-radius: 20px;
+    }
+
+    .app > .screen {
+        min-height: calc(100dvh - 20px);
+    }
+}
+
+
+/* IPAD MINI LAYOUT*/
+@media screen
+    and (min-width: 600px)
+    and (max-width: 1024px) {
+
+    /* Main app container */
+    .app {
+        width: 100%;
+        max-width: 768px;
+        min-height: calc(100vh - 48px);
+        min-height: calc(100dvh - 48px);
+        margin: 0 auto;
+        border-radius: 22px;
+        overflow: hidden;
+    }
+
+    /* Page sizing */
+    .screen {
+        min-height: calc(100vh - 48px);
+        min-height: calc(100dvh - 48px);
+    }
+
+    /* Title page */
+    .title-screen {
+        padding: 36px;
+    }
+
+    .title-screen .logo-image {
+        width: 300px !important;
+        max-width: 80%;
+    }
+
+    .title-screen .logo-description {
+        max-width: 500px;
+        margin: 16px auto 0;
+        font-size: 16px;
+    }
+
+    /* Language selection */
+    .language-screen {
+        padding: 36px;
+    }
+
+    .language-card {
+        max-width: 380px;
+        max-height: none;
+        padding: 40px 36px;
+        border-radius: 28px;
+    }
+
+    .language-card h2 {
+        font-size: 22px;
+        margin-bottom: 26px;
+    }
+
+    .language-button {
+        min-height: 48px;
+        font-size: 16px;
+    }
+
+    /* Information pages */
+    .info-card {
+        max-width: 480px;
+        height: min(600px, calc(100dvh - 80px));
+    }
+
+    .info-content {
+        padding: 20px 28px;
+    }
+
+    .info-item h3 {
+        font-size: 18px;
+    }
+
+    .info-item p {
+        font-size: 15px;
+        line-height: 1.6;
+    }
+
+    /* Get Started page */
+    .get-started-content {
+        max-width: 600px;
+        margin: 300px auto 0;
+        padding: 0 40px;
+    }
+
+    .get-started-content h1 {
+        font-size: 34px;
+    }
+
+    .get-started-content p {
+        font-size: 16px;
+        margin-bottom: 50px;
+    }
+
+    .get-started-actions {
+        width: 100%;
+        max-width: 480px;
+        margin: auto auto 0;
+        padding: 0 32px 40px;
+    }
+
+    /* Registration and OTP pages */
+    .register-screen {
+        min-height: inherit;
+    }
+
+    .register-panel {
+        padding: 42px 56px 36px;
+    }
+
+    .register-form-content {
+        max-width: 520px;
+        margin: 36px auto 0;
+    }
+
+    .register-form-content h2 {
+        font-size: 26px;
+    }
+
+    .register-form-content p {
+        font-size: 15px;
+    }
+
+    .name-inputs input,
+    .register-form-content .full-input {
+        height: 50px;
+        font-size: 15px;
+    }
+
+    .otp-boxes {
+        gap: 14px;
+        max-width: 420px;
+        margin-right: auto;
+        margin-left: auto;
+    }
+
+    .register-screen input.otp-digit {
+        height: 56px;
+        font-size: 18px;
+    }
+
+    .register-actions {
+        max-width: 520px;
+        margin-right: auto;
+        margin-left: auto;
+    }
+
+    /* Login page */
+    .login-card {
+        width: 100%;
+        max-width: 520px;
+        min-height: calc(100dvh - 48px);
+        padding: 100px 60px 40px;
+    }
+
+    .login-logo img {
+        width: 240px;
+    }
+
+    .login-description {
+        font-size: 16px;
+    }
+
+    #login-mobile-number {
+        height: 52px;
+        font-size: 15px;
+    }
+
+    .login-signin-button,
+    .login-register {
+        min-height: 48px;
+        font-size: 15px;
+    }
+}
+
+
+
+/* =====================================
+   BARANGAY / LOCATION REGISTRATION
+   Match Name and Birthday registration
+===================================== */
+
+#register-barangay-page {
+    position: relative;
+    width: 100%;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-sizing: border-box;
+    background: #fff;
+    font-family: "Albert Sans", sans-serif;
+}
+
+/* Use the same registration panel */
+#register-barangay-page .register-panel {
+    position: absolute;
+    inset: 30% 0 0;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding: 36px 45px 30px;
+    box-sizing: border-box;
+    background: #fff;
+    border-radius: 28px 28px 0 0;
+}
+
+/* Same back button as other registration pages */
+.register-panel > .back-arrow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin: 5px 0 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+  z-index: 2;
+}
+
+.register-panel > .back-arrow img {
+  display: block;
+  width: 18px;
+  height: 22px;
+  object-fit: contain;
+}
+
+/* Same heading and description */
+#register-barangay-page .register-form-content {
+    width: 100%;
+    min-width: 0;
+    margin-top: 33px;
+}
+
+#register-barangay-page .register-form-content h2 {
+    margin: 0;
+    color: #080808;
+    font-size: 25px;
+    font-weight: 700;
+}
+
+#register-barangay-page .register-form-content p {
+    margin: 11px 0 0;
+    color: #777;
+    font-size: 16px;
+    line-height: 1.3;
+    font-weight: 500;
+}
+
+
+/* Location fields */
+#register-barangay-page .name-inputs {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-width: 0;
+    gap: 26px !important;
+    margin-top: 32px;
+}
+
+/* Dropdown selected text */
+#register-barangay-page .select-wrapper select {
+    font-size: 15px !important;
+}
+
+#register-barangay-page .name-inputs > div:nth-child(2) label {
+  transform: translateY(-10px);
+}
+
+#register-barangay-page .name-inputs > div:nth-child(3) label {
+  transform: translateY(-25px);
+}
+
+
+/* Space between location fields */
+#register-barangay-page .name-inputs {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+/* Field labels */
+#register-barangay-page .name-inputs label {
+    display: block;
+    font-family: "Albert Sans", sans-serif;
+    font-size: 15px;
+    font-weight: 500;
+    color: #111;
+}
+
+/* MOVE EACH LOCATION INPUT SEPARATELY */
+
+/* Barangay bar */
+#resident-barangay {
+    transform: translateY(-2px);
+}
+
+/* Phase bar */
+#resident-phase {
+    transform: translateY(-14px);
+}
+
+/* Street Number bar */
+#resident-street-number {
+    transform: translateY(-9px);
+}
+
+
+/* Dropdown wrapper */
+#register-barangay-page .select-wrapper {
+    position: relative;
+    width: 100%;
+}
+
+/* Dropdown bars */
+#register-barangay-page .select-wrapper select {
+    display: block;
+    width: 100%;
+    height: 45px;
+    padding: 0 42px 0 12px !important;
+
+    appearance: none !important;
+    -webkit-appearance: none !important;
+    -moz-appearance: none !important;
+
+    background: #fff !important;
+    border: 1px solid #bbb;
+    border-radius: 8px;
+    box-sizing: border-box;
+
+    font-family: "Albert Sans", sans-serif;
+    font-size: 13px;
+    color: #111;
+}
+
+/* Dropdown arrow image */
+#register-barangay-page .dropdown-icon {
+    position: absolute !important;
+    top: 30px !important;
+    right: 20px !important;
+    width: 12px !important;
+    height: 7px !important;
+    transform: none !important;
+    background: yellow !important;
+}
+
+/* MOVE DROPDOWN ICONS CLOSER VERTICALLY */
+#register-barangay-page #resident-barangay + .dropdown-icon {
+    top: calc(50% + 4px) !important;
+}
+
+#register-barangay-page #resident-phase + .dropdown-icon {
+    top: calc(50% - 9px) !important;
+}
+
+/*Center dropdown iimage*/
+#register-barangay-page .select-wrapper {
+    position: relative !important;
+}
+
+/* Street Number input */
+#register-barangay-page #resident-street-number {
+    display: block;
+    width: 100%;
+    height: 45px;
+    min-height: 45px;
+    padding: 0 12px;
+    border: 1px solid #bbb;
+    border-radius: 8px;
+    box-sizing: border-box;
+    background: #fff;
+    font-family: "Albert Sans", sans-serif;
+    font-size: 15px;
+}
+
+/* Consistent focus effect */
+#register-barangay-page .name-inputs select:focus,
+#register-barangay-page #resident-street-number:focus {
+    outline: none;
+}
+
+
+
+
+/* Animated custom dropdowns */
+#register-barangay-page .select-wrapper {
+    position: relative;
+    width: 100%;
+}
+
+/* Hide original select and icon */
+#register-barangay-page .select-wrapper > select.custom-select-hidden,
+#register-barangay-page .select-wrapper > .dropdown-icon {
+    display: none !important;
+}
+
+/* Custom dropdown - preserve original position */
+#register-barangay-page .custom-dropdown {
+    position: relative;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+/* Barangay original position */
+#register-barangay-page #resident-barangay + .custom-dropdown {
+    transform: translateY(-2px);
+}
+
+/* Phase original position */
+#register-barangay-page #resident-phase + .custom-dropdown {
+    transform: translateY(-14px);
+}
+
+/* Original dropdown bar dimensions and appearance */
+#register-barangay-page .custom-dropdown-trigger {
+    display: block;
+    width: 100%;
+    height: 45px;
+    min-height: 45px;
+    margin: 0;
+    padding: 0 42px 0 12px;
+    box-sizing: border-box;
+
+    font-family: "Albert Sans", sans-serif;
+    font-size: 15px;
+    font-weight: 400;
+    line-height: normal;
+    text-align: left;
+    color: #111;
+
+    background: #fff;
+    border: 1px solid #bbb;
+    border-radius: 8px;
+
+    cursor: pointer;
+    position: relative;
+}
+
+/* Animated arrow */
+#register-barangay-page .custom-dropdown-trigger::after {
+    content: "";
+    position: absolute;
+    right: 16px;
+    top: 50%;
+    width: 8px;
+    height: 8px;
+    border-right: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: translateY(-70%) rotate(45deg);
+    transition: transform 0.25s ease;
+}
+
+#register-barangay-page .custom-dropdown.open
+.custom-dropdown-trigger::after {
+    transform: translateY(-30%) rotate(225deg);
+}
+
+/* Slide-down menu */
+#register-barangay-page .custom-dropdown-menu {
+    position: absolute;
+    top: calc(100% + 5px);
+    left: 0;
+    width: 100%;
+    box-sizing: border-box;
+    background: white;
+    border: 1px solid #ccc;
+    border-radius: 8px;
+    overflow: hidden;
+
+    max-height: 0;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-8px);
+
+    transition:
+        max-height 0.3s ease,
+        opacity 0.25s ease,
+        transform 0.3s ease,
+        visibility 0.3s ease;
+
+    z-index: 100;
+}
+
+#register-barangay-page .custom-dropdown.open
+.custom-dropdown-menu {
+    max-height: 100px;
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+}
+
+/* Dropdown option */
+#register-barangay-page .custom-dropdown-option {
+    display: block;
+    width: 100%;
+    padding: 12px 15px;
+    text-align: left;
+    font-family: "Albert Sans", sans-serif;
+    font-size: 15px;
+    color: #111;
+    background: white;
+    border: none;
+    cursor: pointer;
+}
+
+#register-barangay-page .custom-dropdown-option:hover {
+    background: #f2f2f2;
+}
+
+/* Move dropdown bars slightly below their labels */
+#register-barangay-page .custom-dropdown {
+    margin-top: 16px !important;
+}
+
+/* Independently adjust dropdown bar positions */
+/* Phase bar */
+#register-barangay-page .select-wrapper:has(#resident-phase) .custom-dropdown {
+    margin-top: 4px !important;
+    margin-bottom: 12px;
+}
+
+
+
+
+#register-barangay-page .name-inputs > div {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+}
+
+#register-barangay-page label {
+    margin-bottom: 8px;
+    color: #262626;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+#register-barangay-page .name-inputs input,
+#register-barangay-page .name-inputs select {
+    width: 100%;
+    height: 45px;
+    min-width: 0;
+    padding: 0 16px;
+    border: 1px solid #bbb;
+    border-radius: 8px;
+    outline: none;
+    background: #fff;
+    color: #111;
+    font-family: "Albert Sans", sans-serif;
+    font-size: 13px;
+    box-sizing: border-box;
+}
+
+#register-barangay-page .name-inputs input:focus,
+#register-barangay-page .name-inputs select:focus {
+    border-color: #585756;
+    outline: 0.5px solid #5857566c;
+}
+
+/* Same Next button placement and appearance */
+#register-barangay-page .register-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    margin: auto 0 0;
+    padding: 35px 0 3px;
+    box-sizing: border-box;
+    flex-shrink: 0;
+}
+
+#register-barangay-page .register-next {
+    width: 100%;
+    min-height: 43px;
+    border: none;
+    border-radius: 30px;
+    color: #fff;
+    background: linear-gradient(to right, #f45122, #c91e2b);
+    font-family: "Albert Sans", sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+}
+
+
+/* MATCH LOGIN AND REGISTER DIMENSIONS WITH MAIN PAGE */
+html,
+body {
+    width: 100%;
+    min-height: 100%;
+    margin: 0;
+}
+
+body {
+    display: block;
+    padding: 0;
+    background: #f3f3f3;
+}
+
+/* Main application frame */
+.app {
+    position: relative;
+    width: 100%;
+    max-width: 430px;
+    min-height: 100vh;
+    min-height: 100dvh;
+    margin: 0 auto;
+    padding: 0;
+    border-radius: 0;
+    overflow: hidden;
+    box-sizing: border-box;
+    background: #fff;
+    box-shadow: 0 0 24px #00000012;
+}
+
+/* All screens */
+.app > .screen {
+    width: 100%;
+    min-height: 100vh;
+    min-height: 100dvh;
+    box-sizing: border-box;
+}
+
+/* Register screens */
+.register-screen {
+    width: 100%;
+    max-width: none;
+    min-height: 100vh;
+    min-height: 100dvh;
+    border-radius: 0;
+    box-sizing: border-box;
+}
+
+/* Login screen */
+.login-screen {
+    width: 100%;
+    min-height: 100vh;
+    min-height: 100dvh;
+    background: #fff;
+}
+
+/* Login card */
+.login-card {
+    width: 100%;
+    max-width: 430px;
+    min-height: 100vh;
+    min-height: 100dvh;
+    margin: 0 auto;
+    border-radius: 0;
+    box-sizing: border-box;
+}
+
+/* Tablet and desktop */
+@media screen and (min-width: 600px) {
+    body {
+        padding: 24px 0;
+    }
+
+    .app {
+        width: 100%;
+        max-width: 430px;
+        min-height: 93dvh;
+        border-radius: 22px;
+    }
+
+    .app > .screen,
+    .register-screen,
+    .login-screen,
+    .login-card {
+        min-height: 93dvh;
+    }
+
+    .login-card {
+        border-radius: 22px;
+    }
+}
+
+/* Mobile */
+@media screen and (max-width: 599px) {
+    body {
+        padding: 0;
+    }
+
+    .app {
+        width: 100%;
+        max-width: 430px;
+        min-height: 100dvh;
+        border-radius: 0;
+    }
+
+    .app > .screen,
+    .register-screen,
+    .login-screen,
+    .login-card {
+        min-height: 100dvh;
+    }
+
+    .login-card {
+        border-radius: 0;
+    }
+}
+
+/* Move registration content upward without moving the buttons */
+.register-form-content {
+  transform: translateY(-15px);
+}
+
+
+/* PREVENT SCROLLING WHILE KEYBOARD IS OPEN */
+@media screen and (max-width: 599px), (pointer: coarse) {
+
+    html.keyboard-lock,
+    html.keyboard-lock body {
+        overflow: hidden !important;
+        overscroll-behavior: none !important;
+    }
+
+    html.keyboard-lock body {
+        position: fixed !important;
+        top: var(--locked-scroll-top, 0px);
+        left: 0;
+        right: 0;
+        width: 100%;
+    }
+
+    html.keyboard-lock .app {
+        overflow: hidden !important;
+    }
+}
+
+
+/* HIDE SCROLLBAR WHEN KEYBOARD IS OPEN */
+html.keyboard-lock,
+html.keyboard-lock body,
+html.keyboard-lock .app,
+html.keyboard-lock .screen {
+    scrollbar-width: none !important;
+    -ms-overflow-style: none;
+}
+
+html.keyboard-lock::-webkit-scrollbar,
+html.keyboard-lock body::-webkit-scrollbar,
+html.keyboard-lock .app::-webkit-scrollbar,
+html.keyboard-lock .screen::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+}
+
+
+/* =====================================
+   GLOBAL CUSTOM ALERT MODAL
+===================================== */
+
+.app-alert-modal {
+    position: fixed;
+    inset: 0;
+    width: calc(100% - 48px);
+    max-width: 320px;
+    margin: auto;
+    padding: 28px 24px;
+    border: none;
+    border-radius: 22px;
+    background: #fff;
+    color: #111;
+    text-align: center;
+    font-family: "Albert Sans", sans-serif;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.15);
+    box-sizing: border-box;
+}
+
+/* Dark background overlay */
+.app-alert-modal::backdrop {
+    background: rgba(0, 0, 0, 0.55);
+}
+
+/* Warning icon */
+.app-alert-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 55px;
+    height: 55px;
+    margin: 0 auto 16px;
+    border-radius: 50%;
+    background: #fff4d5;
+    color: #c49a00;
+    font-size: 32px;
+    font-weight: 700;
+}
+
+/* Modal heading */
+#app-alert-title {
+    margin: 0 0 12px;
+    color: #111;
+    font-size: 20px;
+    font-weight: 700;
+}
+
+/* Modal message */
+#app-alert-message {
+    margin: 0 0 24px;
+    color: #555;
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+/* OK button */
+#app-alert-ok {
+    display: block;
+    width: 100%;
+    min-height: 43px;
+    padding: 12px;
+    border: none;
+    border-radius: 30px;
+    background: linear-gradient(
+        to right,
+        #f45122,
+        #c91e2b
+    );
+    color: #fff;
+    font-family: "Albert Sans", sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+#app-alert-ok:hover {
+    filter: brightness(0.90);
+}
+
+#app-alert-ok:active {
+    transform: scale(0.98);
+}
+
+/* Modal opening animation */
+.app-alert-modal[open] {
+    animation: alert-pop-in 0.2s ease-out;
+}
+
+@keyframes alert-pop-in {
+    from {
+        opacity: 0;
+        transform: scale(0.92);
+    }
+
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+
+
+/* =========================================
+   FORGOT PASSCODE AND ACCOUNT RECOVERY
+========================================= */
+
+:root {
+    --recovery-focus-color: #363636;
+    --recovery-link-color: #a51e2b;
+    --recovery-border: #bdbdbd;
+    --recovery-border-width: 1.6px;
+    --recovery-field-height: 45px;
+}
+
+/* Recovery page headings */
+#forgot-passcode-page .register-form-content h2,
+#recovery-otp-page .register-form-content h2,
+#reset-passcode-page .register-form-content h2 {
+    font-size: 23px !important;
+    font-weight: 700;
+    color: #080808;
+}
+
+/* Recovery page descriptions */
+#forgot-passcode-page .register-form-content p,
+#recovery-otp-page .register-form-content p,
+#reset-passcode-page .register-form-content p {
+    font-size: 15px !important;
+    color: #777;
+    line-height: 1.4;
+}
+
+/* =========================================
+   VERIFICATION METHOD PAGE
+========================================= */
+
+.recovery-fields {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-width: 0;
+    margin-top: 25px;
+    gap: 10px;
+}
+
+#recovery-label {
+    color: #222;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+/* Mobile number and email address fields */
+#forgot-passcode-page #reset-mobile-number,
+#forgot-passcode-page #reset-email-address {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    height: var(--recovery-field-height);
+    margin: 0;
+    padding: 0 12px;
+    box-sizing: border-box;
+    border: var(--recovery-border-width) solid
+        var(--recovery-border);
+    border-radius: 8px;
+    background: #fff;
+    color: #111;
+    font-family: var(--font-main);
+    font-size: 14px !important;
+    outline: none;
+    box-shadow: none;
+    transition:
+        border-color 0.2s ease,
+        outline-color 0.2s ease;
+}
+
+/* Field placeholders */
+#reset-mobile-number::placeholder,
+#reset-email-address::placeholder,
+#reset-new-passcode::placeholder,
+#reset-confirm-passcode::placeholder {
+    color: #999;
+    opacity: 1;
+}
+
+/* Verification method description */
+#forgot-passcode-page #recovery-description {
+    margin: 2px 0 0;
+    font-size: 12px !important;
+    color: #777;
+    line-height: 1.5;
+}
+
+/* Switch between SMS and email verification */
+#switch-verification-method {
+    align-self: center;
+    width: auto;
+    margin: 10px 0 0;
+    padding: 5px 0;
+    border: none;
+    background: transparent;
+    color: var(--recovery-link-color);
+    font-family: var(--font-main);
+    font-size: 13px;
+    font-weight: 500;
+    text-align: center;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+
+/* =========================================
+   RECOVERY OTP PAGE
+========================================= */
+
+.recovery-otp-boxes {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    margin-top: 28px;
+}
+
+/* Six separate OTP fields */
+#recovery-otp-page input.recovery-otp-digit,
+#register-email-page input.recovery-otp-digit {
+    flex: 1;
+    width: 0;
+    min-width: 0;
+    max-width: 48px;
+    height: 48px;
+    padding: 0;
+    border: var(--recovery-border-width) solid
+        var(--recovery-border);
+    border-radius: 8px;
+    box-sizing: border-box;
+    background: #fff;
+    color: #111;
+    font-family: var(--font-main);
+    font-size: 18px !important;
+    font-weight: 600;
+    text-align: center;
+    outline: none;
+    box-shadow: none;
+    transition: border-color 0.2s ease;
+}
+
+/* Resend description - no countdown */
+#recovery-otp-page .recovery-otp-timer {
+    margin-top: 23px;
+    color: #777;
+    font-size: 13px !important;
+    text-align: center;
+}
+
+/* Resend verification code */
+#resend-recovery-otp {
+    display: block;
+    width: fit-content;
+    margin: 8px auto 0;
+    padding: 5px;
+    border: none;
+    background: transparent;
+    color: var(--recovery-link-color);
+    font-family: var(--font-main);
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+
+/* =========================================
+   CREATE NEW PASSCODE PAGE
+========================================= */
+
+.reset-passcode-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    width: 100%;
+    margin-top: 28px;
+}
+
+/* Passcode input wrappers */
+#reset-passcode-page .passcode-input-wrapper {
+    position: relative;
+    width: 100%;
+    margin: 0;
+}
+
+/* New and confirm passcode fields */
+#reset-passcode-page #reset-new-passcode,
+#reset-passcode-page #reset-confirm-passcode {
+    width: 100%;
+    height: var(--recovery-field-height);
+    margin: 0;
+    padding: 0 45px 0 12px;
+    box-sizing: border-box;
+    border: var(--recovery-border-width) solid
+        var(--recovery-border);
+    border-radius: 8px;
+    background: #fff;
+    color: #111;
+    font-family: var(--font-main);
+    font-size: 14px !important;
+    outline: none;
+    box-shadow: none;
+}
+
+/* Passcode eye icon position */
+#reset-passcode-page .passcode-toggle {
+    position: absolute;
+    top: 50%;
+    right: 10px;
+    transform: translateY(-50%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 4px;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+}
+
+/* Hidden passcode - gray eye icon */
+#reset-passcode-page
+.passcode-toggle[aria-pressed="false"] {
+    color: #777;
+}
+
+/* Visible passcode - red eye icon */
+#reset-passcode-page
+.passcode-toggle[aria-pressed="true"] {
+    color: #c91d2b;
+}
+
+/* =========================================
+   MUSTARD YELLOW ACTIVE FIELD EFFECT
+========================================= */
+
+#forgot-passcode-page #reset-mobile-number:focus,
+#forgot-passcode-page #reset-email-address:focus,
+#recovery-otp-page input.recovery-otp-digit:focus,
+#register-email-page input.recovery-otp-digit:focus,
+#reset-passcode-page #reset-new-passcode:focus,
+#reset-passcode-page #reset-confirm-passcode:focus {
+    border-color: var(--recovery-focus-color) !important;
+    outline: 0.5px solid var(--recovery-focus-color) !important;
+    box-shadow: none !important;
+}
+
+/* =========================================
+   RECOVERY ACTION BUTTONS
+========================================= */
+
+#forgot-passcode-page .register-actions,
+#recovery-otp-page .register-actions,
+#reset-passcode-page .register-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    margin-top: auto;
+}
+
+#send-recovery-otp,
+#verify-recovery-otp,
+#submit-reset-passcode {
+    width: 100%;
+    min-height: 43px;
+    border: none;
+    border-radius: 30px;
+    background: linear-gradient(
+        to right,
+        #f45122,
+        #c91e2b
+    );
+    color: #fff;
+    font-family: var(--font-main);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+/* Back to Login buttons */
+#forgot-passcode-page .register-login,
+#recovery-otp-page .register-login,
+#reset-passcode-page .register-login {
+    width: 100%;
+    min-height: 43px;
+    border: none;
+    border-radius: 30px;
+    background: #e5e5e5;
+    color: #111;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+/* Disabled buttons while processing */
+#send-recovery-otp:disabled,
+#verify-recovery-otp:disabled,
+#submit-reset-passcode:disabled,
+#resend-recovery-otp:disabled,
+#switch-verification-method:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* Validation and status messages */
+#recovery-message,
+#recovery-otp-message,
+#reset-passcode-message {
+    margin-top: 10px !important;
+    color: #c91e2b !important;
+    font-size: 12px !important;
+    text-align: center;
+    line-height: 1.4;
+}
+
+/* Small mobile devices */
+@media screen and (max-width: 375px) {
+    .recovery-otp-boxes {
+        gap: 5px;
+    }
+
+    #recovery-otp-page input.recovery-otp-digit,
+    #register-email-page input.recovery-otp-digit {
+        height: 42px;
+        font-size: 16px !important;
+    }
+
+    #switch-verification-method {
+        font-size: 12px;
+    }
+}
+
+
+/* FORGOT PASSCODE FONT SIZES */
+/* Main heading */
+#forgot-passcode-page .register-form-content h2 {
+    font-size: 25px !important;
+}
+
+/* Description below the heading */
+#forgot-passcode-page .register-form-content > p {
+    font-size: 15px !important;
+}
+
+/* Mobile Number and Email Address labels */
+#forgot-passcode-page #recovery-label {
+    font-size: 16px !important;
+    margin-top: -10px !important;
+}
+
+/* Input fields and placeholders */
+#forgot-passcode-page #reset-mobile-number,
+#forgot-passcode-page #reset-email-address {
+    font-size: 14px !important;
+}
+
+/* Verification description */
+#forgot-passcode-page #recovery-description {
+    font-size: 14px !important;
+    font-weight: 400;
+}
+
+/* Switch verification method text */
+#forgot-passcode-page #switch-verification-method {
+    font-size: 15px !important;
+    margin-top: 6px;
+}
+
+/* Send Verification Code button */
+#forgot-passcode-page #send-recovery-otp {
+    font-size: 14px !important;
+}
+
+/* Back to Login button */
+#forgot-passcode-page .register-login {
+    font-size: 14px !important;
+}
+
+/* MOVE FORGOT PASSCODE BUTTONS UPWARD */
+
+#forgot-passcode-page .register-actions {
+    transform: translateY(-30px);
+    gap: 10px;
+}
+
+
+/* =========================================
+   REGISTRATION EMAIL VERIFICATION
+========================================= */
+
+#register-email-otp-area {
+    width: 100%;
+}
+
+/* Resend code link */
+#register-email-resend {
+    display: block;
+    margin: 15px auto 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: #a51e2b;
+    font-family: "Albert Sans", sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+}
+
+/* Verification message */
+
+#register-email-page .form-message {
+    color: #c91e2b !important;
+    font-size: 13px !important;
+    text-align: center;
+}
+
+/* Disabled buttons */
+
+#register-email-page button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+
+/* =========================================
+   MAIN LOGIN PAGE
+========================================= */
+
+#login-page {
+    --login-content-width: 88%;
+    --login-field-width: 98%;
+    --login-logo-size: 225px;
+
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+
+    width: 100%;
+    max-width: 430px;
+
+    margin: 0 auto;
+    padding: 0;
+
+    background: #ffffff;
+    overflow-x: hidden;
+}
+
+/* =========================================
+   LOGIN PAGE LAYOUT
+========================================= */
+
+#login-page .main-login-layout {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+
+    flex: 1;
+    width: 100%;
+    min-height: inherit;
+
+    margin: 0 auto;
+
+    padding-top: clamp(57px, calc(10vh + 17px), 117px);
+    padding-bottom: 30px;
+
+    box-sizing: border-box;
+
+    background: #ffffff;
+}
+
+/* =========================================
+   LOGO AND DESCRIPTION
+========================================= */
+
+.main-login-brand {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+
+    width: var(--login-content-width);
+
+    margin: 0 auto 35px;
+
+    text-align: center;
+}
+
+/* Logo image */
+
+.main-login-logo {
+    display: block;
+
+    width: var(--login-logo-size);
+    max-width: 100%;
+    height: auto;
+
+    object-fit: contain;
+}
+
+/* Description */
+
+.main-login-tagline {
+    margin: 10px 0 0;
+
+    color: var(--red);
+
+    font-size: clamp(11px, 3.6vw, 15px);
+    font-weight: 500;
+
+    text-align: center;
+}
+
+/* =========================================
+   LOGIN FORM
+========================================= */
+
+.main-login-form {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+
+    gap: 13px;
+
+    width: var(--login-content-width);
+
+    margin: -5px auto 0;
+}
+
+/* =========================================
+   VERIFYING CREDENTIALS
+========================================= */
+
+#login-page .main-login-form #login-message {
+    position: static;
+    top: -10px;
+    width: 100%;
+    min-height: 15px;
+    margin: 0 0 -10px !important;
+    color: var(--red);
+    font-size: 13px !important;
+    font-weight: 400;
+    line-height: 1.3;
+    text-align: center;
+}
+
+/* =========================================
+   MOBILE NUMBER FIELD
+========================================= */
+
+#login-page .main-login-form #login-mobile-number {
+    display: block;
+
+    position: static;
+    transform: none;
+
+    width: var(--login-field-width);
+    height: 48px;
+
+    margin: 0;
+    padding: 0 15px;
+
+    border: 1.5px solid #bcbcbc;
+    border-radius: 10px;
+
+    background: #ffffff;
+    color: #111111;
+
+    font-family: "Albert Sans", sans-serif;
+    font-size: 15px !important;
+    font-weight: 500;
+
+    outline: none;
+    box-shadow: none;
+
+    box-sizing: border-box;
+}
+
+/* =========================================
+   PASSCODE FIELD
+========================================= */
+
+#login-page .main-login-passcode-field {
+    display: flex;
+    align-items: center;
+
+    width: var(--login-field-width);
+    height: 48px;
+
+    margin: 0;
+
+    border: 1.5px solid #bcbcbc;
+    border-radius: 10px;
+
+    background: #ffffff;
+
+    box-sizing: border-box;
+}
+
+/* Passcode input */
+
+#login-page .main-login-passcode-field #login-passcode {
+    flex: 1;
+
+    min-width: 0;
+    width: 100%;
+    height: 100%;
+
+    margin: 0;
+    padding: 0 15px;
+
+    border: none;
+    border-radius: 10px;
+
+    background: transparent;
+    color: #111111;
+
+    font-family: "Albert Sans", sans-serif;
+    font-size: 15px !important;
+    font-weight: 500;
+
+    outline: none;
+    box-shadow: none;
+}
+
+/* Placeholder text */
+
+#login-page .main-login-form #login-mobile-number::placeholder,
+#login-page .main-login-form #login-passcode::placeholder {
+    color: #999999;
+
+    font-size: 15px;
+    font-weight: 400;
+
+    opacity: 1;
+}
+
+/* =========================================
+   ACTIVE INPUT EFFECT
+========================================= */
+
+#login-page .main-login-form #login-mobile-number:focus,
+#login-page .main-login-passcode-field:focus-within {
+    border-color: #bcbcbc;
+
+    outline: 2px solid #555555;
+    outline-offset: -1px;
+
+    box-shadow: none;
+}
+
+/* =========================================
+   PASSCODE EYE ICON
+========================================= */
+
+#login-page .main-login-eye {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    flex-shrink: 0;
+
+    width: 55px;
+    height: 100%;
+
+    margin: 0;
+    padding: 0;
+
+    border: none;
+
+    background: transparent;
+    color: #888888;
+
+    cursor: pointer;
+}
+
+/* Eye SVG */
+
+.main-login-eye svg {
+    width: 23px;
+    height: 23px;
+
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* Passcode hidden */
+
+.main-login-eye[aria-pressed="false"] {
+    color: #888888;
+}
+
+/* Passcode visible */
+
+#login-page .main-login-eye[aria-pressed="true"] {
+    color: var(--red);
+}
+
+/* =========================================
+   LOGIN BUTTON
+========================================= */
+
+#login-page .main-login-form #login-submit {
+    display: block;
+
+    position: static;
+    left: auto;
+    top: auto;
+
+    transform: none;
+
+    width: var(--login-field-width);
+    min-height: 44px;
+
+    margin: 15px 0 0 !important;
+    padding: 10px 15px;
+
+    border: none;
+    border-radius: 30px;
+
+    background: linear-gradient(
+        100deg,
+        #f4511e,
+        #c91f2b
+    );
+
+    color: #ffffff;
+
+    font-family: "Albert Sans", sans-serif;
+    font-size: 15px;
+    font-weight: 500;
+
+    cursor: pointer;
+
+    transition: filter 0.2s ease,
+                transform 0.1s ease;
+}
+
+/* Hover effect */
+
+#login-page .main-login-form #login-submit:hover {
+    filter: brightness(0.85);
+}
+
+/* Click effect */
+
+#login-page .main-login-form #login-submit:active {
+    transform: scale(0.98);
+}
+
+/* Disabled button */
+
+#login-page .main-login-form #login-submit:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
+/* =========================================
+   FORGOT PASSCODE
+========================================= */
+
+#login-page .main-login-form #forgot-passcode {
+    display: block;
+
+    width: auto;
+
+    margin: 10px auto 0;
+    padding: 0;
+
+    border: none;
+    background: transparent;
+
+    color: var(--red) !important;
+
+    font-family: "Albert Sans", sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+
+    text-align: center;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+
+    cursor: pointer;
+}
+
+/* =========================================
+   REGISTRATION FOOTER
+========================================= */
+
+#login-page .main-login-footer {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+
+    gap: 5px;
+
+    width: var(--login-content-width);
+
+    margin: auto auto 0;
+
+    padding-top: 60px;
+    padding-bottom: 5px;
+
+    font-family: "Albert Sans", sans-serif;
+    font-size: 15px;
+    font-weight: 400;
+
+    text-align: center;
+}
+
+/* First-time user text */
+
+.main-login-footer span {
+    color: #111111;
+}
+
+/* Register here text */
+
+#login-page .main-login-footer #login-register-button {
+    display: inline-block;
+
+    width: auto;
+
+    margin: 0;
+    padding: 0;
+
+    border: none !important;
+    background: transparent !important;
+
+    color: var(--red) !important;
+    -webkit-text-fill-color: var(--red) !important;
+
+    font-family: "Albert Sans", sans-serif;
+    font-size: 15px;
+    font-weight: 500;
+
+    text-decoration: underline;
+    text-underline-offset: 3px;
+
+    cursor: pointer;
+}
+
+/* Register here hover effect */
+
+#login-page .main-login-footer #login-register-button:hover {
+    filter: brightness(0.8);
+}

@@ -1,0 +1,1001 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <meta name="theme-color" content="#c9152b">
+
+    <title>SAGIP LOKAL - Confirm Complaint</title>
+
+    <link rel="preconnect"
+          href="https://fonts.googleapis.com">
+
+    <link rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossorigin>
+
+    <link href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;500;600;700;800;900&display=swap"
+          rel="stylesheet">
+
+    <link rel="stylesheet" href="app.css">
+
+    <link rel="stylesheet" href="complaint.css">
+
+    <link rel="stylesheet" href="interaction.css">
+</head>
+
+
+<body class="complaint-screen" data-require-auth="true">
+
+    <main class="complaint-page complaint-confirm-page">
+
+
+        <!-- PAGE HEADER -->
+
+        <header class="complaint-header">
+
+            <h1>Confirm Details</h1>
+
+            <p>Step 2 of 2</p>
+
+        </header>
+
+
+        <!-- SWIPE-UP WHITE PANEL -->
+
+        <div class="complaint-scroll">
+
+            <section class="complaint-panel">
+
+
+                <!-- REVIEW HEADING -->
+
+                <div class="confirm-heading">
+
+                    <h2>Review Your Complaint</h2>
+
+                    <p>
+                        Please review the details below before
+                        submitting your complaint.
+                    </p>
+
+                </div>
+
+                <div class="confirm-divider"></div>
+
+
+                <!-- COMPLAINANT DETAILS -->
+
+                <section class="confirm-section">
+
+                    <h2 class="complaint-section-heading">
+
+                        <span class="complaint-section-number">
+                            1
+                        </span>
+
+                        Complainant Details
+
+                    </h2>
+
+
+                    <div class="confirm-field">
+
+                        <h3>Full Name</h3>
+
+                        <p id="review-name"></p>
+
+                    </div>
+
+
+                    <div class="confirm-field">
+
+                        <h3>Contact Number</h3>
+
+                        <p id="review-contact"></p>
+
+                    </div>
+
+
+                    <div class="confirm-field">
+
+                        <h3>Preferred Follow-up</h3>
+
+                        <p id="review-followup"></p>
+
+                    </div>
+
+                </section>
+
+
+                <!-- INCIDENT DETAILS -->
+
+                <section class="confirm-section">
+
+                    <h2 class="complaint-section-heading">
+
+                        <span class="complaint-section-number">
+                            2
+                        </span>
+
+                        Incident Details
+
+                    </h2>
+
+
+                    <div class="confirm-field">
+
+                        <h3>Report Category</h3>
+
+                        <p id="review-category"></p>
+
+                    </div>
+
+
+                    <div class="confirm-field"
+                         id="review-other-wrapper">
+
+                        <h3>Additional complaint details</h3>
+
+                        <p id="review-other"></p>
+
+                    </div>
+
+
+                    <div class="confirm-field">
+
+                        <h3>Street Address</h3>
+
+                        <p id="review-address"></p>
+
+                    </div>
+
+
+                    <div class="confirm-field">
+
+                        <h3>Designated Barangay</h3>
+
+                        <p id="review-barangay" data-no-translate></p>
+
+                    </div>
+
+
+                    <div class="confirm-field">
+
+                        <h3>Report Description</h3>
+
+                        <p id="review-description"></p>
+
+                    </div>
+
+
+                    <div class="confirm-field" hidden>
+
+                        <h3>Media Evidence</h3>
+
+                        <p id="review-media"></p>
+
+                    </div>
+
+                </section>
+
+            </section>
+
+        </div>
+
+
+        <!-- SUBMISSION ERROR -->
+
+        <p id="submit-error" role="alert" hidden></p>
+
+
+        <!-- FIXED BOTTOM BUTTONS -->
+
+        <footer class="complaint-actions">
+
+            <button
+                type="button"
+                id="back-complaint"
+                class="complaint-secondary"
+            >
+                Go Back
+            </button>
+
+
+            <button
+                type="button"
+                id="submit-complaint"
+                class="complaint-primary"
+            >
+                Submit
+            </button>
+
+        </footer>
+
+    </main>
+
+
+    <!-- =========================================
+        SUCCESSFUL COMPLAINT OVERLAY
+    ========================================= -->
+
+    <dialog
+        id="complaint-success-overlay"
+        class="complaint-success-overlay"
+        aria-labelledby="complaint-success-title"
+        aria-describedby="complaint-success-description"
+    >
+
+        <!-- Green verification icon -->
+
+        <div class="complaint-success-icon">
+
+            <svg viewBox="0 0 64 64" aria-hidden="true">
+
+                <path
+                    d="M32 2 L39 6 L47 6 L51 13
+                    L58 17 L58 25 L62 32 L58 39
+                    L58 47 L51 51 L47 58 L39 58
+                    L32 62 L25 58 L17 58 L13 51
+                    L6 47 L6 39 L2 32 L6 25
+                    L6 17 L13 13 L17 6 L25 6 Z"
+                    fill="#00c438"
+                />
+
+                <circle
+                    cx="32"
+                    cy="32"
+                    r="25"
+                    fill="none"
+                    stroke="#ffffff"
+                    stroke-width="1"
+                />
+
+                <path
+                    d="M19 32 L28 41 L45 23"
+                    fill="none"
+                    stroke="#ffffff"
+                    stroke-width="5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                />
+
+            </svg>
+
+        </div>
+
+
+        <!-- Success heading -->
+
+        <h2 id="complaint-success-title">
+            Complaint Submitted!
+        </h2>
+
+
+        <!-- Success description -->
+
+        <p id="complaint-success-description">
+            Your complaint has been successfully submitted.
+            The dispatch will review your report.
+        </p>
+
+
+        <!-- Reference number box -->
+
+        <div class="complaint-reference-box">
+
+            <p class="complaint-reference-label">
+                YOUR REFERENCE NUMBER
+            </p>
+
+            <h3 id="complaint-success-reference"></h3>
+
+            <p class="complaint-reference-description">
+                Keep this number to track your complaint.
+            </p>
+
+        </div>
+
+
+        <!-- Back to Home button -->
+
+        <button
+            type="button"
+            id="complaint-success-home"
+        >
+            Back to Home
+        </button>
+
+    </dialog>
+
+
+    <!-- API CONNECTION -->
+
+    <script src="api.js"></script>
+    <script src="settings-language.js"></script>
+
+
+    <!-- COMPLAINT CONFIRMATION SCRIPT -->
+
+    <script>
+
+        // =========================================
+        // GET SAVED COMPLAINT
+        // =========================================
+
+        const savedComplaint = sessionStorage.getItem(
+            "sagip_current_complaint"
+        );
+
+        let complaint = null;
+
+
+        if (savedComplaint) {
+
+            try {
+
+                complaint = JSON.parse(savedComplaint);
+
+            } catch (error) {
+
+                console.error(
+                    "Invalid complaint draft:",
+                    error
+                );
+
+            }
+
+        }
+
+
+        // =========================================
+        // BUTTON ELEMENTS
+        // =========================================
+
+        const submitButton =
+            document.getElementById("submit-complaint");
+
+        const backButton =
+            document.getElementById("back-complaint");
+
+        const submitError =
+            document.getElementById("submit-error");
+
+        let isSubmitting = false;
+
+
+        // =========================================
+        // SUCCESS OVERLAY - BACK TO HOME
+        // =========================================
+
+        const successOverlay = document.getElementById(
+            "complaint-success-overlay"
+        );
+
+        const successHomeButton = document.getElementById(
+            "complaint-success-home"
+        );
+
+        successHomeButton.addEventListener("click", function () {
+
+            window.location.replace("index.html");
+
+        });
+
+        successOverlay.addEventListener("cancel", function (event) {
+
+            event.preventDefault();
+
+            window.location.replace("index.html");
+
+        });
+
+
+        // =========================================
+        // VALIDATE SAVED COMPLAINT
+        // =========================================
+
+        function hasCompleteComplaint(data) {
+
+            return Boolean(
+
+                data &&
+
+                typeof data.category === "string" &&
+                data.category.trim() &&
+
+                typeof data.description === "string" &&
+                data.description.trim() &&
+
+                typeof data.address === "string" &&
+                data.address.trim()
+
+            );
+
+        }
+
+
+        if (!hasCompleteComplaint(complaint)) {
+
+            submitButton.disabled = true;
+
+            location.replace("create-complaint.html");
+
+        } else {
+
+
+            // =========================================
+            // DISPLAY COMPLAINANT DETAILS
+            // =========================================
+
+            document.getElementById("review-name").toggleAttribute("data-no-translate", Boolean(complaint.name));
+            document.getElementById(
+                "review-name"
+            ).textContent =
+                complaint.name || "Not provided";
+
+
+            document.getElementById("review-contact").toggleAttribute("data-no-translate", Boolean(complaint.contact));
+            document.getElementById(
+                "review-contact"
+            ).textContent =
+                complaint.contact || "Not provided";
+
+
+            document.getElementById(
+                "review-followup"
+            ).textContent = "SMS";
+
+
+            // =========================================
+            // DISPLAY COMPLAINT CATEGORY
+            // =========================================
+
+            document.getElementById(
+                "review-category"
+            ).textContent =
+                complaint.category || "Not specified";
+
+
+            // =========================================
+            // DISPLAY ADDITIONAL DETAILS
+            // =========================================
+
+            const additionalDetails =
+                complaint.categoryOther?.trim() || "";
+
+
+            document.getElementById("review-other").toggleAttribute("data-no-translate", Boolean(additionalDetails));
+            document.getElementById(
+                "review-other"
+            ).textContent =
+                additionalDetails || "None";
+
+
+            // =========================================
+            // DISPLAY STREET ADDRESS
+            // =========================================
+
+            document.getElementById("review-address").toggleAttribute("data-no-translate", Boolean(complaint.address));
+            document.getElementById(
+                "review-address"
+            ).textContent =
+                complaint.address || "Not provided";
+
+
+            // =========================================
+            // DISPLAY DESIGNATED BARANGAY
+            // =========================================
+
+            document.getElementById(
+                "review-barangay"
+            ).textContent =
+                "Phase III, Barangay Yakal, Silang Cavite";
+
+
+            // =========================================
+            // DISPLAY REPORT DESCRIPTION
+            // =========================================
+
+            document.getElementById("review-description").toggleAttribute("data-no-translate", Boolean(complaint.description));
+            document.getElementById(
+                "review-description"
+            ).textContent =
+                complaint.description || "Not provided";
+
+
+            // =========================================
+            // PRESERVE EXISTING MEDIA EVIDENCE
+            // =========================================
+
+            const media = Array.isArray(complaint.media)
+                ? complaint.media
+                : [];
+
+
+            document.getElementById("review-media").toggleAttribute("data-no-translate", Boolean(media.length));
+            document.getElementById(
+                "review-media"
+            ).textContent = media.length
+
+                ? media.map(item => item.name).join("\n")
+
+                : "None";
+
+        }
+
+
+        // =========================================
+        // BACK BUTTON
+        // =========================================
+
+        backButton.addEventListener("click", function () {
+
+            if (isSubmitting) return;
+
+            location.href = "create-complaint.html";
+
+        });
+
+
+        // =========================================
+        // OPEN MEDIA DATABASE
+        // =========================================
+
+        function openMediaDatabase() {
+
+            return new Promise((resolve, reject) => {
+
+                const request = indexedDB.open(
+                    "sagip-media-db",
+                    1
+                );
+
+
+                request.onupgradeneeded = () => {
+
+                    const db = request.result;
+
+                    if (
+                        !db.objectStoreNames.contains(
+                            "attachments"
+                        )
+                    ) {
+
+                        db.createObjectStore(
+                            "attachments",
+                            {
+                                keyPath: "id"
+                            }
+                        );
+
+                    }
+
+                };
+
+
+                request.onsuccess = () => {
+
+                    resolve(request.result);
+
+                };
+
+
+                request.onerror = () => {
+
+                    reject(request.error);
+
+                };
+
+            });
+
+        }
+
+
+        // =========================================
+        // RETRIEVE EXISTING UPLOADED FILES
+        // =========================================
+
+        async function getMediaFile(fileId) {
+
+            const db = await openMediaDatabase();
+
+            return new Promise((resolve, reject) => {
+
+                const transaction = db.transaction(
+                    "attachments",
+                    "readonly"
+                );
+
+                const store =
+                    transaction.objectStore("attachments");
+
+                const request = store.get(fileId);
+
+
+                request.onsuccess = () => {
+
+                    resolve(request.result || null);
+
+                    db.close();
+
+                };
+
+
+                request.onerror = () => {
+
+                    reject(request.error);
+
+                    db.close();
+
+                };
+
+            });
+
+        }
+
+
+        // =========================================
+        // REMOVE LOCAL MEDIA AFTER SUBMISSION
+        // =========================================
+
+        async function deleteSubmittedMedia(media) {
+
+            if (!media.length) return;
+
+            const db = await openMediaDatabase();
+
+            return new Promise((resolve, reject) => {
+
+                const transaction = db.transaction(
+                    "attachments",
+                    "readwrite"
+                );
+
+                const store =
+                    transaction.objectStore("attachments");
+
+
+                media.forEach(item => {
+
+                    store.delete(item.id);
+
+                });
+
+
+                transaction.oncomplete = () => {
+
+                    db.close();
+
+                    resolve();
+
+                };
+
+
+                transaction.onabort = () => {
+
+                    db.close();
+
+                    reject(transaction.error);
+
+                };
+
+            });
+
+        }
+
+
+        // =========================================
+        // SUBMIT COMPLAINT DIRECTLY
+        // =========================================
+
+        submitButton.addEventListener(
+            "click",
+            async function () {
+
+                if (isSubmitting) return;
+
+
+                // Clear any previous submission error
+
+                submitError.hidden = true;
+                submitError.textContent = "";
+
+
+                const raw = sessionStorage.getItem(
+                    "sagip_current_complaint"
+                );
+
+
+                if (!raw) {
+
+                    location.replace(
+                        "create-complaint.html"
+                    );
+
+                    return;
+
+                }
+
+
+                // Prevent duplicate submissions
+
+                isSubmitting = true;
+
+                submitButton.disabled = true;
+                backButton.disabled = true;
+
+                submitButton.textContent = "Submitting...";
+
+
+                try {
+
+                    const complaint = JSON.parse(raw);
+
+
+                    if (!hasCompleteComplaint(complaint)) {
+
+                        location.replace(
+                            "create-complaint.html"
+                        );
+
+                        return;
+
+                    }
+
+
+                    const media =
+                        Array.isArray(complaint.media)
+
+                            ? complaint.media
+
+                            : [];
+
+
+                    // =========================================
+                    // PREPARE COMPLAINT INFORMATION
+                    // =========================================
+
+                    const formData = new FormData();
+
+
+                    formData.append(
+                        "name",
+                        complaint.name || ""
+                    );
+
+
+                    formData.append(
+                        "contact",
+                        complaint.contact || ""
+                    );
+
+
+                    formData.append(
+                        "followup",
+                        "SMS"
+                    );
+
+
+                    // Updated report type
+
+                    formData.append(
+                        "reportType",
+                        "Complaint"
+                    );
+
+
+                    formData.append(
+                        "category",
+                        complaint.category.trim()
+                    );
+
+
+                    formData.append(
+                        "categoryOther",
+                        complaint.categoryOther || ""
+                    );
+
+
+                    formData.append(
+                        "description",
+                        complaint.description.trim()
+                    );
+
+
+                    formData.append(
+                        "address",
+                        complaint.address.trim()
+                    );
+
+
+                    // Preserve backend barangay value
+
+                    formData.append(
+                        "barangay",
+                        complaint.barangay || "Yakal"
+                    );
+
+
+                    // =========================================
+                    // PRESERVE EXISTING DRAFT ATTACHMENTS
+                    // =========================================
+
+                    for (const item of media) {
+
+                        const savedFile =
+                            await getMediaFile(item.id);
+
+
+                        if (!savedFile || !savedFile.blob) {
+
+                            throw new Error(
+                                `The attachment "${item.name}" could not be retrieved.`
+                            );
+
+                        }
+
+
+                        formData.append(
+                            "attachments",
+                            savedFile.blob,
+                            savedFile.name || item.name
+                        );
+
+                    }
+
+
+                    // =========================================
+                    // SAVE COMPLAINT TO POSTGRESQL
+                    // =========================================
+
+                    const response =
+                        await window.SagipApi.request(
+                            "/api/reports",
+                            {
+
+                                method: "POST",
+
+                                body: formData,
+
+                                requireSession: true
+
+                            }
+                        );
+
+
+                    const result = await response.json();
+
+
+                    // Verify successful database submission
+
+                    if (
+                        !response.ok ||
+                        !result.success ||
+                        !result.report
+                    ) {
+
+                        throw new Error(
+
+                            result.message ||
+
+                            "Unable to submit your complaint."
+
+                        );
+
+                    }
+
+
+                    const savedReport = result.report;
+
+
+                    // =========================================
+                    // SAVE RECEIPT REFERENCE
+                    // =========================================
+
+                    sessionStorage.setItem(
+
+                        "sagip_submitted_reference",
+
+                        savedReport.reference
+
+                    );
+
+
+                    sessionStorage.setItem(
+
+                        "sagip_submitted_report_id",
+
+                        String(savedReport.id)
+
+                    );
+
+
+                    // =========================================
+                    // CLEAR COMPLETED COMPLAINT DRAFT
+                    // =========================================
+
+                    sessionStorage.removeItem(
+                        "sagip_current_complaint"
+                    );
+
+
+                    // =========================================
+                    // CLEAN UP EXISTING LOCAL ATTACHMENTS
+                    // =========================================
+
+                    try {
+
+                        await deleteSubmittedMedia(media);
+
+                    } catch (cleanupError) {
+
+                        console.warn(
+
+                            "Local attachment cleanup failed:",
+
+                            cleanupError
+
+                        );
+
+                    }
+
+
+                    // =========================================
+                    // DISPLAY SUCCESSFUL COMPLAINT OVERLAY
+                    // =========================================
+
+                    document.getElementById(
+                        "complaint-success-reference"
+                    ).textContent = savedReport.reference;
+
+                    document.getElementById(
+                        "complaint-success-overlay"
+                    ).showModal();
+
+
+                } catch (error) {
+
+
+                    // No popup or modal
+
+                    console.error(
+                        "Report submission error:",
+                        error
+                    );
+
+
+                    // Only show an error if submission fails
+
+                    submitError.textContent =
+                        error.message ||
+                        "Unable to submit your complaint. Please try again.";
+
+                    submitError.hidden = false;
+
+
+                    // Allow another submission attempt
+
+                    isSubmitting = false;
+
+                    submitButton.disabled = false;
+                    backButton.disabled = false;
+
+                    submitButton.textContent = "Submit";
+
+                }
+
+            }
+
+        );
+
+    </script>
+
+</body>
+
+</html>

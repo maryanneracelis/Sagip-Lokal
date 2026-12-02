@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <meta name="theme-color" content="#ffffff">
+
+    <title>SAGIP LOKAL - Archive</title>
+
+    <link rel="preconnect"
+          href="https://fonts.googleapis.com">
+
+    <link rel="preconnect"
+          href="https://fonts.gstatic.com"
+          crossorigin>
+
+    <link href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@300;400;500;600;700;800;900&display=swap"
+          rel="stylesheet">
+
+    <link rel="stylesheet" href="archive.css">
+
+    <link rel="stylesheet" href="interaction.css">
+</head>
+
+<body class="archive-screen" data-require-auth="true">
+
+    <main class="archive-page">
+
+        <!-- HEADER -->
+
+        <header class="archive-header">
+
+            <a href="menu.html"
+               class="archive-back round-back-arrow"
+               aria-label="Back">
+
+                <svg class="back-arrow-glyph" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M19 12H5m7 7-7-7 7-7"/>
+                </svg>
+
+            </a>
+
+            <h1>Archive</h1>
+
+        </header>
+
+
+        <!-- DESCRIPTION -->
+
+        <p class="archive-description">
+            Deleted reports and conversations will appear here.
+        </p>
+
+
+        <!-- SEARCH BAR -->
+
+        <label class="archive-search">
+
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+
+                <circle cx="10.8"
+                        cy="10.8"
+                        r="6.5"/>
+
+                <path d="m16 16 4.5 4.5"/>
+
+            </svg>
+
+            <input
+                type="search"
+                id="archive-search"
+                placeholder="Search archived reports"
+                aria-label="Search archived reports">
+
+        </label>
+
+
+        <!-- LOADING -->
+
+        <p id="archive-loading" class="archive-loading" role="status">
+            Loading archived reports...
+        </p>
+
+
+        <!-- EMPTY STATE -->
+
+        <section id="archive-empty"
+                 class="archive-empty"
+                 hidden>
+
+            <img src="./images/folder.png"
+                 alt="Empty archive folder">
+
+            <h2 id="archive-empty-title">
+                Your archive is empty.
+            </h2>
+
+            <p id="archive-empty-message">
+                Deleted reports and conversations will appear here.
+            </p>
+
+        </section>
+
+
+        <!-- ARCHIVED REPORTS -->
+
+        <section id="archive-list"
+                 class="archive-list"
+                 aria-label="Archived reports"
+                 hidden>
+        </section>
+
+
+        <!-- STATUS MESSAGE -->
+
+        <p id="archive-status"
+           class="archive-status"
+           role="status">
+        </p>
+
+    </main>
+
+
+    <!-- CONFIRMATION MODAL -->
+
+    <dialog id="archive-modal"
+            class="archive-modal"
+            aria-labelledby="archive-modal-title"
+            aria-describedby="archive-modal-message">
+
+        <div class="archive-modal-icon">!</div>
+
+        <h2 id="archive-modal-title">
+            Permanently delete?
+        </h2>
+
+        <p id="archive-modal-message"></p>
+
+        <p id="archive-modal-error"
+           class="archive-modal-error"
+           role="alert">
+        </p>
+
+        <div class="archive-modal-buttons">
+
+            <button type="button"
+                    id="archive-cancel"
+                    class="archive-cancel">
+                Cancel
+            </button>
+
+            <button type="button"
+                    id="archive-confirm"
+                    class="archive-confirm">
+                Delete
+            </button>
+
+        </div>
+
+    </dialog>
+
+
+    <script src="api.js"></script>
+    <script src="settings-language.js"></script>
+
+    <script>
+
+        const archiveList =
+            document.getElementById("archive-list");
+
+        const archiveLoading =
+            document.getElementById("archive-loading");
+
+        const archiveEmpty =
+            document.getElementById("archive-empty");
+
+        const archiveSearch =
+            document.getElementById("archive-search");
+
+        const archiveStatus =
+            document.getElementById("archive-status");
+
+        const archiveModal =
+            document.getElementById("archive-modal");
+
+        const modalTitle =
+            document.getElementById("archive-modal-title");
+
+        const modalMessage =
+            document.getElementById("archive-modal-message");
+
+        const modalError =
+            document.getElementById("archive-modal-error");
+
+        const cancelButton =
+            document.getElementById("archive-cancel");
+
+        const confirmButton =
+            document.getElementById("archive-confirm");
+
+
+        let archivedReports = [];
+        let selectedReport = null;
+        let selectedAction = null;
+        let isProcessing = false;
+        let hasLoaded = false;
+
+
+        /* =========================================
+           API REQUEST
+        ========================================= */
+
+        async function archiveRequest(path, options = {}) {
+
+            const response = await window.SagipApi.request(
+                path,
+                {
+                    ...options,
+                    requireSession: true
+                }
+            );
+
+            const result = await response.json();
+
+            if (!response.ok || !result.success) {
+                throw new Error(
+                    result.message ||
+                    "Unable to complete the request."
+                );
+            }
+
+            return result;
+
+        }
+
+
+        /* =========================================
+           FORMAT TIMESTAMP
+        ========================================= */
+
+        function formatArchiveDate(value) {
+
+            const date = new Date(value);
+
+            if (Number.isNaN(date.getTime())) {
+                return "";
+            }
+
+            return date.toLocaleDateString("en-PH", {
+                month: "short",
+                day: "numeric",
+                year: "numeric"
+            });
+
+        }
+
+
+        /* =========================================
+           LOAD ARCHIVE
+        ========================================= */
+
+        async function loadArchive() {
+
+            if (isProcessing || archiveModal.open) return;
+            const previousReports = archivedReports;
+
+            if (!hasLoaded) archiveLoading.hidden = false;
+
+            try {
+
+                const result = await archiveRequest(
+                    "/api/archive"
+                );
+
+                const reports = Array.isArray(result.reports)
+                    ? result.reports
+                    : [];
+
+                if (isProcessing || archiveModal.open || archivedReports !== previousReports ||
+                    (hasLoaded && JSON.stringify(reports) === JSON.stringify(previousReports))) return;
+
+                if (!hasLoaded) archiveStatus.textContent = "";
+                archivedReports = reports;
+                hasLoaded = true;
+
+                renderArchive();
+
+            } catch (error) {
+
+                if (!hasLoaded) {
+                    archiveStatus.textContent = error.message || "Unable to load archived reports.";
+                }
+
+            } finally {
+
+                archiveLoading.hidden = true;
+
+            }
+
+        }
+
+
+        /* =========================================
+           RENDER ARCHIVE
+        ========================================= */
+
+        function renderArchive() {
+
+            if (!hasLoaded) return;
+
+            const query =
+                archiveSearch.value.trim().toLowerCase();
+
+            const matches = archivedReports.filter(report =>
+
+                [
+                    report.reference,
+                    report.category,
+                    report.status,
+                    window.SagipLanguage?.translate(report.status || "Status unavailable")
+                ]
+                .join(" ")
+                .toLowerCase()
+                .includes(query)
+
+            );
+
+
+            archiveList.replaceChildren();
+
+            archiveEmpty.hidden = matches.length !== 0;
+            archiveList.hidden = matches.length === 0;
+
+
+            if (matches.length === 0) {
+
+                document.getElementById(
+                    "archive-empty-title"
+                ).textContent = query
+                    ? "No matching archived reports."
+                    : "Your archive is empty.";
+
+                document.getElementById(
+                    "archive-empty-message"
+                ).textContent = query
+                    ? "Try searching for another report."
+                    : "Deleted reports and conversations will appear here.";
+
+                return;
+
+            }
+
+
+            for (const report of matches) {
+
+                const item = document.createElement("article");
+
+                item.className = "archive-item";
+
+
+                /* Profile image */
+
+                const avatar = document.createElement("img");
+
+                avatar.className = "archive-avatar";
+                avatar.src = "./images/User.png";
+                avatar.alt = "";
+
+
+                /* Main information */
+
+                const content = document.createElement("div");
+
+                content.className = "archive-item-content";
+
+
+                const reference = document.createElement("strong");
+
+                reference.className = "archive-reference";
+                if (report.reference) reference.dataset.noTranslate = "";
+                reference.textContent =
+                    report.reference || "Reference unavailable";
+
+
+                const category = document.createElement("p");
+
+                category.className = "archive-category";
+                const status = document.createElement("span");
+                status.className = "report-status";
+                status.textContent = report.status || "Status unavailable";
+                category.append(status, " · ", report.category || "Complaint");
+
+
+                const date = document.createElement("time");
+
+                date.className = "archive-timestamp";
+                date.textContent =
+                    formatArchiveDate(report.archivedAt);
+
+
+                /* Action buttons */
+
+                const actions = document.createElement("div");
+
+                actions.className = "archive-item-actions";
+
+
+                const restore = document.createElement("button");
+
+                restore.type = "button";
+                restore.className = "archive-restore-button";
+                restore.textContent = "Restore";
+
+                restore.addEventListener("click", () => {
+
+                    openArchiveModal(report, "restore");
+
+                });
+
+
+                const remove = document.createElement("button");
+
+                remove.type = "button";
+                remove.className = "archive-delete-button";
+                remove.textContent = "Delete permanently";
+
+                remove.addEventListener("click", () => {
+
+                    openArchiveModal(report, "delete");
+
+                });
+
+
+                actions.append(restore, remove);
+
+                const heading = document.createElement("div");
+                heading.className = "archive-item-heading";
+                heading.append(reference, date);
+
+                content.append(
+                    heading,
+                    category,
+                    actions
+                );
+
+                item.append(
+                    avatar,
+                    content
+                );
+
+                archiveList.appendChild(item);
+
+            }
+
+        }
+
+
+        /* =========================================
+           OPEN CONFIRMATION MODAL
+        ========================================= */
+
+        function openArchiveModal(report, action) {
+
+            if (isProcessing) return;
+
+            selectedReport = report;
+            selectedAction = action;
+
+            modalError.textContent = "";
+
+
+            if (action === "restore") {
+
+                modalTitle.textContent =
+                    "Restore this report?";
+
+                modalMessage.textContent =
+                    "This report and its conversation will return to your Complaints and Reports pages.";
+
+                confirmButton.textContent = "Restore";
+
+            } else {
+
+                modalTitle.textContent =
+                    "Permanently delete?";
+
+                modalMessage.textContent =
+                    "This report and its conversation will be permanently removed from your account. You cannot restore them afterward. Official records will be retained by the system.";
+
+                confirmButton.textContent = "Delete";
+
+            }
+
+            archiveModal.showModal();
+
+        }
+
+
+        /* =========================================
+           CANCEL MODAL
+        ========================================= */
+
+        cancelButton.addEventListener("click", () => {
+
+            if (!isProcessing) {
+                archiveModal.close();
+            }
+
+        });
+
+
+        archiveModal.addEventListener("cancel", event => {
+
+            if (isProcessing) {
+                event.preventDefault();
+            }
+
+        });
+
+
+        archiveModal.addEventListener("close", () => {
+
+            selectedReport = null;
+            selectedAction = null;
+
+        });
+
+
+        /* =========================================
+           CONFIRM RESTORE / PERMANENT DELETE
+        ========================================= */
+
+        confirmButton.addEventListener("click", async () => {
+
+            if (!selectedReport || isProcessing) return;
+
+            isProcessing = true;
+
+            cancelButton.disabled = true;
+            confirmButton.disabled = true;
+
+            modalError.textContent = "";
+
+            const reportId = String(selectedReport.id);
+
+            const action = selectedAction;
+
+            confirmButton.textContent =
+                action === "restore"
+                    ? "Restoring..."
+                    : "Deleting...";
+
+
+            try {
+
+                if (action === "restore") {
+
+                    await archiveRequest(
+                        "/api/archive/" +
+                        encodeURIComponent(reportId) +
+                        "/restore",
+                        {
+                            method: "PATCH"
+                        }
+                    );
+
+                } else {
+
+                    await archiveRequest(
+                        "/api/archive/" +
+                        encodeURIComponent(reportId),
+                        {
+                            method: "DELETE",
+                            body: JSON.stringify({
+                                confirm: true
+                            })
+                        }
+                    );
+
+                }
+
+
+                archivedReports = archivedReports.filter(
+
+                    report => String(report.id) !== reportId
+
+                );
+
+                archiveModal.close();
+
+                renderArchive();
+
+                archiveStatus.textContent =
+                    action === "restore"
+                        ? "Report successfully restored."
+                        : "Report permanently removed from your account.";
+
+
+            } catch (error) {
+
+                modalError.textContent =
+                    error.message ||
+                    "Something went wrong. Please try again.";
+
+            } finally {
+
+                isProcessing = false;
+
+                cancelButton.disabled = false;
+                confirmButton.disabled = false;
+
+                confirmButton.textContent =
+                    action === "restore"
+                        ? "Restore"
+                        : "Delete";
+
+            }
+
+        });
+
+
+        /* =========================================
+           SEARCH ARCHIVED REPORTS
+        ========================================= */
+
+        archiveSearch.addEventListener(
+            "input",
+            renderArchive
+        );
+
+
+        /* =========================================
+           INITIAL PAGE LOAD
+        ========================================= */
+
+        document.addEventListener(
+            "DOMContentLoaded",
+            async () => {
+
+                if (await window.SagipApi.requireSession()) {
+                    window.SagipApi.pollVisible(loadArchive);
+                }
+
+            },
+            { once: true }
+        );
+
+    </script>
+
+</body>
+</html>

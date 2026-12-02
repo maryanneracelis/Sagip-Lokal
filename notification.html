@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sagip Lokal - Notifications</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="app.css">
+    <link rel="stylesheet" href="interaction.css">
+</head>
+<body class="home-screen" data-require-auth="true">
+    <main class="home-page resident-page">
+        <div class="resident-page-content">
+            <header>
+                <h1>Notification</h1>
+                <h2 class="notification-new-heading">New</h2>
+            </header>
+            <p id="notification-read-error" role="status" hidden>Unable to mark the notification as read. Try again.</p>
+            <section id="notifications-box" aria-live="polite"><p>Loading updates...</p></section>
+        </div>
+        <nav class="home-bottom-nav" aria-label="Main navigation">
+                        <a class="home-nav-item" href="index.html">
+                        <img src="./images/Chat.png" alt="" class="home-nav-icon">
+                            <span>Complaints</span>
+                        </a>
+
+                        <a
+                            class="home-nav-item is-current"
+                            href="notification.html"
+                            aria-current="page"
+                        >
+                            <img src="./images/Notification.png" alt="" class="home-nav-icon">
+                            <span>Notifications</span>
+                        </a>
+
+                        <a class="home-nav-item" href="menu.html">
+                            <img src="./images/Profile.png" alt="" class="home-nav-icon">
+                            <span>Profile</span>
+                        </a>
+
+                        <a class="home-nav-item" href="reports.html">
+                            <img src="./images/Menu.png" alt="" class="home-nav-icon">
+                            <span>Reports</span>
+                        </a>
+        </nav>
+    </main>
+    <script src="api.js"></script>
+    <script src="settings-language.js"></script>
+    <script src="app.js"></script>
+    <script>
+     
+        const box = document.getElementById("notifications-box");
+        const readError = document.getElementById("notification-read-error");
+        let renderedNotifications;
+        let opening = false;
+
+        async function openNotification(item) {
+            if (opening) return;
+            opening = true;
+            readError.hidden = true;
+
+            try {
+                if (!item.isRead) {
+                    const path = "/api/notifications/" + encodeURIComponent(item.type) +
+                        "/" + encodeURIComponent(item.id) + "/read";
+                    const response = await SagipApi.request(path, {
+                        method: "POST",
+                        requireSession: true
+                    });
+                    if (!response.ok) throw new Error("Unable to mark notification as read.");
+                }
+
+                window.location.href = "chat.html?id=" + encodeURIComponent(item.reportId);
+            } catch (error) {
+                readError.hidden = false;
+                opening = false;
+            }
+        }
+
+        async function loadNotifications() {
+            try {
+                const response = await SagipApi.request("/api/notifications", { requireSession: true });
+                const result = await response.json();
+                if (!response.ok || !result.success || !Array.isArray(result.notifications)) {
+                    throw new Error(result.message || "Unable to load updates.");
+                }
+
+                if (opening || JSON.stringify(result.notifications) === JSON.stringify(renderedNotifications)) return;
+                renderedNotifications = result.notifications;
+                renderNotifications(renderedNotifications);
+            } catch (error) {
+                if (renderedNotifications === undefined) {
+                    box.textContent = error.message || "Unable to load updates.";
+                }
+            }
+        }
+
+        function renderNotifications(notifications) {
+            const rows = notifications.map(item => {
+                const article = document.createElement("article");
+                article.className = "notification-item";
+                const unread = !item.isRead;
+                article.classList.toggle("is-unread", unread);
+                article.setAttribute("role", "link");
+                article.tabIndex = 0;
+                article.addEventListener("click", () => openNotification(item));
+                article.addEventListener("keydown", event => {
+                    if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        article.click();
+                    }
+                });
+
+                const icon = document.createElement("div");
+                icon.className = "notification-icon";
+                const image = document.createElement("img");
+                image.src = "./images/email.png";
+                image.alt = "";
+                image.className = "notification-email-icon";
+                icon.append(image);
+
+                const content = document.createElement("div");
+                content.className = "notification-content";
+                const heading = document.createElement("h3");
+                heading.textContent = item.reference || "Update";
+                if (item.reference) heading.dataset.noTranslate = "";
+                const note = document.createElement("p");
+                if (item.type === "status") {
+                    const status = document.createElement("span");
+                    status.className = "report-status";
+                    status.textContent = item.status || "Status unavailable";
+                    note.append(status);
+                    if (item.notes) {
+                        const details = document.createElement("span");
+                        details.dataset.noTranslate = "";
+                        details.textContent = item.notes;
+                        note.append(" · ", details);
+                    }
+                } else if (unread) {
+                    note.textContent = "You have a new message from Dispatch.";
+                } else {
+                    note.className = "conversation-preview";
+                    note.textContent = getConversationPreview({ ...item, status: item.reportStatus || item.status });
+                }
+                content.append(heading, note);
+
+                const rightSide = document.createElement("div");
+                rightSide.className = "notification-right";
+                const dot = document.createElement("span");
+                dot.className = "notification-unread-dot";
+                dot.hidden = !unread;
+                dot.setAttribute("aria-hidden", "true");
+                const time = document.createElement("time");
+                time.dateTime = item.timestamp;
+                time.textContent = new Date(item.timestamp).toLocaleTimeString([], {
+                    hour: "numeric", minute: "2-digit"
+                });
+                rightSide.append(time, dot);
+                article.append(icon, content, rightSide);
+                return article;
+            });
+
+            if (rows.length) {
+                box.replaceChildren(...rows);
+            } else {
+                box.innerHTML = '<p class="no-notifications">No report updates yet.</p>';
+            }
+        }
+
+        document.addEventListener("sagip:language-change", () => {
+            if (renderedNotifications) renderNotifications(renderedNotifications);
+        });
+        SagipApi.pollVisible(loadNotifications);
+        window.addEventListener("pageshow", event => {
+            if (event.persisted) {
+                opening = false;
+                readError.hidden = true;
+            }
+        });
+
+    </script>
+    
+</body>
+</html>

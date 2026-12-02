@@ -1,0 +1,1309 @@
+/* =========================================
+   SAGIP LOKAL - COMPLAINT PAGES
+========================================= */
+
+.complaint-screen {
+    --complaint-red: #c9152b;
+    --complaint-gradient: linear-gradient(
+        90deg, #ff5722, #c9152b
+    );
+
+    --complaint-border: #bdbdbd;
+    --complaint-focus: #363636;
+
+    --complaint-gutter: 25px;
+
+    --complaint-title-size: 23px;
+    --complaint-step-size: 15px;
+    --complaint-heading-size: 15px;
+    --complaint-label-size: 15px;
+    --complaint-text-size: 14px;
+    --complaint-button-size: 14px;
+
+    margin: 0;
+    padding: 0;
+
+    min-height: 100vh;
+    min-height: 100dvh;
+
+    display: flex;
+    justify-content: center;
+    align-items: center;
+
+    background: #f3f3f3;
+    color: #111;
+
+    font-family: "Albert Sans", sans-serif;
+    font-size: 14px;
+}
+
+.complaint-screen *,
+.complaint-screen *::before,
+.complaint-screen *::after {
+    box-sizing: border-box;
+}
+
+.complaint-screen [hidden] {
+    display: none !important;
+}
+
+
+/* =========================================
+   MAIN PAGE FRAME
+========================================= */
+
+.complaint-page {
+    position: relative;
+
+    display: flex;
+    flex-direction: column;
+
+    width: 100%;
+    max-width: 430px;
+
+    height: 100vh;
+    height: 100dvh;
+
+    margin: 0 auto;
+
+    background: var(--complaint-red);
+
+    overflow: hidden;
+    isolation: isolate;
+}
+
+
+/* =========================================
+   RED PAGE HEADER
+========================================= */
+
+.complaint-header {
+    position: absolute;
+
+    top: 0;
+    left: 0;
+    right: 0;
+
+    height: 170px;
+
+    padding: 43px 20px 20px;
+
+    background: var(--complaint-red);
+
+    color: #fff;
+    text-align: center;
+}
+
+.complaint-header h1 {
+    margin: 0;
+
+    font-size: var(--complaint-title-size);
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+.complaint-header p {
+    margin: 7px 0 0;
+
+    font-size: var(--complaint-step-size);
+    font-weight: 400;
+}
+
+
+/* =========================================
+   SWIPE-UP WHITE PANEL
+========================================= */
+
+.complaint-scroll {
+    position: relative;
+
+    z-index: 2;
+
+    flex: 1 1 0;
+
+    min-height: 0;
+
+    margin-top: 0;
+    padding-top: 135px;
+
+    overflow-x: hidden;
+    overflow-y: auto;
+
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+
+    scrollbar-width: none;
+
+    touch-action: pan-y;
+}
+
+.complaint-scroll::-webkit-scrollbar {
+    display: none;
+}
+
+.complaint-panel {
+    width: 100%;
+    min-height: 100%;
+
+    padding: 45px var(--complaint-gutter) 30px;
+
+    background: #fff;
+
+    border-radius: 30px 30px 0 0;
+}
+
+#complaint-form {
+    display: flex;
+    flex-direction: column;
+
+    width: 100%;
+}
+
+
+/* =========================================
+   SECTION HEADINGS
+========================================= */
+
+.complaint-section-heading {
+    display: flex;
+    align-items: center;
+
+    gap: 8px;
+
+    margin: 0 0 14px;
+
+    font-size: var(--complaint-heading-size);
+    font-weight: 700;
+    line-height: 1.3;
+
+    color: #111;
+}
+
+.complaint-section-number {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 23px;
+    height: 23px;
+
+    flex-shrink: 0;
+
+    background: var(--complaint-gradient);
+
+    border-radius: 50%;
+
+    color: #fff;
+
+    font-size: 14px;
+    font-weight: 700;
+}
+
+
+/* =========================================
+   FORM FIELDS - STEP 1 OF 2
+========================================= */
+
+.complaint-field {
+    position: relative;
+
+    width: 100%;
+
+    margin-bottom: 19px;
+}
+
+.complaint-field label {
+    display: block;
+
+    margin: 0 0 7px;
+
+    color: #111;
+
+    font-size: var(--complaint-label-size);
+    font-weight: 600;
+}
+
+.complaint-field input,
+.complaint-field select,
+.complaint-field textarea {
+    display: block;
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    margin: 0;
+    padding: 10px 12px;
+    min-height: 45px;
+    background: #fff;
+    border: 1.6px solid var(--complaint-border);
+    border-radius: 8px;
+    color: #000000;
+    font-family: "Albert Sans", sans-serif;
+    font-size: var(--complaint-text-size);
+    font-weight: 400;
+    outline: none;
+    box-shadow: none;
+    transition: border-color 0.2s ease;
+}
+
+.complaint-field input::placeholder,
+.complaint-field textarea::placeholder {
+    color: #999;
+    opacity: 1;
+}
+
+.complaint-field input:focus,
+.complaint-field select:focus,
+.complaint-field textarea:focus {
+    border-color: #c9c9c9;
+
+    outline: revert;
+    box-shadow: none;
+}
+
+.complaint-field input[readonly] {
+    background: #fff;
+    color: #444;
+}
+
+.complaint-field textarea {
+    line-height: 1.45;
+
+    resize: vertical;
+}
+
+#incident-address {
+    min-height: 65px;
+}
+
+#description {
+    min-height: 125px;
+}
+
+#incident-barangay {
+    font-size: var(--complaint-text-size);
+}
+
+
+/* =========================================
+   ANIMATED CUSTOM DROPDOWN
+========================================= */
+
+.complaint-field select.complaint-native-select {
+    display: none;
+}
+
+.complaint-dropdown {
+    position: relative;
+
+    width: 100%;
+}
+
+.complaint-dropdown-trigger {
+    position: relative;
+
+    display: block;
+
+    width: 100%;
+    min-height: 45px;
+
+    margin: 0;
+
+    padding: 0 40px 0 12px;
+
+    border: 1.6px solid var(--complaint-border);
+    border-radius: 8px;
+
+    background: #fff;
+
+    color: #000000;
+
+    text-align: left;
+
+    font-family: "Albert Sans", sans-serif;
+    font-size: var(--complaint-text-size);
+    font-weight: 500;
+
+    cursor: pointer;
+}
+
+
+/* Dropdown placeholder */
+
+.complaint-dropdown-trigger.is-placeholder {
+    color: #999999;
+
+    font-weight: 400;
+}
+
+
+/* Animated dropdown arrow */
+
+.complaint-dropdown-trigger::after {
+    content: "";
+
+    position: absolute;
+
+    right: 15px;
+    top: 50%;
+
+    width: 8px;
+    height: 8px;
+
+    border-right: 2px solid #777;
+    border-bottom: 2px solid #777;
+
+    transform: translateY(-70%) rotate(45deg);
+
+    transition: transform 0.25s ease;
+}
+
+.complaint-dropdown.open
+.complaint-dropdown-trigger::after {
+    transform: translateY(-30%) rotate(225deg);
+}
+
+.complaint-dropdown-trigger:focus-visible,
+.complaint-dropdown.open
+.complaint-dropdown-trigger {
+    border-color: var(--complaint-focus);
+
+    outline: 0.5px solid var(--complaint-focus);
+}
+
+
+/* =========================================
+   DROPDOWN MENU
+========================================= */
+
+.complaint-dropdown-menu {
+    position: absolute;
+    top: calc(100% + 5px);
+    left: 0;
+    z-index: 100;
+    width: 100%;
+    max-height: 0;
+    overflow-y: auto;
+    background: #fff;
+    border: 1px solid #aaa;
+    border-radius: 8px;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-8px);
+    transition:
+        max-height 0.3s ease,
+        opacity 0.25s ease,
+        transform 0.3s ease,
+        visibility 0.3s ease;
+
+    scrollbar-width: thin;
+}
+
+.complaint-dropdown.open {
+    z-index: 110;
+}
+
+.complaint-dropdown.open
+.complaint-dropdown-menu {
+    max-height: 230px;
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+}
+
+
+/* Individual dropdown options */
+.complaint-dropdown-option {
+    display: block;
+    width: 100%;
+    margin: 0;
+    padding: 13px 15px;
+    border: none;
+    background: #fff;
+    color: #111;
+    font-family: "Albert Sans", sans-serif;
+    text-align: left;
+    cursor: pointer;
+}
+
+.complaint-dropdown-option:hover,
+.complaint-dropdown-option:focus-visible {
+    background: #f2f2f2;
+}
+
+.complaint-dropdown-option[aria-selected="true"] {
+    color: #000000;
+    font-weight: 400;
+}
+
+
+/* =========================================
+   SMS DROPDOWN
+========================================= */
+
+#followup-trigger {
+    color: #000000;
+    font-weight: 500;
+}
+
+#followup-menu .complaint-dropdown-option {
+    color: #000000;
+    font-weight: 400;
+}
+
+
+/* =========================================
+   REPORT CATEGORY DROPDOWN
+========================================= */
+
+#category-trigger:not(.is-placeholder) {
+    color: #000000;
+    font-weight: 500;
+}
+
+#category-menu .complaint-dropdown-option {
+    color: #000000;
+    font-weight: 400;
+}
+
+#category-trigger.is-placeholder {
+    color: #999999;
+    font-weight: 400;
+}
+
+
+/* =========================================
+   HIDE MEDIA UPLOAD SECTION
+========================================= */
+
+.complaint-media,
+.complaint-screen #media-file-list {
+    display: none;
+}
+
+
+/* =========================================
+   FIXED BOTTOM BUTTONS
+========================================= */
+
+.complaint-actions {
+    position: relative;
+    z-index: 150;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    gap: 20px;
+    width: 100%;
+    padding: 16px var(--complaint-gutter)
+             calc(20px + env(safe-area-inset-bottom, 0px));
+    background: #fff;
+}
+
+.complaint-primary,
+.complaint-secondary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
+    min-width: 0;
+    min-height: 43px;
+    margin: 0;
+    padding: 12px 15px;
+    border: none;
+    border-radius: 30px;
+    font-family: "Albert Sans", sans-serif;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+        filter 0.2s ease,
+        transform 0.2s ease;
+}
+
+.complaint-primary {
+    background: var(--complaint-gradient);
+
+    color: #fff;
+}
+
+.complaint-secondary {
+    background: #e5e5e5;
+
+    color: #111;
+}
+
+.complaint-primary:hover,
+.complaint-secondary:hover {
+    filter: brightness(0.95);
+}
+
+.complaint-primary:active,
+.complaint-secondary:active {
+    transform: scale(0.98);
+}
+
+.complaint-primary:disabled,
+.complaint-secondary:disabled {
+    opacity: 0.5;
+
+    cursor: not-allowed;
+}
+
+
+/* =========================================
+   CONFIRMATION PAGE - STEP 2 OF 2
+========================================= */
+
+.complaint-confirm-page {
+    background: var(--complaint-red);
+}
+
+
+/* Confirmation white panel */
+
+.complaint-confirm-page .complaint-panel {
+    padding: 45px var(--complaint-gutter) 25px;
+    text-align: left;
+}
+
+
+/* =========================================
+   REVIEW YOUR COMPLAINT HEADING
+========================================= */
+
+.complaint-confirm-page .confirm-heading {
+    width: 100%;
+    margin: 0 0 10px;
+    padding: 0;
+}
+
+.complaint-confirm-page .confirm-heading h2 {
+    margin: 0 0 9px;
+    padding: 0;
+    color: #111;
+    font-family: "Albert Sans", sans-serif;
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1.3;
+    text-align: center;
+    margin-top: -9px;
+}
+
+.complaint-confirm-page .confirm-heading p {
+    margin: 0;
+    padding: 0;
+    color: #444;
+    font-family: "Albert Sans", sans-serif;
+    font-size: 15px;
+    font-weight: 400;
+    line-height: 1.4;
+    text-align: center;
+}
+
+
+/* =========================================
+   CONFIRMATION DIVIDER
+========================================= */
+
+.complaint-confirm-page .confirm-divider {
+    width: 100%;
+    height: 1.5px;
+    margin: 0 0 20px;
+    border: none;
+    background: var(--complaint-gradient);
+}
+
+
+/* =========================================
+   CONFIRMATION SECTIONS
+========================================= */
+
+.complaint-confirm-page .confirm-section {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    margin: 0 0 22px;
+    padding: 0;
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+.complaint-confirm-page .confirm-section:last-child {
+    margin-bottom: 0;
+}
+
+
+/* Section heading */
+.complaint-confirm-page .complaint-section-heading {
+    font-size: 16px;
+    font-weight: 700;
+    margin-bottom: 20px;
+}
+
+
+/* =========================================
+   CONFIRMATION FIELD DETAILS
+========================================= */
+
+.complaint-confirm-page .confirm-field {
+    display: block;
+    width: 100%;
+    margin: 0 0 14px;
+    padding: 0;
+    background: transparent;
+    border: none;
+    text-align: left;
+}
+
+.complaint-confirm-page .confirm-field:last-child {
+    margin-bottom: 0;
+}
+
+
+/* Field labels */
+
+.complaint-confirm-page .confirm-field h3 {
+    margin: 0 0 3px;
+    padding: 0;
+    color: #000000;
+    font-family: "Albert Sans", sans-serif;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.3;
+    text-align: left;
+}
+
+
+/* Field information */
+
+.complaint-confirm-page .confirm-field p {
+    margin: 0;
+    padding: 0;
+    color: #333;
+    font-family: "Albert Sans", sans-serif;
+    font-size: 15px;
+    font-weight: 400;
+    line-height: 1.45;
+    text-align: left;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+
+/* Hide media evidence in confirmation */
+.complaint-confirm-page .confirm-field:has(#review-media) {
+    display: none;
+}
+
+
+/* =========================================
+   ORIGINAL RECEIPT-STYLE REVIEW PAGE
+========================================= */
+
+.complaint-review-page {
+    background: #fff;
+}
+
+
+/* Review header */
+.complaint-review-header {
+    position: relative;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    width: 100%;
+    min-height: 95px;
+    padding: 20px;
+    background: var(--complaint-gradient);
+    color: #fff;
+    text-align: center;
+}
+
+.complaint-review-header h1 {
+    margin: 0;
+
+    font-size: var(--complaint-title-size);
+    font-weight: 700;
+
+    line-height: 1.3;
+}
+
+.complaint-review-header p {
+    margin: 7px 0 0;
+
+    font-size: var(--complaint-step-size);
+    font-weight: 400;
+}
+
+
+/* =========================================
+   REVIEW CONTENT
+========================================= */
+
+.complaint-review-content {
+    display: flex;
+    flex-direction: column;
+
+    flex: 1 1 0;
+
+    min-height: 0;
+
+    padding: 18px var(--complaint-gutter) 0;
+
+    overflow: hidden;
+}
+
+.complaint-review-page .report-details-card {
+    display: flex;
+    flex-direction: column;
+
+    flex: 1 1 0;
+
+    min-height: 0;
+
+    width: 100%;
+
+    margin: 0;
+
+    padding: 22px 20px;
+
+    background: #f4f4f4;
+
+    border-radius: 16px;
+
+    overflow: hidden;
+}
+
+
+/* =========================================
+   RECEIPT DOCUMENT ICON
+========================================= */
+
+.complaint-review-page .report-document-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    flex-shrink: 0;
+
+    width: 52px;
+    height: 52px;
+
+    margin: 0 auto 8px;
+
+    background: #fff;
+
+    border-radius: 50%;
+
+    color: var(--complaint-red);
+}
+
+.complaint-review-page .report-document-icon svg {
+    width: 30px;
+    height: 30px;
+
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+
+/* =========================================
+   RECEIPT TITLE AND DESCRIPTION
+========================================= */
+
+.complaint-review-title {
+    flex-shrink: 0;
+
+    margin: 0 auto 6px;
+
+    font-family: "Albert Sans", sans-serif;
+    font-size: var(--complaint-heading-size);
+    font-weight: 700;
+
+    line-height: 1.3;
+
+    text-align: center;
+
+    color: #111;
+}
+
+.complaint-review-description {
+    flex-shrink: 0;
+
+    margin: 0 0 14px;
+
+    color: #777;
+
+    font-size: var(--complaint-text-size);
+    font-weight: 400;
+
+    line-height: 1.4;
+
+    text-align: center;
+}
+
+
+/* Receipt divider */
+
+.complaint-review-page .report-details-divider {
+    flex-shrink: 0;
+
+    width: 100%;
+    height: 1.5px;
+
+    margin: 0 0 20px;
+
+    border: none;
+
+    background: var(--complaint-gradient);
+}
+
+
+/* =========================================
+   SCROLLABLE RECEIPT INFORMATION
+========================================= */
+
+.complaint-review-information {
+    flex: 1 1 0;
+
+    min-height: 0;
+
+    overflow-y: auto;
+    overflow-x: hidden;
+
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+
+    scrollbar-width: none;
+}
+
+.complaint-review-information::-webkit-scrollbar {
+    display: none;
+}
+
+
+/* =========================================
+   RECEIPT SECTION HEADINGS
+========================================= */
+
+.complaint-review-page .report-detail-section {
+    margin: 0 0 22px;
+    padding: 0;
+}
+
+.complaint-review-page .report-detail-section:last-child {
+    margin-bottom: 0;
+}
+
+.complaint-review-page .report-detail-section h3 {
+    display: flex;
+    align-items: center;
+
+    gap: 8px;
+
+    margin: 0 0 16px;
+
+    font-size: var(--complaint-heading-size);
+    font-weight: 700;
+
+    line-height: 1.3;
+}
+
+.complaint-review-page .report-section-number {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    flex-shrink: 0;
+
+    width: 23px;
+    height: 23px;
+
+    border-radius: 50%;
+
+    background: var(--complaint-gradient);
+
+    color: #fff;
+    font-size: 15px;
+    font-weight: 700;
+}
+
+
+/* =========================================
+   RECEIPT FIELD DETAILS
+========================================= */
+
+.complaint-review-page .report-detail-field {
+    margin: 0 0 14px;
+    padding: 0;
+}
+
+.complaint-review-page .report-detail-field:last-child {
+    margin-bottom: 0;
+}
+
+
+/* Receipt field labels */
+.complaint-review-page .report-detail-field dt {
+    margin: 0 0 3px;
+    line-height: 1.3;
+    color: #111;
+}
+
+
+/* Receipt field values */
+.complaint-review-page .report-detail-field dd {
+    margin: 0;
+    line-height: 1.45;
+    color: #000000;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+
+/* Hide media evidence in receipt-style confirmation */
+.complaint-review-page .report-detail-field:has(#review-media) {
+    display: none;
+}
+
+
+/*Modal*/
+/* =========================================
+   CUSTOM ALERT MODAL
+========================================= */
+
+.app-alert-modal {
+    position: fixed;
+    inset: 0;
+
+    width: calc(100% - 48px);
+    max-width: 320px;
+
+    margin: auto;
+    padding: 28px 24px;
+
+    border: none;
+    border-radius: 22px;
+
+    background: #fff;
+    color: #111;
+
+    text-align: center;
+
+    font-family: "Albert Sans", sans-serif;
+
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.15);
+
+    box-sizing: border-box;
+}
+
+
+/* Dark background overlay */
+
+.app-alert-modal::backdrop {
+    background: rgba(0, 0, 0, 0.55);
+}
+
+
+/* Warning icon */
+
+.app-alert-icon {
+    display: flex;
+
+    align-items: center;
+    justify-content: center;
+
+    width: 55px;
+    height: 55px;
+
+    margin: 0 auto 16px;
+
+    border-radius: 50%;
+
+    background: #fff4d5;
+    color: #c49a00;
+
+    font-size: 32px;
+    font-weight: 700;
+}
+
+
+/* Modal heading */
+
+#app-alert-title {
+    margin: 0 0 12px;
+
+    color: #111;
+
+    font-size: 20px;
+    font-weight: 700;
+}
+
+
+/* Modal message */
+
+#app-alert-message {
+    margin: 0 0 24px;
+
+    color: #555;
+
+    font-size: 14px;
+    font-weight: 400;
+
+    line-height: 1.5;
+
+    overflow-wrap: anywhere;
+}
+
+
+/* OK button */
+
+#app-alert-ok {
+    display: block;
+
+    width: 100%;
+    min-height: 43px;
+
+    margin: 0;
+    padding: 12px;
+
+    border: none;
+    border-radius: 30px;
+
+    background: linear-gradient(
+        to right,
+        #f45122,
+        #c91e2b
+    );
+
+    color: #fff;
+
+    font-family: "Albert Sans", sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+
+    cursor: pointer;
+}
+
+#app-alert-ok:hover {
+    filter: brightness(0.90);
+}
+
+#app-alert-ok:active {
+    transform: scale(0.98);
+}
+
+
+/* Modal opening animation */
+
+.app-alert-modal[open] {
+    animation: alert-pop-in 0.2s ease-out;
+}
+
+@keyframes alert-pop-in {
+
+    from {
+        opacity: 0;
+        transform: scale(0.92);
+    }
+
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+
+}
+
+
+
+/* =========================================
+   SUCCESSFUL COMPLAINT OVERLAY
+========================================= */
+
+.complaint-success-overlay {
+    position: fixed;
+    inset: 0;
+
+    width: calc(100% - 60px);
+    max-width: 350px;
+
+    margin: auto;
+    padding: 30px 20px 25px;
+
+    border: none;
+    border-radius: 30px;
+
+    background: #ffffff;
+    color: #111111;
+
+    font-family: "Albert Sans", sans-serif;
+    text-align: center;
+
+    box-sizing: border-box;
+    overflow-y: auto;
+}
+
+
+/* Dark background overlay */
+
+.complaint-success-overlay::backdrop {
+    background: rgba(0, 0, 0, 0.76);
+}
+
+
+/* =========================================
+   SUCCESS CHECK ICON
+========================================= */
+
+.complaint-success-icon {
+    display: flex;
+
+    align-items: center;
+    justify-content: center;
+
+    width: 60px;
+    height: 60px;
+
+    margin: 0 auto 18px;
+}
+
+.complaint-success-icon svg {
+    display: block;
+
+    width: 100%;
+    height: 100%;
+}
+
+
+/* =========================================
+   SUCCESS TITLE
+========================================= */
+
+#complaint-success-title {
+    margin: 0 0 6px;
+    color: #000000;
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+
+/* =========================================
+   SUCCESS DESCRIPTION
+========================================= */
+
+#complaint-success-description {
+    margin: 0 0 15px;
+    color: #333333;
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.4;
+}
+
+
+/* =========================================
+   GREEN REFERENCE NUMBER BOX
+========================================= */
+
+.complaint-reference-box {
+    width: 100%;
+    margin: 0 0 16px;
+    padding: 15px 10px;
+    background: #358f0b;
+    border-radius: 8px;
+    color: #ffffff;
+    text-align: center;
+}
+
+
+/* Reference label */
+.complaint-reference-label {
+    margin: 0 0 9px;
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 400;
+}
+
+
+/* Actual reference number */
+#complaint-success-reference {
+    margin: 0 0 9px;
+    color: #ffffff;
+    font-size: 19px;
+    font-weight: 700;
+
+    overflow-wrap: anywhere;
+}
+
+
+/* Reference instruction */
+.complaint-reference-description {
+    margin: 0;
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.4;
+}
+
+
+/* =========================================
+   BACK TO HOME BUTTON
+========================================= */
+
+#complaint-success-home {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 82%;
+    min-height: 45px;
+    margin: 0 auto;
+    margin-top: 25px;
+    padding: 10px 15px;
+    border: none;
+    border-radius: 30px;
+    background: linear-gradient(
+        90deg,
+        #ff5722,
+        #c9152b
+    );
+    color: #ffffff;
+    font-family: "Albert Sans", sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+#complaint-success-home:active {
+    transform: scale(0.98);
+}
+
+
+/* =========================================
+   OVERLAY OPENING ANIMATION
+========================================= */
+
+.complaint-success-overlay[open] {
+    animation: complaint-success-pop 0.25s ease-out;
+}
+
+@keyframes complaint-success-pop {
+
+    from {
+        opacity: 0;
+        transform: scale(0.90);
+    }
+
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+
+}
