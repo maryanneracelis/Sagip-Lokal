@@ -1117,7 +1117,7 @@ app.post("/api/escalations", async (req, res) => {
       return res.status(404).json({ ok: false, error: "Complaint not found." });
     }
 
-    if (!["Submitted", "Received", "Reviewed"].includes(found.rows[0].status)) {
+    if (!["Submitted", "Received", "Reviewed"].includes(report.status)) {
       await client.query("ROLLBACK");
       return res.status(409).json({
         ok: false,
