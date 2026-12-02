@@ -348,7 +348,7 @@ app.post("/api/complaints/:reference/review", async (req, res) => {
     }
 
     // only waiting complaints can be reviewed
-    if (!["Submitted", "Received"].includes(report.status)) {
+    if (!["Submitted", "Received", "Reviewed"].includes(report.status)) {
       await client.query("ROLLBACK");
       return res.status(409).json({
         ok: false,
@@ -432,7 +432,7 @@ app.post("/api/dispatches", async (req, res) => {
     const report = reportResult.rows[0];
 
     // Only waiting complaints can receive a new dispatch.
-    if (!["Submitted", "Received", "Under Review", "Pending"].includes(report.status)) {
+    if (![('Submitted', 'Received', 'Reviewed')].includes(report.status)) {
       await client.query("ROLLBACK");
 
       return res.status(409).json({
@@ -1051,7 +1051,7 @@ app.post("/api/escalations", async (req, res) => {
       return res.status(404).json({ ok: false, error: "Complaint not found." });
     }
 
-    if (!["Submitted", "Received", "Under Review", "Pending"].includes(found.rows[0].status)) {
+    if (!["Submitted", "Received", "Reviewed"].includes(found.rows[0].status)) {
       await client.query("ROLLBACK");
       return res.status(409).json({
         ok: false,
