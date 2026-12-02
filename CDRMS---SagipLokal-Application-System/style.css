@@ -3732,3 +3732,23 @@ body:has(.dashboard-page:not(.hidden)) {
 .responder-option small {
     color: #666;
 }
+.dispatch-saving-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483647;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 12px;
+    background: rgb(20 18 18 / 85%);
+    backdrop-filter: blur(2px);
+    color: white;
+    font-weight: 600;
+    cursor: wait;
+}
+.dispatch-saving-overlay::before {
+    content: "";
+    width: min(220px, 45vw);
+    aspect-ratio: 1;
+    background: url("materials/admin-loading.png") center / contain no-repeat;
+}

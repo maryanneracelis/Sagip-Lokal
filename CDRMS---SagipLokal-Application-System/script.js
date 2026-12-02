@@ -1440,6 +1440,13 @@ if (confirmDispatchBtn) {
         const unitDetail = (selectedResponder.closest("label")?.querySelector("small")?.textContent || "")
             .trim().split(" - ")[0];
 
+        const saving = document.createElement("div");
+        saving.className = "dispatch-saving-overlay";
+        saving.setAttribute("role", "status");
+        saving.textContent = "Saving dispatch…";
+        document.body.append(saving);
+        const modal = document.getElementById("dispatchModal");
+        modal.inert = true;
         confirmDispatchBtn.disabled = true;
 
         try {
@@ -1469,6 +1476,8 @@ if (confirmDispatchBtn) {
             return;
 
         } finally {
+            saving.remove();
+            modal.inert = false;
             confirmDispatchBtn.disabled = false;
         }
 

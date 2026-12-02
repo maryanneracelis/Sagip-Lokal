@@ -305,6 +305,11 @@ app.use("/api", async (req, res, next) => {
       process.env.JWT_SECRET
     );
 
+  } catch (error) {
+    return res.status(401).json({ ok: false, error: "Invalid or expired login session." });
+  }
+
+  try {
     if (req.user.staffSession) {
       const hash = staffCrypto.createHash("sha256").update(req.user.staffSession).digest("hex");
       const result = await pool.query(
@@ -322,15 +327,12 @@ app.use("/api", async (req, res, next) => {
         return res.status(401).json({ ok: false, error: "Invalid or expired login session." });
       }
     }
-
-    next();
-
-  } catch (e) {
-    return res.status(401).json({
-      ok: false,
-      error: "Invalid or expired login session."
-    });
+  } catch (error) {
+    console.error("Dispatcher session lookup failed:", error.code || error.name);
+    return res.status(503).json({ ok: false, error: "Could not verify your session right now. Try again shortly." });
   }
+
+  next();
 });
 
 // =====================================================
@@ -501,7 +503,7 @@ app.post("/api/dispatches", async (req, res) => {
     const report = reportResult.rows[0];
 
     // Only waiting complaints can receive a new dispatch.
-    if (![("Submitted", "Received", "Reviewed")].includes(report.status)) {
+    if (!["Submitted", "Received", "Reviewed"].includes(report.status)) {
       await client.query("ROLLBACK");
 
       return res.status(409).json({
@@ -534,7 +536,16 @@ app.post("/api/dispatches", async (req, res) => {
       });
     }
 
-    // Create dispatch record
+    // Support databases that have not applied the assignment migration yet.
+    const { rows: [schema] } = await client.query(
+      `SELECT EXISTS (
+         SELECT 1 FROM information_schema.columns
+         WHERE table_schema = 'public' AND table_name = 'dispatches'
+           AND column_name = 'assigned_dispatcher_id'
+       ) AS has_assignment`
+    );
+    const assignmentColumn = schema.has_assignment ? ", assigned_dispatcher_id" : "";
+    const assignmentValue = schema.has_assignment ? ", $6" : "";
     const dispatchResult = await client.query(
       `INSERT INTO public.dispatches
         (
@@ -544,10 +555,10 @@ app.post("/api/dispatches", async (req, res) => {
           status,
           notes,
           eta,
-          dispatched_by
+          dispatched_by${assignmentColumn}
         )
        VALUES
-        ($1, $2, $3, 'Dispatched', $4, $5, $6)
+        ($1, $2, $3, 'Dispatched', $4, $5, $6${assignmentValue})
        RETURNING *`,
       [
         report_id,
@@ -1293,28 +1304,60 @@ app.get("/api/handover-officers", async (req, res) => {
 
 // confirm sign out: save the handover and end the shift
 app.post("/api/handover", async (req, res) => {
+  let client;
   try {
     const body = req.body || {};
     const count = v => (Number.isInteger(Number(v)) && Number(v) >= 0 ? Number(v) : 0);
-    const toId = Number.isInteger(Number(body.toId)) && Number(body.toId) > 0 ? Number(body.toId) : null;
+    const fromId = String(req.user.id);
+    const toId = body.toId == null ? null : String(body.toId);
+    if (toId && (!/^[1-9][0-9]{0,17}$/.test(toId) || toId === fromId)) {
+      return res.status(400).json({ error: "Choose another dispatcher." });
+    }
 
-    await pool.query(
+    client = await pool.connect();
+    await client.query("BEGIN");
+    let transferred = 0;
+    if (toId) {
+      const officers = await client.query(
+        "SELECT id, on_duty FROM public.dispatchers WHERE id IN ($1, $2) ORDER BY id FOR UPDATE",
+        [fromId, toId]
+      );
+      if (!officers.rows.some(officer => String(officer.id) === toId && officer.on_duty)) {
+        await client.query("ROLLBACK");
+        return res.status(409).json({ error: "The receiving dispatcher is no longer on duty." });
+      }
+      const { rows: [schema] } = await client.query(
+        `SELECT EXISTS (SELECT 1 FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'dispatches'
+            AND column_name = 'assigned_dispatcher_id') AS ready`
+      );
+      if (!schema.ready) {
+        await client.query("ROLLBACK");
+        return res.status(503).json({ error: "Dispatch assignment is not enabled on this database." });
+      }
+      const result = await client.query(
+        `UPDATE public.dispatches SET assigned_dispatcher_id = $2
+         WHERE assigned_dispatcher_id = $1 AND outcome IS NULL AND closed_at IS NULL`,
+        [fromId, toId]
+      );
+      transferred = result.rowCount;
+    }
+
+    await client.query(
       `INSERT INTO public.dispatcher_handovers
          (from_dispatcher, to_dispatcher, resolved, active_handed_over, unassigned)
        VALUES ($1, $2, $3, $4, $5)`,
-      [req.user.id, toId, count(body.resolved), count(body.activeHandedOver), count(body.unassigned)]
+      [fromId, toId, count(body.resolved), transferred, count(body.unassigned)]
     );
-
-    await pool.query(
-      "UPDATE public.dispatchers SET on_duty = false WHERE id = $1",
-      [req.user.id]
-    );
-
-    res.status(201).json({ ok: true });
-
+    await client.query("UPDATE public.dispatchers SET on_duty = false WHERE id = $1", [fromId]);
+    await client.query("COMMIT");
+    res.status(201).json({ ok: true, transferred });
   } catch (e) {
+    if (client) await client.query("ROLLBACK").catch(() => {});
     console.error("Handover error:", e.message);
     res.status(500).json({ ok: false, error: "Could not save the handover." });
+  } finally {
+    client?.release();
   }
 });
 
