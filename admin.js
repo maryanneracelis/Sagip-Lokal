@@ -1,0 +1,794 @@
+const desktop = document.querySelector('#desktop')
+const dialog = document.querySelector('#overlay')
+const templates = new Map()
+const loading = new Map()
+const sections = {'Dashboard':[13943,14429],'Dispatchers':[13076,14699],'Requests':[13140,14860],'Resident Accounts':[13543,14928],'Activity Log':[13208,14987],'Settings':[13349,15127]}
+let current
+let revision = 0
+let overlayRevision = 0
+let overlayId
+let opener
+let draft = {}
+let selectedDispatcher
+const dispatchers = []
+const preferences = JSON.parse(localStorage.getItem('sagip-notifications') || '{}')
+const filterValues = new Map()
+const light = () => views[current]?.includes('light')
+const actionMenuView = /^(?:dispatcher-row-actions-overlay-menu|more-dispatcher-actions-overlay|resident-account-actions-overlay(?:-menu)?|deactivated-resident-actions-overlay|(?:dispatcher-account|resident-account|deactivated-resident)-access-controls-overlay)(?:-dark|-16836)?$/
+const adminApi = ['localhost', '127.0.0.1'].includes(location.hostname)
+  ? `http://${location.hostname}:4000/api/admin`
+  : '/api/admin'
+const publicScreens = new Set([13617, 13639, 13657, 13680, 13705, 17467])
+let signingIn = false
+let creatingDispatcher = false
+let updatingDispatcher = false
+let dispatcherManaging = false
+let flaggedDispatchersOnly = false
+
+const pendingLoads = new Map()
+
+async function withLoading(root, work) {
+  pendingLoads.set(root, (pendingLoads.get(root) || 0) + 1)
+  root.setAttribute('aria-busy', 'true')
+  try {
+    return await work()
+  } finally {
+    const remaining = pendingLoads.get(root) - 1
+    if (remaining) pendingLoads.set(root, remaining)
+    else {
+      pendingLoads.delete(root)
+      root.removeAttribute('aria-busy')
+    }
+  }
+}
+
+function adminRequest(path, options) {
+  return withLoading(dialog.open ? dialog : desktop, () =>
+    fetch(adminApi + path, {
+      credentials: 'include',
+      signal: AbortSignal.timeout(30000),
+      ...options
+    })
+  )
+}
+
+function showAuthMessage(root, message) {
+  let alert = root.querySelector('.admin-auth-message')
+  if (!alert) {
+    alert = document.createElement('div')
+    alert.className = 'admin-auth-message'
+    alert.setAttribute('role', 'alert')
+    alert.style.cssText = 'position:absolute;bottom:16px;left:50%;transform:translateX(-50%);background:#31151a;color:white;padding:10px 16px;border-radius:8px;z-index:1000'
+    root.append(alert)
+  }
+  alert.textContent = message
+  alert.hidden = !message
+}
+
+async function signInAdmin() {
+  if (signingIn) return
+  const idField = desktop.querySelector('[aria-label="Admin ID"]')
+  const passwordField = desktop.querySelector('[aria-label="Password"]')
+  const adminId = idField.value.trim().toUpperCase()
+  if (!adminId || !passwordField.value) {
+    showAuthMessage(desktop, 'Enter your Admin ID and password.')
+    return
+  }
+  const rememberMe = Boolean(desktop.querySelector('input[type=checkbox]')?.checked)
+  const screenRevision = revision
+  signingIn = true
+  showAuthMessage(desktop, '')
+  try {
+    const response = await adminRequest('/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ adminId, password: passwordField.value, rememberMe })
+    })
+    if (screenRevision !== revision) return
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}))
+      showAuthMessage(desktop, error.message || 'Login is temporarily unavailable.')
+      return
+    }
+    if (rememberMe) localStorage.setItem('sagip-remembered-id', adminId)
+    else localStorage.removeItem('sagip-remembered-id')
+    passwordField.value = ''
+    navigate(13943)
+  } catch {
+    if (screenRevision === revision) showAuthMessage(desktop, 'Could not reach the login server. Check that the API is running.')
+  } finally {
+    signingIn = false
+  }
+}
+function registerView(id, markup) { templates.set(Number(id), markup) }
+function loadView(id) {
+  if (templates.has(id)) return Promise.resolve()
+  if (!loading.has(id)) loading.set(id, withLoading(dialog.open ? dialog : desktop, () => new Promise((resolve,reject)=>{
+    const script = document.createElement('script')
+    script.src = 'views/' + views[id] + '.js'
+    script.onload = resolve
+    script.onerror = () => {
+      loading.delete(id)
+      script.remove()
+      reject(new Error('Could not load the screen.'))
+    }
+    document.head.append(script)
+  })))
+  return loading.get(id)
+}
+function resize() {
+  const scale = Math.min(innerWidth / 1440, innerHeight / 1024)
+  desktop.style.transform = 'scale(' + scale + ')'
+  desktop.style.marginLeft = Math.max(0,(innerWidth - 1440 * scale)/2) + 'px'
+  dialog.style.zoom = scale
+  alignDispatcherColumns()
+  positionFeedbackDialog()
+  if (dialog.open && dialog.classList.contains('anchored-action-menu')) positionActionMenu()
+}
+function positionActionMenu() {
+  if (!opener?.isConnected) return
+  const bounds = opener.getBoundingClientRect()
+  const scale = Number(dialog.style.zoom) || 1
+  const [width, height] = frameSizes[overlayId]
+  const margin = 8
+  const leftOfButton = bounds.left - width * scale
+  const rightOfButton = bounds.right
+  const preferredLeft = leftOfButton >= margin ? leftOfButton : rightOfButton
+  const left = Math.max(margin, Math.min(preferredLeft, innerWidth - width * scale - margin))
+  const top = Math.max(margin, Math.min(bounds.top, innerHeight - height * scale - margin))
+  dialog.style.margin = '0'
+  dialog.style.inset = `${top / scale}px auto auto ${left / scale}px`
+}
+function positionFeedbackDialog() {
+  if (!dialog.classList.contains('centered-feedback')) return
+  const bounds = desktop.getBoundingClientRect()
+  const scale = Number(dialog.style.zoom) || 1
+  const [width, height] = frameSizes[overlayId]
+  const left = (bounds.left + (bounds.width - width * scale) / 2) / scale
+  const top = (bounds.top + (bounds.height - height * scale) / 2) / scale
+  dialog.style.margin = '0'
+  dialog.style.inset = `${top}px auto auto ${left}px`
+}
+function navigate(id) {
+  if (!desktop.querySelector('[data-name="Dispatcher directory"]') || !/dispatcher/.test(views[id])) {
+    flaggedDispatchersOnly = false
+  }
+  overlayRevision++
+  dialog.close()
+  if (id !== current) location.hash = views[id]
+}
+async function navigateWithLoading(id) {
+  if (current === id || desktop.inert) return
+  dialog.close()
+  const stamp = revision
+  desktop.inert = true
+  try {
+    await withLoading(desktop, () =>
+      Promise.all([loadView(id), new Promise(resolve => setTimeout(resolve, 800))])
+    )
+    if (revision === stamp) navigate(id)
+  } catch {
+    if (revision === stamp) showAuthMessage(desktop, 'Could not load the screen. Try again.')
+  } finally { desktop.inert = false }
+}
+function makeInput(host, type, label) {
+  const wrapper = document.createElement('label')
+  wrapper.className = host.className
+  if (type === 'search' && host.querySelector('[data-name="Search icon"]')) {
+    wrapper.classList.add('admin-search-field')
+  }
+  wrapper.style.color = getComputedStyle(host.querySelector('p') || host).color
+  wrapper.style.fontSize = '18px'
+  const input = document.createElement('input')
+  input.className = 'editor'
+  input.type = type
+  input.placeholder = label
+  input.setAttribute('aria-label',label)
+  if (label === 'Code digit') { input.maxLength = 1; input.inputMode = 'numeric' }
+  host.querySelectorAll('div:has(> img)').forEach(icon=>wrapper.append(icon))
+  wrapper.prepend(input)
+  host.replaceWith(wrapper)
+  return input
+}
+function addPasswordReveal(input) {
+  const field = input.parentElement
+  const lockIcons = [...field.querySelectorAll('div:has(> img)')]
+  field.classList.add('password-reveal-field')
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = 'password-reveal'
+  button.setAttribute('aria-label', 'Hold to show password')
+  button.innerHTML = '<svg viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M247.31,124.76c-.35-.79-8.82-19.58-27.65-38.41C194.57,61.26,162.88,48,128,48S61.43,61.26,36.34,86.35C17.51,105.18,9,124,8.69,124.76a8,8,0,0,0,0,6.48c.35.79,8.82,19.58,27.65,38.41C61.43,194.74,93.12,208,128,208s66.57-13.26,91.66-38.35c18.83-18.83,27.3-37.62,27.65-38.41A8,8,0,0,0,247.31,124.76ZM128,176a48,48,0,1,1,48-48A48,48,0,0,1,128,176Zm32-48a32,32,0,1,1-32-32A32,32,0,0,1,160,128Z"/></svg>'
+
+  const hide = () => { input.type = 'password' }
+  button.addEventListener('pointerdown', event => {
+    if (!event.isPrimary || event.button !== 0) return
+    button.setPointerCapture(event.pointerId)
+    input.type = 'text'
+  })
+  for (const event of ['pointerup', 'pointercancel', 'lostpointercapture', 'blur']) {
+    button.addEventListener(event, hide)
+  }
+  const isRevealKey = event => event.key === ' ' || event.key === 'Enter'
+  button.addEventListener('keydown', event => {
+    if (!isRevealKey(event)) return
+    event.preventDefault()
+    if (!event.repeat) input.type = 'text'
+  })
+  button.addEventListener('keyup', event => {
+    if (!isRevealKey(event)) return
+    event.preventDefault()
+    hide()
+  })
+  field.append(button)
+  function syncPasswordIcons() {
+    const hasPassword = input.value.length > 0
+    button.hidden = !hasPassword
+    for (const icon of lockIcons) icon.hidden = hasPassword
+    if (!hasPassword) hide()
+  }
+  input.addEventListener('input', syncPasswordIcons)
+  input.addEventListener('change', syncPasswordIcons)
+  syncPasswordIcons()
+}
+function prepare(root) {
+  for (const el of root.querySelectorAll('[data-node-id]')) {
+    const key = el.dataset.nodeId
+    const name = el.dataset.name || ''
+    if (/^(Search · |Dashboard Search Field)/.test(name)) {
+      const placeholder = el.textContent.trim()
+      makeInput(el, 'search', placeholder)
+      continue
+    }
+    if (actions[key] || name.startsWith('Nav item · ')) {
+      el.tabIndex = 0
+      el.setAttribute('role','button')
+      el.setAttribute('aria-label', name || el.textContent.trim())
+    }
+    if (root === desktop && actionMenuView.test(views[actions[key]?.[0]] || '')) {
+      el.classList.add('directory-action-button')
+    }
+    const fields = {'3257:17386':['text','Admin ID'],'3257:17402':['password','Password'],'3257:17438':['email','Admin email'],'3257:13695':['password','New password'],'3257:13697':['password','Confirm new password']}
+    if (fields[key]) {
+      const input = makeInput(el,...fields[key])
+      if (key === '3257:17402') addPasswordReveal(input)
+    }
+    if (['17443','17448','17453','17458','17463'].includes(key.split(':')[1])) makeInput(el,'text','Code digit')
+    if (key === '3257:17418') {
+      const box = document.createElement('input')
+      box.type = 'checkbox'; box.className = el.className; box.setAttribute('aria-label','Remember me')
+      el.replaceWith(box)
+    }
+  }
+}
+async function render() {
+  const stamp = ++revision
+  const id = Number(Object.keys(views).find(key=>views[key]===location.hash.slice(1)) || 13617)
+  if (!publicScreens.has(id)) {
+    const session = await adminRequest('/session').catch(() => null)
+    if (stamp !== revision) return
+    if (!session?.ok) {
+      history.replaceState(null, '', '#' + views[13617])
+      await render()
+      if (current === 13617) showAuthMessage(desktop, session?.status === 401
+        ? 'Sign in to continue.'
+        : 'Could not verify your session. Check that the API is running.')
+      return
+    }
+  }
+  try {
+    await loadView(id)
+  } catch {
+    if (stamp === revision) showAuthMessage(desktop, 'Could not load the screen. Refresh to try again.')
+    return
+  }
+  if (stamp !== revision) return
+  dialog.close()
+  current = id
+  desktop.innerHTML = templates.get(id)
+  prepare(desktop)
+  attachBehaviors(desktop)
+  renderDispatchers()
+  if (views[id].startsWith('dispatchers') || desktop.querySelector('[data-name="Dispatcher directory"]')) {
+    loadDispatchers(stamp)
+  }
+  document.title = (desktop.firstElementChild.dataset.name || 'Admin') + ' | SagipLokal'
+}
+document.addEventListener('click', async event=>{
+  for (let el=event.target; el && el!==document; el=el.parentElement) {
+    if (el === dialog && event.target === dialog) { dialog.close(); return }
+    const name = el.dataset?.name || ''
+    if (flaggedDispatchersOnly && el.parentElement?.matches('[data-name="Dispatcher status tabs"]')
+        && !el.classList.contains('dispatcher-flag-tab') && !actions[el.dataset.nodeId]) {
+      flaggedDispatchersOnly = false
+      renderDispatchers()
+      return
+    }
+    if (el.dataset?.destination) { navigate(Number(el.dataset.destination)); return }
+    const section = sections[name.replace('Nav item · ','')]
+    if (section) { navigateWithLoading(section[Number(light())]); return }
+    const action = actions[el.dataset?.nodeId]
+    if (!action) continue
+    let [id, mode] = action
+    if (flaggedDispatchersOnly && el.closest('[data-name="Dispatcher status tabs"]')) {
+      flaggedDispatchersOnly = false
+      if (Number(id) === current) renderDispatchers()
+    }
+    if (current === 13617 && Number(id) === 13943) {
+      await signInAdmin()
+      return
+    }
+    if (el.dataset.nodeId === '3257:17426') {
+      const response = await adminRequest('/logout', { method: 'POST' }).catch(() => null)
+      if (response?.ok) navigate(13617)
+      else showAuthMessage(dialog, 'Could not sign out. Please try again.')
+      return
+    }
+    if (!await handleFormAction(el, id)) return
+    if (dialog.contains(el) && opener && / option$/i.test(name)) {
+      const label = opener.querySelector('p') || opener
+      const value = el.textContent.trim()
+      if (label.childElementCount === 0 && value) {
+        filterValues.set(opener.dataset.filterKey, value)
+        label.textContent = value
+      }
+    }
+    if (id === 'CLOSE' || id === 'BACK') { if(dialog.open) dialog.close(); else history.back(); return }
+    id = Number(id)
+    if (id === 17490) { navigateWithLoading(13617); return }
+    if (!views[id]) continue
+    if (mode === 'OVERLAY' || mode === 'SWAP') await showDialog(id,el)
+    else navigate(id)
+    return
+  }
+})
+async function showDialog(id, trigger) {
+  const stamp = ++overlayRevision
+  if (/^dispatcher-row-actions-overlay-menu/.test(views[id])) dispatcherManaging = Boolean(selectedDispatcher)
+  if (/^(?:resident-account-actions|deactivated-resident-actions)/.test(views[id])) dispatcherManaging = false
+  if (!dialog.open) opener = trigger
+  try {
+    await loadView(id)
+  } catch {
+    if (stamp === overlayRevision) showAuthMessage(dialog.open ? dialog : desktop, 'Could not open the dialog. Try again.')
+    return
+  }
+  if (stamp !== overlayRevision) return
+  overlayId = id
+  const [width,height] = frameSizes[id]
+  dialog.style.width = width + 'px'
+  dialog.style.height = height + 'px'
+  dialog.innerHTML = templates.get(id)
+  if(!dialog.open) dialog.showModal()
+  prepare(dialog)
+  attachBehaviors(dialog)
+  dialog.style.inset = ''
+  dialog.style.margin = ''
+  const anchoredMenu = actionMenuView.test(views[id]) && Boolean(opener?.isConnected)
+  dialog.classList.toggle('anchored-action-menu', anchoredMenu)
+  const feedback = /(?:added-confirmation|changes-saved|saved-feedback|copied-feedback|export-preview-feedback|password-updated|result-overlay|deactivated-confirmation)/.test(views[id])
+  dialog.classList.toggle('centered-feedback', feedback)
+  dialog.classList.toggle('frame-feedback', feedback && width === 1440 && height === 1024)
+  if (feedback) {
+    positionFeedbackDialog()
+  } else if (anchoredMenu) {
+    positionActionMenu()
+  } else if (opener?.isConnected && /filter|date-range|activity-date|row-actions-overlay-menu/.test(views[id])) {
+    const scale = Number(dialog.style.zoom) || 1
+    const bounds = opener.getBoundingClientRect()
+    dialog.style.margin = '0'
+    dialog.style.inset = Math.max(0,Math.min(bounds.bottom / scale,innerHeight / scale-height))+'px auto auto '+Math.max(0,Math.min(bounds.left / scale,innerWidth / scale-width))+'px'
+  }
+}
+document.addEventListener('keydown',event=>{
+  if (['Enter',' '].includes(event.key) && event.target.matches('[role=button]:not(button):not(input)')) { event.preventDefault(); event.target.click() }
+  else if(event.key==='Enter' && current===13617 && event.target.matches('input.editor')) desktop.querySelector('[data-node-id="3257:13634"]').click()
+  if(event.key==='Escape' && dialog.open) dialog.close()
+})
+function paragraphs(root) {
+  return [...root.querySelectorAll('p')]
+}
+function routeControl(el, destination) {
+  el.dataset.destination = destination
+  el.tabIndex = 0
+  el.setAttribute('role','button')
+}
+function attachBehaviors(root) {
+  for (const el of root.querySelectorAll('[data-name^="Nav item · "]')) el.dataset.caption = el.dataset.name.slice(11)
+  const profile = root.querySelector('[data-name="Collapsed admin profile"]')
+  if (profile) {
+    profile.classList.add('sidebar-profile')
+    profile.innerHTML = '<img src="assets/admin-avatar.png" width="32" height="32" alt="Admin profile"><span>Administrator</span><button type="button" aria-label="Log out"><img src="assets/admin-sign-out.svg" width="24" height="24" alt=""></button>'
+    profile.querySelector('button').onclick = event => showDialog(17421,event.currentTarget)
+  }
+  const tabs = root.querySelector('[data-name="Attention filters"]')
+  if (tabs) for (const p of paragraphs(tabs)) {
+    const ids = {All:[14306,14429],Urgent:[14348,14471],Unassigned:[14388,14513]}[p.textContent.trim().split(/\s/)[0]]
+    if (ids) routeControl(p.closest('a,button') || p.parentElement,ids[Number(light())])
+  }
+  for (const el of root.querySelectorAll('[data-name="View all link"]')) routeControl(el,sections.Requests[Number(light())])
+  for (const el of root.querySelectorAll('[data-node-id]')) {
+    const target = actions[el.dataset.nodeId]?.[0]
+    if (!/^(15737|15742|16671|16677|16683|16692|17151|17156)$/.test(target)) continue
+    const p = el.querySelector('p')
+    if (p) {
+      el.dataset.filterKey = views[current].split('-')[0] + ':' + p.textContent.trim()
+      if (filterValues.has(el.dataset.filterKey)) p.textContent = filterValues.get(el.dataset.filterKey)
+    }
+  }
+  for (const row of root.querySelectorAll('[data-name^="Notification · "]')) {
+    const button = row.querySelector('button')
+    if (!button) continue
+    const key = row.dataset.name
+    const display = enabled => {
+      button.setAttribute('aria-checked',String(enabled))
+      button.querySelector('p').textContent = enabled ? 'ON' : 'OFF'
+    }
+    button.setAttribute('role','switch')
+    button.setAttribute('aria-label',key.slice(15))
+    display(preferences[key] !== false)
+    button.onclick = () => {
+      preferences[key] = button.getAttribute('aria-checked') !== 'true'
+      display(preferences[key])
+    }
+  }
+  for (const host of root.querySelectorAll('[data-name^="Input · "]')) {
+    const field = root === dialog && dispatcherManaging && [16942,17887].includes(overlayId)
+      ? 'Review reason' : host.dataset.name.slice(8)
+    if (field === 'Mobile number' && root === dialog && /edit-dispatcher/.test(views[overlayId])) {
+      host.closest('[data-name="Field · Mobile number"]')?.remove()
+      continue
+    }
+    if (field === 'Role') continue
+    const input = makeInput(host,/password/i.test(field)?'password':/email/i.test(field)?'email':'text',field)
+    input.dataset.field = field
+    input.required = field !== 'Mobile number'
+    if (field === 'Review reason') input.maxLength = 300
+    input.value = draft[field] || ''
+    input.oninput = () => { draft[field] = input.value }
+  }
+  if (root === dialog) {
+    const profile = root.querySelector('[data-name="Selected dispatcher profile"]')
+    if (profile && selectedDispatcher?.flagged_at) {
+      const review = document.createElement('div')
+      review.className = 'dispatcher-review-details'
+      const details = document.createElement('p')
+      details.textContent = `Flagged by ${selectedDispatcher.reviewed_by} · ${new Date(selectedDispatcher.flagged_at).toLocaleString()}\n${selectedDispatcher.review_reason}`
+      const clear = document.createElement('button')
+      clear.type = 'button'
+      clear.textContent = 'Clear flag'
+      clear.onclick = async () => {
+        if (await updateDispatcher({ operation: 'clearFlag' })) dialog.close()
+      }
+      review.append(details, clear)
+      profile.append(review)
+      profile.closest('[data-name$="overlay card"]')?.classList.add('dispatcher-review-card')
+    }
+    const confirmation = root.querySelector('[data-name="Permanent password card"] > p')
+    if (confirmation) confirmation.textContent = draft.id || ''
+    const idCard = root.querySelector('[data-name="Generated Company ID value row"] p')
+    if (idCard) idCard.textContent = draft.id || 'Assigned when saved'
+    for (const field of root.querySelectorAll('[data-name^="Profile field · "]')) {
+      const prop = field.dataset.name.split(' · ')[1]
+      const labels = paragraphs(field)
+      if (labels.length > 1) labels.at(-1).textContent = selectedDispatcher?.[prop] || ''
+    }
+    for (const button of root.querySelectorAll('[data-name="Print button"],[data-name="Download PDF button"],[data-name="Download CSV button"]')) {
+      button.onclick = event => {
+        event.stopPropagation()
+        if(button.dataset.name !== 'Download CSV button') { window.print(); return }
+        const headers = paragraphs(root.querySelector('[data-name="Preview table headings"]')).map(p=>p.textContent.trim())
+        const url = URL.createObjectURL(new Blob([headers.join(',')+'\r\n'],{type:'text/csv;charset=utf-8'}))
+        const link = document.createElement('a')
+        link.href = url
+        link.download = views[overlayId].includes('resident')?'resident-accounts.csv':'activity-log.csv'
+        link.click()
+        setTimeout(()=>URL.revokeObjectURL(url),1000)
+      }
+    }
+  }
+  const digits = [...root.querySelectorAll('[aria-label="Code digit"]')]
+  digits.forEach((digit,i)=>{
+    digit.oninput = () => {digit.value = digit.value.replace(/\D/g,''); if(digit.value) digits[i+1]?.focus()}
+    digit.onkeydown = e => {if(e.key==='Backspace' && !digit.value) digits[i-1]?.focus()}
+    digit.onpaste = e => {const value=e.clipboardData.getData('text').replace(/\D/g,'');if(value){e.preventDefault();[...value].slice(0,digits.length-i).forEach((v,n)=>digits[i+n].value=v);digits[Math.min(i+value.length,digits.length-1)].focus()}}
+  })
+  const adminId = root.querySelector('[aria-label="Admin ID"]')
+  if(adminId && root === desktop) {
+    adminId.value = localStorage.getItem('sagip-remembered-id') || ''
+    const remember = root.querySelector('input[type=checkbox]')
+    if(remember) remember.checked = Boolean(adminId.value)
+  }
+  const search = root.querySelector('input[type=search]')
+  if(search) {
+    const wrapper = search.parentElement
+    const results = document.createElement('div')
+    results.className='search-results'
+    results.hidden=true
+    results.setAttribute('aria-live','polite')
+    wrapper.after(results)
+    function updateResults() {
+      renderDispatchers()
+      const query = search.value.trim().toLowerCase()
+      results.replaceChildren()
+      results.hidden = !query
+      if(!query) return
+      const rect = wrapper.getBoundingClientRect()
+      const parentRect = results.offsetParent.getBoundingClientRect()
+      const scale = Math.min(innerWidth/1440,innerHeight/1024)
+      results.style.left = (rect.left-parentRect.left)/scale+'px'
+      results.style.top = (rect.bottom-parentRect.top)/scale+'px'
+      results.style.width = rect.width/scale+'px'
+      const matches = /dashboard|dispatchers/.test(views[current]) ? dispatchers.filter(p=>(p.name+' '+p.email).toLowerCase().includes(query)) : []
+      const message = document.createElement('span')
+      message.textContent = matches.length ? matches.map(p=>p.name).join(', ') : 'No matching results'
+      const clear = document.createElement('button')
+      clear.textContent='Clear search'
+      clear.onclick=()=>{search.value='';updateResults();search.focus()}
+      results.append(message,clear)
+    }
+    search.addEventListener('input',updateResults)
+    search.addEventListener('focus',updateResults)
+    search.addEventListener('keydown',e=>{if(e.key==='Escape')results.hidden=true})
+    wrapper.parentElement.addEventListener('focusout',e=>{
+      if (!wrapper.contains(e.relatedTarget) && !results.contains(e.relatedTarget)) results.hidden=true
+    })
+  }
+}
+async function loadDispatchers(stamp) {
+  try {
+    const response = await adminRequest('/dispatchers')
+    if (!response.ok) throw new Error('Could not load dispatchers.')
+    const rows = await response.json()
+    if (revision !== stamp) return
+    dispatchers.splice(0, dispatchers.length, ...rows.map(row => ({ ...row, role: 'Dispatcher' })))
+    renderDispatchers()
+  } catch {
+    if (revision === stamp) showAuthMessage(desktop, 'Could not load dispatchers. Try reopening the directory.')
+  }
+}
+
+async function createDispatcher() {
+  if (creatingDispatcher) return false
+  creatingDispatcher = true
+  dialog.inert = true
+  showAuthMessage(dialog, '')
+  try {
+    const response = await adminRequest('/dispatchers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: draft['Full name'],
+        email: draft['Official email'],
+        password: dialog.querySelector('input[data-field="Permanent password"]')?.value
+      })
+    })
+    const result = await response.json().catch(() => ({}))
+    if (!response.ok) {
+      showAuthMessage(dialog, result.message || 'Could not create the dispatcher.')
+      return false
+    }
+    selectedDispatcher = { ...result, role: 'Dispatcher' }
+    dispatchers.push(selectedDispatcher)
+    draft.id = result.id
+    delete draft['Permanent password']
+    renderDispatchers()
+    return dialog.open
+  } catch {
+    showAuthMessage(dialog, 'Could not reach the server. Check the directory before trying again.')
+    return false
+  } finally {
+    dialog.inert = false
+    creatingDispatcher = false
+  }
+}
+
+async function handleFormAction(el, target) {
+  const name = el.dataset.name || ''
+  if ([17662,14763].includes(Number(target)) && !dialog.open) {
+    draft = {}
+  }
+  if (/Continue to dispatcher login details|Create dispatcher account|Save dispatcher|Save permanent password/i.test(name)) {
+    for (const input of dialog.querySelectorAll('input[required]')) if (!input.reportValidity()) return false
+  }
+  if (/Create dispatcher account/i.test(name)) {
+    return createDispatcher()
+  }
+  if (dialog.open && /dispatcher/.test(views[overlayId])) {
+    if (/^Save dispatcher$/i.test(name)) {
+      return updateDispatcher({ operation: 'edit', name: draft['Full name'], email: draft['Official email'] })
+    }
+    if (/^Save permanent password$/i.test(name)) {
+      return updateDispatcher({
+        operation: 'password',
+        password: dialog.querySelector('input[data-field="New permanent password"]')?.value
+      })
+    }
+    if (/^View dispatcher activity$/i.test(name)) {
+      await showDispatcherActivity()
+      return false
+    }
+    if (/^Refer for account recovery(?: action)?$/i.test(name)) {
+      return updateDispatcher({ operation: 'referRecovery' })
+    }
+  }
+  if ([16942,16955,16968,17887,17900,17913].includes(overlayId) && dispatcherManaging) {
+    const operation = {16988:'suspend',17933:'suspend',16995:'restore',17940:'restore'}[target]
+    if (operation) return updateDispatcher({ operation })
+    if ([16981,17926].includes(Number(target))) {
+      const reason = dialog.querySelector('input[data-field="Review reason"]')
+      if (!reason?.reportValidity()) return false
+      return updateDispatcher({ operation: 'flag', reason: reason.value })
+    }
+  }
+  if (current === 13639 && Number(target) === 13657) {
+    const email = desktop.querySelector('input[type=email]')
+    email.required = true
+    if (!email.reportValidity()) return false
+  }
+  if ([13657,17467].includes(current) && Number(target) === 13680) {
+    for (const digit of desktop.querySelectorAll('[aria-label="Code digit"]')) {
+      digit.required = true
+      if (!digit.reportValidity()) return false
+    }
+  }
+  if (current === 13680 && Number(target) === 13705) {
+    const [password,confirm] = desktop.querySelectorAll('input[type=password]')
+    password.setCustomValidity(password.value.length>=8 && /[^a-z]/i.test(password.value)?'':'Use at least eight characters and include a number, symbol, or space.')
+    confirm.setCustomValidity(password.value===confirm.value?'':'The passwords must match.')
+    if (!password.reportValidity() || !confirm.reportValidity()) return false
+  }
+  if ([15983,17648].includes(Number(target))) localStorage.setItem('sagip-notifications',JSON.stringify(preferences))
+  if (/Copy.*(?:Company ID|password)/i.test(name) && draft.id) navigator.clipboard?.writeText(draft.id).catch(()=>{})
+  return true
+}
+async function showDispatcherActivity() {
+  const dispatcher = selectedDispatcher
+  if (!dispatcher?.id) return
+  const stamp = ++overlayRevision
+  dialog.classList.remove('anchored-action-menu', 'centered-feedback', 'frame-feedback')
+  Object.assign(dialog.style, { width: '440px', height: 'auto', inset: '', margin: '' })
+  const card = document.createElement('div')
+  card.className = 'dispatcher-activity-card'
+  card.classList.toggle('light', light())
+  const title = document.createElement('h2')
+  title.textContent = 'Dispatcher account activity'
+  const subject = document.createElement('p')
+  subject.textContent = dispatcher.name + ' · ' + dispatcher.id
+  const entries = document.createElement('ul')
+  entries.setAttribute('aria-live', 'polite')
+  const close = document.createElement('button')
+  close.type = 'button'
+  close.textContent = 'Close'
+  close.onclick = () => dialog.close()
+  card.append(title, subject, entries, close)
+  dialog.replaceChildren(card)
+  try {
+    const response = await adminRequest('/dispatchers/' + encodeURIComponent(dispatcher.id) + '/activity')
+    if (!response.ok) throw new Error('Activity request failed')
+    const events = await response.json()
+    if (!dialog.open || stamp !== overlayRevision) return
+    for (const event of events) {
+      const entry = document.createElement('li')
+      entry.textContent = `${event.action} · ${event.admin_name} · ${new Date(event.created_at).toLocaleString()}`
+      entries.append(entry)
+    }
+    if (!events.length) entries.textContent = 'No account activity recorded yet.'
+  } catch {
+    if (dialog.open && stamp === overlayRevision) entries.textContent = 'Could not load activity. Close and try again.'
+  }
+}
+
+async function updateDispatcher(payload) {
+  const dispatcher = selectedDispatcher
+  if (!dispatcher?.id || updatingDispatcher) return false
+  const stamp = overlayRevision
+  updatingDispatcher = true
+  dialog.inert = true
+  showAuthMessage(dialog, '')
+  try {
+    const response = await adminRequest('/dispatchers/' + encodeURIComponent(dispatcher.id), {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    })
+    const result = await response.json().catch(() => ({}))
+    if (!response.ok) {
+      if (dialog.open && stamp === overlayRevision) {
+        showAuthMessage(dialog, result.message || 'Could not update the dispatcher. Check your session.')
+      }
+      return false
+    }
+    Object.assign(dispatcher, result)
+    const directoryRecord = dispatchers.find(row => row.id === dispatcher.id)
+    if (directoryRecord) Object.assign(directoryRecord, result)
+    delete draft['New permanent password']
+    renderDispatchers()
+    return dialog.open && stamp === overlayRevision
+  } catch {
+    if (dialog.open && stamp === overlayRevision) showAuthMessage(dialog, 'Could not reach the server.')
+    return false
+  } finally {
+    updatingDispatcher = false
+    dialog.inert = false
+  }
+}
+function renderDispatchers() {
+  const panel = desktop.querySelector('[data-name="Dispatcher directory"]')
+  if (!panel) return
+  panel.querySelector('.directory-records')?.remove()
+  const term = desktop.querySelector('input[type=search]')?.value.trim().toLowerCase() || ''
+  const slug = views[current]
+  const tabs = panel.querySelector('[data-name="Dispatcher status tabs"]')
+  if (tabs) {
+    tabs.classList.add('dispatcher-review-tabs')
+    let flagTab = tabs.querySelector('.dispatcher-flag-tab')
+    if (!flagTab) {
+      flagTab = document.createElement('button')
+      flagTab.type = 'button'
+      flagTab.className = 'dispatcher-flag-tab'
+      flagTab.onclick = () => {
+        flaggedDispatchersOnly = !flaggedDispatchersOnly
+        renderDispatchers()
+      }
+      tabs.append(flagTab)
+    }
+    flagTab.textContent = 'Flagged ' + dispatchers.filter(row => row.flagged_at).length
+    flagTab.setAttribute('aria-pressed', String(flaggedDispatchersOnly))
+    tabs.classList.toggle('showing-flagged', flaggedDispatchersOnly)
+  }
+  const records = dispatchers.filter(row =>
+    (flaggedDispatchersOnly ? row.flagged_at : !/(online|responding)/.test(slug))
+    && (row.name+' '+row.email).toLowerCase().includes(term))
+  for(const p of paragraphs(panel)) {
+    const label = p.textContent.trim()
+    if (/^\d+ shown$/.test(label)) p.textContent = records.length+' shown'
+    if (/^(All|Offline)\s+\d+$/.test(label)) p.textContent = label.split(/\s+/)[0]+' '+dispatchers.length
+  }
+  const list = document.createElement('div')
+  list.className = 'directory-records'
+  list.style.color = light()?'#302c29':'#f0e8e0'
+  for (const person of records) {
+    const row = document.createElement('div')
+    row.className='dispatcher-record'
+    for (const value of [person.name+'\n'+person.email,person.role,'0 requests',person.status+(person.flagged_at?' · Flagged':''),'—']) {
+      const cell = document.createElement('span');cell.textContent=value;row.append(cell)
+    }
+    const more=document.createElement('button')
+    more.className = 'directory-action-button'
+    more.textContent='⋯'
+    more.setAttribute('aria-label','Actions for '+person.name)
+    more.onclick=()=>{selectedDispatcher=person;draft={id:person.id,'Full name':person.name,'Official email':person.email};showDialog(light()?14690:17725,more)}
+    row.append(more);list.append(row)
+  }
+  panel.append(list)
+  alignDispatcherColumns()
+}
+function alignDispatcherColumns() {
+  const panel = desktop.querySelector('[data-name="Dispatcher directory"]')
+  const list = panel?.querySelector('.directory-records')
+  const firstRow = list?.firstElementChild
+  if (!firstRow) return
+  const scale = desktop.getBoundingClientRect().width / desktop.offsetWidth
+  if (!scale) return
+
+  for (const [heading, selector, property] of [
+    ['LAST ACTIVE', 'span:nth-child(5)', '--last-active-offset'],
+    ['ACTIONS', '.directory-action-button', '--actions-offset']
+  ]) {
+    const header = panel.querySelector(`[data-name="Column · ${heading}"]`)
+    const cell = firstRow.querySelector(selector)
+    if (!header || !cell) continue
+    list.style.removeProperty(property)
+    const headerBounds = header.getBoundingClientRect()
+    const cellBounds = cell.getBoundingClientRect()
+    const offset = (headerBounds.left + headerBounds.width / 2
+      - cellBounds.left - cellBounds.width / 2) / scale
+    list.style.setProperty(property, `${offset}px`)
+  }
+}
+addEventListener('hashchange',render)
+addEventListener('resize',resize)
+resize()
+render()
+

@@ -1,0 +1,1513 @@
+
+require("dotenv").config();
+
+const express = require("express");
+const cors = require("cors");
+const { Pool } = require("pg");
+const axios = require("axios");
+const crypto = require("crypto");
+const multer = require("multer");
+
+const app = express();
+const PORT = 4000;
+
+// Configure CORS once, before all API routes.
+app.use(cors({
+    origin: [
+        "http://localhost:5500",
+        "http://localhost:5501",
+        "http://127.0.0.1:5500",
+        "http://127.0.0.1:5501"
+    ],
+    methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type"],
+    credentials: true
+}));
+
+// Read JSON request bodies.
+app.use(express.json({ strict: false }));
+
+const adminCookie = "sagip_admin_session";
+const adminCookieOptions = {
+    httpOnly: true,
+    sameSite: "strict",
+    secure: process.env.NODE_ENV === "production",
+    path: "/api/admin"
+};
+const loginAttempts = new Map();
+const loginWindow = 15 * 60 * 1000;
+const attemptCleanup = setInterval(() => {
+    for (const [ip, attempt] of loginAttempts) {
+        if (attempt.until <= Date.now()) loginAttempts.delete(ip);
+    }
+}, loginWindow);
+attemptCleanup.unref();
+
+function adminTokenHash(req) {
+    const cookie = (req.headers.cookie || "").split(";")
+        .map(value => value.trim())
+        .find(value => value.startsWith(adminCookie + "="));
+    const token = cookie?.slice(adminCookie.length + 1);
+    if (!token || !/^[a-f0-9]{64}$/.test(token)) return null;
+    return crypto.createHash("sha256").update(token).digest("hex");
+}
+
+app.post("/api/admin/login", async (req, res) => {
+    const { adminId, password, rememberMe } = req.body || {};
+    const invalid = () => res.status(401).json({ message: "Invalid Admin ID or password." });
+    if (typeof adminId !== "string" || !/^SL-A-[0-9]{4}$/.test(adminId)
+        || typeof password !== "string" || !password || password.length > 1024) {
+        return invalid();
+    }
+
+    const ip = req.ip;
+    let attempt = loginAttempts.get(ip);
+    if (!attempt || attempt.until <= Date.now()) {
+        attempt = { count: 0, until: Date.now() + loginWindow };
+        loginAttempts.set(ip, attempt);
+    }
+    if (attempt.count >= 10) {
+        return res.status(429).json({ message: "Too many attempts. Try again in 15 minutes." });
+    }
+    attempt.count++;
+
+    try {
+        const { rows: [admin] } = await pool.query(
+            "SELECT id, password_hash FROM public.staff_accounts WHERE login_id = $1 AND role = 'admin' AND account_status = 'active'",
+            [adminId]
+        );
+        const stored = /^scrypt:([a-f0-9]{32}):([a-f0-9]{128})$/.exec(admin?.password_hash || "");
+        const salt = stored ? Buffer.from(stored[1], "hex") : Buffer.alloc(16);
+        const hash = await new Promise((resolve, reject) => {
+            crypto.scrypt(password, salt, 64, (error, key) => error ? reject(error) : resolve(key));
+        });
+        if (!stored || !crypto.timingSafeEqual(hash, Buffer.from(stored[2], "hex"))) return invalid();
+
+        const token = crypto.randomBytes(32).toString("hex");
+        const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+        const maxAge = (rememberMe === true ? 7 * 24 : 8) * 60 * 60 * 1000;
+        await pool.query(
+            "INSERT INTO public.staff_sessions (staff_account_id, token_hash, expires_at) VALUES ($1, $2, $3)",
+            [admin.id, tokenHash, new Date(Date.now() + maxAge)]
+        );
+        loginAttempts.delete(ip);
+        res.cookie(adminCookie, token, {
+            ...adminCookieOptions,
+            ...(rememberMe === true ? { maxAge } : {})
+        });
+        res.sendStatus(204);
+    } catch (error) {
+        logDatabaseError("Admin login failed:", error);
+        res.status(503).json({ message: "Login is temporarily unavailable." });
+    }
+});
+
+async function requireAdmin(req, res, next) {
+    res.set("Cache-Control", "no-store");
+    const hash = adminTokenHash(req);
+    if (!hash) return res.sendStatus(401);
+    try {
+        const result = await pool.query(
+            `SELECT a.full_name FROM public.staff_sessions s
+             JOIN public.staff_accounts a ON a.id = s.staff_account_id
+             WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now()
+               AND a.role = 'admin' AND a.account_status = 'active'`,
+            [hash]
+        );
+        if (!result.rowCount) return res.sendStatus(401);
+        req.adminName = result.rows[0].full_name;
+        next();
+    } catch (error) {
+        logDatabaseError("Admin session check failed:", error);
+        res.sendStatus(503);
+    }
+}
+
+app.get("/api/admin/session", requireAdmin, (req, res) => res.sendStatus(204));
+
+app.get("/api/admin/dispatchers/:id/activity", requireAdmin, async (req, res) => {
+    try {
+        const { rows } = await pool.query(
+            `SELECT event.action, event.admin_name, event.created_at
+             FROM public.dispatcher_account_activity event
+             JOIN public.staff_accounts account ON account.id = event.dispatcher_id
+             WHERE account.login_id = $1 AND account.role = 'dispatcher'
+             ORDER BY event.id DESC LIMIT 100`,
+            [req.params.id]
+        );
+        res.json(rows);
+    } catch (error) {
+        logDatabaseError("Dispatcher activity failed:", error);
+        res.status(503).json({ message: "Could not load account activity." });
+    }
+});
+
+app.patch("/api/admin/dispatchers/:id", requireAdmin, async (req, res) => {
+    const { operation, name, email, password, reason } = req.body || {};
+    const id = req.params.id;
+    if (!/^SL-D-[0-9]{4}$/.test(id)) return res.sendStatus(404);
+    let assignment;
+    let values;
+    let client;
+    try {
+        switch (operation) {
+            case "referRecovery":
+                assignment = "account_status = account_status";
+                values = [id];
+                break;
+            case "flag":
+                if (typeof reason !== "string" || !reason.trim() || reason.trim().length > 300) {
+                    return res.status(400).json({ message: "Enter a review reason of up to 300 characters." });
+                }
+                assignment = "review_reason = $2, reviewed_by = $3, flagged_at = now()";
+                values = [id, reason.trim(), req.adminName];
+                break;
+            case "clearFlag":
+                assignment = "review_reason = NULL, reviewed_by = NULL, flagged_at = NULL";
+                values = [id];
+                break;
+            case "edit":
+                if (typeof name !== "string" || !name.trim() || name.trim().length > 160
+                    || typeof email !== "string" || email.trim().length > 254
+                    || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+                    return res.status(400).json({ message: "Enter a name and a valid email." });
+                }
+                assignment = "full_name = $2, recovery_email = $3";
+                values = [id, name.trim(), email.trim().toLowerCase()];
+                break;
+            case "suspend":
+            case "restore":
+                assignment = "account_status = $2";
+                values = [id, operation === "suspend" ? "suspended" : "active"];
+                break;
+            case "password": {
+                if (typeof password !== "string" || password.length < 10 || password.length > 1024) {
+                    return res.status(400).json({ message: "Use a password of 10 to 1024 characters." });
+                }
+                const salt = crypto.randomBytes(16);
+                const hash = await new Promise((resolve, reject) => {
+                    crypto.scrypt(password, salt, 64, (error, key) => error ? reject(error) : resolve(key));
+                });
+                assignment = "password_hash = $2";
+                values = [id, `scrypt:${salt.toString("hex")}:${hash.toString("hex")}`];
+                break;
+            }
+            default:
+                return res.status(400).json({ message: "Unknown dispatcher action." });
+        }
+        client = await pool.connect();
+        await client.query("BEGIN");
+        const { rows: [dispatcher] } = await client.query(
+            `UPDATE public.staff_accounts SET ${assignment}
+             WHERE login_id = $1 AND role = 'dispatcher'
+             RETURNING id AS staff_id, login_id AS id, full_name AS name, recovery_email AS email,
+                       review_reason, reviewed_by, flagged_at,
+                       CASE WHEN account_status = 'suspended' THEN 'Suspended' ELSE 'Offline' END AS status`,
+            values
+        );
+        if (!dispatcher) {
+            await client.query("ROLLBACK");
+            return res.status(404).json({ message: "Dispatcher account was not found." });
+        }
+        const { staff_id, ...profile } = dispatcher;
+        if (operation === "suspend" || operation === "password") {
+            await client.query(
+                "UPDATE public.staff_sessions SET revoked_at = now() WHERE staff_account_id = $1 AND revoked_at IS NULL",
+                [staff_id]
+            );
+        }
+        const activityLabels = {
+            edit: "Profile updated",
+            password: "Password reset",
+            suspend: "Account suspended",
+            restore: "Access restored",
+            flag: "Flagged for review",
+            clearFlag: "Review flag cleared",
+            referRecovery: "Referred for account recovery"
+        };
+        await client.query(
+            "INSERT INTO public.dispatcher_account_activity (dispatcher_id, action, admin_name) VALUES ($1, $2, $3)",
+            [staff_id, activityLabels[operation], req.adminName]
+        );
+        await client.query("COMMIT");
+        res.json(profile);
+    } catch (error) {
+        if (client) await client.query("ROLLBACK").catch(() => {});
+        logDatabaseError("Dispatcher update failed:", error);
+        res.status(503).json({ message: "Could not update this dispatcher. Please try again." });
+    } finally {
+        client?.release();
+    }
+});
+
+app.get("/api/admin/dispatchers", requireAdmin, async (req, res) => {
+    try {
+        const { rows } = await pool.query(
+            `SELECT login_id AS id, full_name AS name, recovery_email AS email,
+                    review_reason, reviewed_by, flagged_at,
+                    CASE WHEN account_status = 'suspended' THEN 'Suspended' ELSE 'Offline' END AS status
+             FROM public.staff_accounts WHERE role = 'dispatcher' ORDER BY login_id`
+        );
+        res.json(rows);
+    } catch (error) {
+        logDatabaseError("Dispatcher list failed:", error);
+        res.status(503).json({ message: "Could not load dispatchers." });
+    }
+});
+
+app.post("/api/admin/dispatchers", requireAdmin, async (req, res) => {
+    const { name, email, password } = req.body || {};
+    if (typeof name !== "string" || !name.trim() || name.trim().length > 160
+        || typeof email !== "string" || email.trim().length > 254
+        || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+        || typeof password !== "string" || password.length < 10 || password.length > 1024) {
+        return res.status(400).json({ message: "Enter a name, a valid email address, and a password of 10 to 1024 characters." });
+    }
+
+    let client;
+    try {
+        const salt = crypto.randomBytes(16);
+        const key = await new Promise((resolve, reject) => {
+            crypto.scrypt(password, salt, 64, (error, hash) => error ? reject(error) : resolve(hash));
+        });
+        const passwordHash = `scrypt:${salt.toString("hex")}:${key.toString("hex")}`;
+        client = await pool.connect();
+        await client.query("BEGIN");
+        await client.query("LOCK TABLE public.staff_accounts IN SHARE ROW EXCLUSIVE MODE");
+        const { rows: [result] } = await client.query(
+            `SELECT COALESCE(MAX(substring(login_id from 6)::integer), 0) + 1 AS number
+             FROM public.staff_accounts WHERE login_id ~ '^SL-D-[0-9]{4}$'`
+        );
+        if (result.number > 9999) {
+            await client.query("ROLLBACK");
+            return res.status(409).json({ message: "All dispatcher IDs in this format have been used." });
+        }
+        const id = "SL-D-" + String(result.number).padStart(4, "0");
+        const { rows: [dispatcher] } = await client.query(
+            `INSERT INTO public.staff_accounts (login_id, full_name, recovery_email, password_hash, role)
+             VALUES ($1, $2, $3, $4, 'dispatcher')
+             RETURNING id AS staff_id, login_id AS id, full_name AS name, recovery_email AS email`,
+            [id, name.trim(), email.trim().toLowerCase(), passwordHash]
+        );
+        const { staff_id, ...profile } = dispatcher;
+        await client.query(
+            "INSERT INTO public.dispatcher_account_activity (dispatcher_id, action, admin_name) VALUES ($1, $2, $3)",
+            [staff_id, "Account created", req.adminName]
+        );
+        await client.query("COMMIT");
+        res.status(201).json({ ...profile, status: "Offline" });
+    } catch (error) {
+        if (client) await client.query("ROLLBACK").catch(() => {});
+        logDatabaseError("Dispatcher creation failed:", error);
+        res.status(503).json({ message: "Could not create the dispatcher. Check the directory before retrying." });
+    } finally {
+        client?.release();
+    }
+});
+
+app.post("/api/admin/logout", async (req, res) => {
+    const hash = adminTokenHash(req);
+    try {
+        if (hash) {
+            await pool.query("UPDATE public.staff_sessions SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL", [hash]);
+        }
+        res.clearCookie(adminCookie, adminCookieOptions);
+        res.sendStatus(204);
+    } catch (error) {
+        logDatabaseError("Admin logout failed:", error);
+        res.sendStatus(503);
+    }
+});
+
+if (!process.env.UNISMS_API_KEY) {
+    throw new Error("UNISMS_API_KEY is missing. Check your .env file.");
+}
+
+if (!process.env.OTP_SECRET || process.env.OTP_SECRET.length < 32) {
+    throw new Error("OTP_SECRET is missing or too short. Check your .env file.");
+}
+
+// Generate a cryptographically secure five-digit OTP.
+function generateOtp() {
+    return crypto.randomInt(10000, 100000).toString();
+}
+
+// Hash an OTP before storing it in PostgreSQL.
+function hashOtp(mobileNumber, otp) {
+    return crypto
+        .createHmac("sha256", process.env.OTP_SECRET)
+        .update(`${mobileNumber}:${otp}`)
+        .digest("hex");
+}
+
+function hashPasscode(passcode) {
+    return new Promise((resolve, reject) => {
+        const salt = crypto.randomBytes(16);
+
+        crypto.scrypt(passcode, salt, 64, (error, derivedKey) => {
+            if (error) {
+                return reject(error);
+            }
+
+            resolve(
+                `${salt.toString("hex")}:${derivedKey.toString("hex")}`
+            );
+        });
+    });
+}
+
+function verifyPasscode(passcode, storedHash) {
+    if (typeof storedHash !== "string") return Promise.resolve(false);
+
+    const [saltHex, hashHex] = storedHash.split(":");
+    if (
+        !saltHex ||
+        !hashHex ||
+        !/^[a-f0-9]{32}$/i.test(saltHex) ||
+        !/^[a-f0-9]{128}$/i.test(hashHex)
+    ) {
+        return Promise.resolve(false);
+    }
+
+    return new Promise((resolve, reject) => {
+        crypto.scrypt(passcode, Buffer.from(saltHex, "hex"), 64, (error, derivedKey) => {
+            if (error) return reject(error);
+
+            const expectedHash = Buffer.from(hashHex, "hex");
+            resolve(
+                expectedHash.length === derivedKey.length &&
+                crypto.timingSafeEqual(expectedHash, derivedKey)
+            );
+        });
+    });
+}
+
+async function sendOtpSms(mobileNumber, otp) {
+    const response = await axios.post(
+        "https://unismsapi.com/api/sms",
+        {
+            recipient: `+63${mobileNumber.slice(1)}`,
+            content: `Your Sagip Lokal verification code is ${otp}. It expires in 60 seconds. Do not share this code.`,
+            sender_id: process.env.UNISMS_SENDER_ID
+        },
+        {
+            auth: {
+                username: process.env.UNISMS_API_KEY,
+                password: ""
+            },
+            timeout: 10000
+        }
+    );
+
+    return response.data;
+}
+
+// Connect to the Sagip Lokal PostgreSQL database.
+const pool = new Pool({
+    connectionString: process.env.DATABASE_URL
+});
+
+function logDatabaseError(context, error) {
+    console.error(context, {
+        name: error?.name || "UnknownError",
+        code: error?.code || "no-code",
+        message: error?.message || "no-message",
+        syscall: error?.syscall,
+        address: error?.address,
+        port: error?.port
+    });
+}
+
+async function ensureCommunicationTables() {
+    await pool.query(`
+        CREATE TABLE IF NOT EXISTS public.report_chat_messages (
+            id BIGSERIAL PRIMARY KEY,
+            report_id BIGINT NOT NULL REFERENCES public.reports(id) ON DELETE CASCADE,
+            sender VARCHAR(20) NOT NULL CHECK (sender IN ('user', 'system')),
+            message_text TEXT NOT NULL,
+            attachments JSONB NOT NULL DEFAULT '[]'::jsonb,
+            status VARCHAR(50),
+            status_update_id TEXT UNIQUE,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+        CREATE TABLE IF NOT EXISTS public.report_notifications (
+            id BIGSERIAL PRIMARY KEY,
+            report_id BIGINT NOT NULL REFERENCES public.reports(id) ON DELETE CASCADE,
+            title VARCHAR(150) NOT NULL,
+            message TEXT NOT NULL,
+            status VARCHAR(50),
+            is_read BOOLEAN NOT NULL DEFAULT FALSE,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+        CREATE TABLE IF NOT EXISTS public.report_chat_state (
+            report_id BIGINT PRIMARY KEY REFERENCES public.reports(id) ON DELETE CASCADE,
+            is_hidden BOOLEAN NOT NULL DEFAULT FALSE
+        );
+    `);
+}
+
+const STATUS_STAGES = [
+    { status: "Received", afterSeconds: 0, message: "Your complaint has been received." },
+    { status: "Under Review", afterSeconds: 35, message: "Barangay staff are reviewing your complaint." },
+    { status: "Team Dispatched", afterSeconds: 40, message: "A barangay response team has been dispatched." },
+    { status: "Team Arrived", afterSeconds: 70, message: "The barangay response team has arrived at the reported location." },
+    { status: "Resolved", afterSeconds: 120, message: "The complaint has been marked resolved." }
+];
+
+async function advanceReportStatuses() {
+    await ensureCommunicationTables();
+    const reports = await pool.query(
+        "SELECT id, reference, status, created_at FROM public.reports ORDER BY created_at ASC"
+    );
+    const now = Date.now();
+
+    for (const report of reports.rows) {
+        const elapsedSeconds = (now - new Date(report.created_at).getTime()) / 1000;
+        const targetIndex = STATUS_STAGES.reduce((latest, stage, index) =>
+            elapsedSeconds >= stage.afterSeconds ? index : latest, 0);
+        let currentIndex = STATUS_STAGES.findIndex(stage => stage.status === report.status);
+        if (currentIndex < 0) currentIndex = 0;
+
+        for (let index = currentIndex + 1; index <= targetIndex; index++) {
+            const stage = STATUS_STAGES[index];
+            const stageTime = new Date(new Date(report.created_at).getTime() + stage.afterSeconds * 1000);
+            await pool.query(
+                `UPDATE public.reports SET status = $1 WHERE id = $2 AND status = $3`,
+                [stage.status, report.id, STATUS_STAGES[index - 1].status]
+            );
+            const message = `${report.reference} — ${stage.message}`;
+            const statusUpdateId = `${report.id}-${index}`;
+            await pool.query(
+                `INSERT INTO public.report_chat_messages
+                    (report_id, sender, message_text, status, status_update_id, created_at)
+                 VALUES ($1, 'system', $2, $3, $4, $5)
+                 ON CONFLICT (status_update_id) DO NOTHING`,
+                [report.id, message, stage.status, statusUpdateId, stageTime]
+            );
+            await pool.query(
+                `INSERT INTO public.report_notifications
+                    (report_id, title, message, status, created_at)
+                 SELECT $1, 'Complaint Status Update', $2, $3, $4
+                 WHERE NOT EXISTS (
+                     SELECT 1 FROM public.report_notifications
+                     WHERE report_id = $1 AND status = $3
+                 )`,
+                [report.id, message, stage.status, stageTime]
+            );
+        }
+    }
+}
+
+// Configure report attachment uploads.
+const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: {
+        fileSize: 10 * 1024 * 1024,
+        files: 5
+    }
+});
+
+// Check that the backend is running.
+app.get("/api/health", (req, res) => {
+    res.json({
+        success: true,
+        message: "Sagip Lokal backend is running!"
+    });
+});
+
+// Check that PostgreSQL is reachable.
+app.get("/api/db-health", async (req, res) => {
+    try {
+        const result = await pool.query("SELECT NOW() AS current_time");
+
+        res.json({
+            success: true,
+            message: "PostgreSQL connection successful!",
+            databaseTime: result.rows[0].current_time
+        });
+    } catch (error) {
+        logDatabaseError("Database connection failed:", error);
+
+        res.status(500).json({
+            success: false,
+            message: "Could not connect to the database. Check the server configuration."
+        });
+    }
+});
+
+// Check whether a mobile number belongs to an active, verified account.
+app.post("/api/auth/check-account", async (req, res) => {
+    const { mobileNumber } = req.body;
+
+    if (!mobileNumber || !/^09\d{9}$/.test(mobileNumber)) {
+        return res.status(400).json({
+            success: false,
+            message: "Please enter a valid 11-digit mobile number."
+        });
+    }
+
+    try {
+        const result = await pool.query(
+            `SELECT id
+             FROM users
+             WHERE mobile_number = $1
+               AND is_mobile_verified = TRUE
+               AND account_status = 'active'
+             LIMIT 1`,
+            [mobileNumber]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "No active, verified account was found for that number."
+            });
+        }
+
+        return res.json({
+            success: true,
+            message: "Account found. Please verify your identity to continue."
+        });
+    } catch (error) {
+        console.error("Account check failed:", error.message);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to check the account right now."
+        });
+    }
+});
+
+/*
+  Request a registration OTP.
+  Note: SMS delivery uses real provider credits, so don't test with
+  a real phone number until the route's safeguards have been reviewed.
+*/
+app.post("/api/auth/send-otp", async (req, res) => {
+    const { firstName, lastName, birthday, mobileNumber } = req.body;
+
+    if (
+        typeof firstName !== "string" ||
+        !firstName.trim() ||
+        typeof lastName !== "string" ||
+        !lastName.trim() ||
+        typeof birthday !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(birthday) ||
+        typeof mobileNumber !== "string" ||
+        !/^09\d{9}$/.test(mobileNumber)
+    ) {
+        return res.status(400).json({
+            success: false,
+            message: "Please provide valid registration details."
+        });
+    }
+
+    const parsedBirthday = new Date(`${birthday}T00:00:00Z`);
+
+    if (
+        Number.isNaN(parsedBirthday.getTime()) ||
+        parsedBirthday.toISOString().slice(0, 10) !== birthday ||
+        birthday > new Date().toISOString().slice(0, 10)
+    ) {
+        return res.status(400).json({
+            success: false,
+            message: "Please provide a valid birthday."
+        });
+    }
+
+    try {
+        const existingUser = await pool.query(
+            "SELECT id FROM users WHERE mobile_number = $1",
+            [mobileNumber]
+        );
+
+        if (existingUser.rows.length > 0) {
+            return res.status(409).json({
+                success: false,
+                message: "An account already exists for this mobile number."
+            });
+        }
+
+        // Check the existing cooldown before replacing a pending code.
+        const existingOtp = await pool.query(
+            `SELECT last_sent_at
+             FROM registration_otps
+             WHERE mobile_number = $1`,
+            [mobileNumber]
+        );
+
+        if (existingOtp.rows.length > 0) {
+            const lastSentAt = new Date(existingOtp.rows[0].last_sent_at);
+            const secondsSinceLastSend =
+                (Date.now() - lastSentAt.getTime()) / 1000;
+
+            if (secondsSinceLastSend < 60) {
+                return res.status(429).json({
+                    success: false,
+                    message: "Please wait before requesting another code."
+                });
+            }
+        }
+
+        const otp = generateOtp();
+        const otpHash = hashOtp(mobileNumber, otp);
+
+        // Save the pending registration before sending the SMS.
+        await pool.query(
+            `INSERT INTO registration_otps
+                (mobile_number, first_name, last_name, birthday,
+                 otp_hash, expires_at, attempts, last_sent_at)
+             VALUES (
+                 $1, $2, $3, $4, $5,
+                 NOW() + INTERVAL '60 seconds', 0, NOW()
+             )
+             ON CONFLICT (mobile_number) DO UPDATE SET
+                 first_name = EXCLUDED.first_name,
+                 last_name = EXCLUDED.last_name,
+                 birthday = EXCLUDED.birthday,
+                 otp_hash = EXCLUDED.otp_hash,
+                 expires_at = EXCLUDED.expires_at,
+                 attempts = 0,
+                 last_sent_at = NOW()`,
+            [
+                mobileNumber,
+                firstName.trim(),
+                lastName.trim(),
+                birthday,
+                otpHash
+            ]
+        );
+
+        try {
+            await sendOtpSms(mobileNumber, otp);
+        } catch (smsError) {
+            console.error("SMS delivery failed:", smsError.message);
+
+            return res.status(502).json({
+                success: false,
+                message: "The verification SMS could not be sent. Please try again later."
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Verification code sent. It expires in 60 seconds."
+        });
+    } catch (error) {
+        console.error("Send OTP error:", error.message);
+
+        return res.status(500).json({
+            success: false,
+            message: "Could not request a verification code. Please try again."
+        });
+    }
+});
+
+// Verify the OTP and create the account only after successful verification.
+app.post("/api/auth/verify-otp", async (req, res) => {
+    const { mobileNumber, otp, passcode } = req.body;
+
+    if (
+        typeof mobileNumber !== "string" ||
+        !/^09\d{9}$/.test(mobileNumber) ||
+        typeof otp !== "string" ||
+        !/^\d{5}$/.test(otp)
+    ) {
+        return res.status(400).json({
+            success: false,
+            message: "Enter a valid mobile number and 5-digit verification code."
+        });
+    }
+
+    if (
+        typeof passcode !== "string" ||
+        !/^\d{5}$/.test(passcode)
+    ) {
+        return res.status(400).json({
+            success: false,
+            message: "Passcode must be exactly 5 digits."
+        });
+    }
+
+    try {
+        const result = await pool.query(
+            `SELECT first_name, last_name, birthday, otp_hash,
+                    expires_at, attempts
+             FROM registration_otps
+             WHERE mobile_number = $1`,
+            [mobileNumber]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(400).json({
+                success: false,
+                message: "No pending verification was found. Please request a new code."
+            });
+        }
+
+        const pending = result.rows[0];
+
+        if (pending.attempts >= 5) {
+            await pool.query(
+                "DELETE FROM registration_otps WHERE mobile_number = $1",
+                [mobileNumber]
+            );
+
+            return res.status(429).json({
+                success: false,
+                message: "Too many attempts. Please request a new code."
+            });
+        }
+
+        if (new Date(pending.expires_at).getTime() <= Date.now()) {
+            await pool.query(
+                "DELETE FROM registration_otps WHERE mobile_number = $1",
+                [mobileNumber]
+            );
+
+            return res.status(400).json({
+                success: false,
+                message: "Your code has expired. Please request a new one."
+            });
+        }
+
+        const expectedHash = Buffer.from(pending.otp_hash, "hex");
+        const submittedHash = Buffer.from(
+            hashOtp(mobileNumber, otp),
+            "hex"
+        );
+
+        if (
+            expectedHash.length !== submittedHash.length ||
+            !crypto.timingSafeEqual(expectedHash, submittedHash)
+        ) {
+            const updated = await pool.query(
+                `UPDATE registration_otps
+                 SET attempts = attempts + 1
+                 WHERE mobile_number = $1
+                   AND attempts < 5
+                 RETURNING attempts`,
+                [mobileNumber]
+            );
+
+            const attemptsLeft = Math.max(
+                0,
+                5 - (updated.rows[0]?.attempts ?? 5)
+            );
+
+            return res.status(400).json({
+                success: false,
+                message: `Incorrect code. Attempts remaining: ${attemptsLeft}.`
+            });
+        }
+
+        const passcodeHash = await hashPasscode(passcode);
+        const client = await pool.connect();
+
+        try {
+            await client.query("BEGIN");
+
+            const locked = await client.query(
+                `SELECT mobile_number
+                 FROM registration_otps
+                 WHERE mobile_number = $1
+                   AND otp_hash = $2
+                   AND expires_at > NOW()
+                   AND attempts < 5
+                 FOR UPDATE`,
+                [mobileNumber, pending.otp_hash]
+            );
+
+            if (locked.rows.length === 0) {
+                await client.query("ROLLBACK");
+
+                return res.status(400).json({
+                    success: false,
+                    message: "The code is no longer valid. Please request a new one."
+                });
+            }
+
+            // Store the securely hashed passcode.
+            await client.query(
+                `INSERT INTO users
+                    (first_name, last_name, birthday, mobile_number,
+                     is_mobile_verified, passcode_hash)
+                 VALUES ($1, $2, $3, $4, TRUE, $5)`,
+                [
+                    pending.first_name,
+                    pending.last_name,
+                    pending.birthday,
+                    mobileNumber,
+                    passcodeHash
+                ]
+            );
+
+            await client.query(
+                "DELETE FROM registration_otps WHERE mobile_number = $1",
+                [mobileNumber]
+            );
+
+            await client.query("COMMIT");
+
+            return res.status(201).json({
+                success: true,
+                message: "Mobile number verified and account created."
+            });
+        } catch (error) {
+            await client.query("ROLLBACK");
+
+            if (error.code === "23505") {
+                return res.status(409).json({
+                    success: false,
+                    message: "An account already exists for this mobile number."
+                });
+            }
+
+            throw error;
+        } finally {
+            client.release();
+        }
+    } catch (error) {
+        console.error("OTP verification error:", error.message);
+
+        return res.status(500).json({
+            success: false,
+            message: "Verification failed due to a server error. Please try again."
+        });
+    }
+});
+
+// Register a user in PostgreSQL.
+app.post("/api/auth/register", (req, res) => {
+    return res.status(403).json({
+        success: false,
+        message: "Please verify your mobile number before registering."
+    });
+});
+
+// Verify a user's mobile number and five-digit passcode.
+app.post("/api/auth/login", async (req, res) => {
+    const { mobileNumber, passcode } = req.body;
+
+    if (
+        typeof mobileNumber !== "string" ||
+        !/^09\d{9}$/.test(mobileNumber) ||
+        typeof passcode !== "string" ||
+        !/^\d{5}$/.test(passcode)
+    ) {
+        return res.status(400).json({
+            success: false,
+            message: "Enter a valid mobile number and five-digit passcode."
+        });
+    }
+
+    try {
+        const result = await pool.query(
+            `SELECT id, passcode_hash
+             FROM users
+             WHERE mobile_number = $1
+               AND is_mobile_verified = TRUE
+               AND account_status = 'active'
+             LIMIT 1`,
+            [mobileNumber]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid mobile number or passcode."
+            });
+        }
+
+        const storedHash = result.rows[0].passcode_hash;
+
+        if (typeof storedHash !== "string") {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid mobile number or passcode."
+            });
+        }
+
+        const [saltHex, hashHex] = storedHash.split(":");
+
+        if (
+            !saltHex ||
+            !hashHex ||
+            !/^[a-f0-9]{32}$/i.test(saltHex) ||
+            !/^[a-f0-9]{128}$/i.test(hashHex)
+        ) {
+            throw new Error("Stored passcode hash has an invalid format.");
+        }
+
+        const salt = Buffer.from(saltHex, "hex");
+        const expectedHash = Buffer.from(hashHex, "hex");
+
+        crypto.scrypt(passcode, salt, 64, (error, derivedKey) => {
+            if (error) {
+                console.error("Passcode verification failed:", error.message);
+
+                return res.status(500).json({
+                    success: false,
+                    message: "Unable to sign in right now. Please try again."
+                });
+            }
+
+            if (
+                expectedHash.length !== derivedKey.length ||
+                !crypto.timingSafeEqual(expectedHash, derivedKey)
+            ) {
+                return res.status(401).json({
+                    success: false,
+                    message: "Invalid mobile number or passcode."
+                });
+            }
+
+            return res.status(200).json({
+                success: true,
+                message: "Login successful."
+            });
+        });
+    } catch (error) {
+        console.error("Login error:", error.message);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to sign in right now. Please try again."
+        });
+    }
+});
+
+// Update a registered account's profile after verifying its current five-digit passcode.
+app.patch("/api/account/profile", async (req, res) => {
+    const { mobileNumber, firstName, lastName, newMobileNumber } = req.body;
+
+    if (
+        typeof mobileNumber !== "string" || !/^09\d{9}$/.test(mobileNumber) ||
+        typeof firstName !== "string" || !firstName.trim() || firstName.trim().length > 100 ||
+        typeof lastName !== "string" || !lastName.trim() || lastName.trim().length > 100 ||
+        typeof newMobileNumber !== "string" || !/^09\d{9}$/.test(newMobileNumber)
+    ) {
+        return res.status(400).json({ success: false, message: "Enter valid account details and an 11-digit contact number." });
+    }
+
+    try {
+        const account = await pool.query(
+            `SELECT id FROM users
+             WHERE mobile_number = $1
+               AND is_mobile_verified = TRUE
+               AND account_status = 'active'
+             LIMIT 1`,
+            [mobileNumber]
+        );
+
+        if (!account.rows.length) {
+            return res.status(404).json({ success: false, message: "Account could not be found." });
+        }
+
+        const updated = await pool.query(
+            `UPDATE users
+             SET first_name = $1, last_name = $2, mobile_number = $3
+             WHERE id = $4
+             RETURNING first_name, last_name, mobile_number`,
+            [firstName.trim(), lastName.trim(), newMobileNumber, account.rows[0].id]
+        );
+
+        return res.json({ success: true, message: "Profile updated successfully.", profile: updated.rows[0] });
+    } catch (error) {
+        if (error.code === "23505") {
+            return res.status(409).json({ success: false, message: "That contact number is already registered." });
+        }
+        console.error("Profile update failed:", error.message);
+        return res.status(500).json({ success: false, message: "Unable to update the profile right now." });
+    }
+});
+
+// Change a registered account's five-digit passcode after checking the current one.
+app.patch("/api/account/passcode", async (req, res) => {
+    const { mobileNumber, currentPasscode, newPasscode } = req.body;
+
+    if (
+        typeof mobileNumber !== "string" || !/^09\d{9}$/.test(mobileNumber) ||
+        typeof currentPasscode !== "string" || !/^\d{5}$/.test(currentPasscode) ||
+        typeof newPasscode !== "string" || !/^\d{5}$/.test(newPasscode)
+    ) {
+        return res.status(400).json({ success: false, message: "Enter a valid registered number and five-digit passcodes." });
+    }
+
+    try {
+        const account = await pool.query(
+            `SELECT id, passcode_hash FROM users
+             WHERE mobile_number = $1
+               AND is_mobile_verified = TRUE
+               AND account_status = 'active'
+             LIMIT 1`,
+            [mobileNumber]
+        );
+
+        if (!account.rows.length || !(await verifyPasscode(currentPasscode, account.rows[0].passcode_hash))) {
+            return res.status(401).json({ success: false, message: "Invalid registered number or current passcode." });
+        }
+
+        const passcodeHash = await hashPasscode(newPasscode);
+        await pool.query("UPDATE users SET passcode_hash = $1 WHERE id = $2", [passcodeHash, account.rows[0].id]);
+
+        return res.json({ success: true, message: "Passcode updated successfully." });
+    } catch (error) {
+        console.error("Passcode update failed:", error.message);
+        return res.status(500).json({ success: false, message: "Unable to update the passcode right now." });
+    }
+});
+
+// Create a report and save its attachments in PostgreSQL.
+app.post("/api/reports", upload.array("attachments", 5), async (req, res) => {
+    const {
+        name,
+        contact,
+        followup,
+        reportType,
+        category,
+        categoryOther,
+        description,
+        address,
+        barangay
+    } = req.body;
+
+    if (
+        typeof reportType !== "string" || !reportType.trim() ||
+        typeof category !== "string" || !category.trim() ||
+        typeof description !== "string" || !description.trim()
+    ) {
+        return res.status(400).json({
+            success: false,
+            message: "Please complete the required report fields."
+        });
+    }
+
+    const optionalFields = [
+        ["name", name, 150],
+        ["contact", contact, 30],
+        ["followup", followup, 30],
+        ["categoryOther", categoryOther, 150],
+        ["address", address, 10000],
+        ["barangay", barangay, 150]
+    ];
+
+    for (const [field, value, maxLength] of optionalFields) {
+        if (
+            value !== undefined &&
+            (typeof value !== "string" || value.length > maxLength)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: `The ${field} field is invalid or too long.`
+            });
+        }
+    }
+
+    if (
+        reportType.length > 50 ||
+        category.length > 100 ||
+        description.length > 20000
+    ) {
+        return res.status(400).json({
+            success: false,
+            message: "One or more report fields are too long."
+        });
+    }
+
+    const files = req.files || [];
+
+    const allowedMimeTypes = new Set([
+        "image/jpeg", "image/png", "image/gif", "image/webp",
+        "video/mp4", "video/webm", "video/quicktime",
+        "application/pdf",
+        "application/msword",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.ms-excel",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.ms-powerpoint",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "text/plain", "text/csv",
+        "application/zip", "application/x-zip-compressed"
+    ]);
+
+    for (const file of files) {
+        if (!allowedMimeTypes.has(file.mimetype)) {
+            return res.status(400).json({
+                success: false,
+                message: `The file type of "${file.originalname}" is not supported.`
+            });
+        }
+    }
+
+    const client = await pool.connect();
+
+    try {
+        await ensureCommunicationTables();
+        await client.query("BEGIN");
+
+        const year = new Date().getFullYear();
+        const reference =
+            `CN-${year}-${crypto.randomBytes(5).toString("hex").toUpperCase()}`;
+
+        const reportResult = await client.query(
+            `INSERT INTO public.reports (
+                reference, name, contact, followup,
+                report_type, category, category_other,
+                description, address, barangay
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+            RETURNING id, reference, status, created_at`,
+            [
+                reference,
+                name?.trim() || null,
+                contact?.trim() || null,
+                followup?.trim() || null,
+                reportType.trim(),
+                category.trim(),
+                categoryOther?.trim() || null,
+                description.trim(),
+                address?.trim() || null,
+                barangay?.trim() || null
+            ]
+        );
+
+        const report = reportResult.rows[0];
+
+        const attachmentRecords = [];
+        for (const file of files) {
+            const attachmentResult = await client.query(
+                `INSERT INTO public.report_attachments (
+                    report_id, original_name, mime_type,
+                    file_size, file_data
+                )
+                VALUES ($1, $2, $3, $4, $5)
+                RETURNING id`,
+                [
+                    report.id,
+                    file.originalname,
+                    file.mimetype,
+                    file.size,
+                    file.buffer
+                ]
+            );
+            attachmentRecords.push({
+                id: attachmentResult.rows[0].id,
+                name: file.originalname,
+                type: file.mimetype,
+                size: file.size
+            });
+        }
+
+        const receivedMessage = `Your report ${report.reference} has been received. Our team will respond shortly.`;
+        await client.query(
+            `INSERT INTO public.report_chat_messages (report_id, sender, message_text, attachments, status)
+             VALUES ($1, 'system', $2, $3::jsonb, 'Received')`,
+            [report.id, receivedMessage, JSON.stringify(attachmentRecords)]
+        );
+        await client.query(
+            `INSERT INTO public.report_notifications (report_id, title, message, status)
+             VALUES ($1, 'Report Received', $2, 'Received')`,
+            [report.id, receivedMessage]
+        );
+
+        await client.query("COMMIT");
+
+        return res.status(201).json({
+            success: true,
+            message: "Report submitted successfully.",
+            report: {
+                ...report,
+                attachments: attachmentRecords
+            }
+        });
+    } catch (error) {
+        await client.query("ROLLBACK");
+        console.error("Report submission failed:", error.message);
+
+        return res.status(500).json({
+            success: false,
+            message: "The report could not be saved. Please try again."
+        });
+    } finally {
+        client.release();
+    }
+});
+
+// Retrieve all reports and their attachment details from PostgreSQL.
+app.get("/api/reports", async (req, res) => {
+    try {
+        await advanceReportStatuses();
+        const result = await pool.query(`
+            SELECT
+                r.id,
+                r.reference,
+                r.name,
+                r.contact,
+                r.followup,
+                r.report_type AS "reportType",
+                r.category,
+                r.category_other AS "categoryOther",
+                r.description,
+                r.address,
+                r.barangay,
+                r.status,
+                r.created_at AS timestamp,
+                COALESCE(cs.is_hidden, FALSE) AS "chatHidden",
+                COALESCE(
+                    json_agg(
+                        json_build_object(
+                            'id', a.id,
+                            'name', a.original_name,
+                            'type', a.mime_type,
+                            'size', a.file_size
+                        )
+                    ) FILTER (WHERE a.id IS NOT NULL),
+                    '[]'
+                ) AS media
+            FROM public.reports r
+            LEFT JOIN public.report_attachments a
+                ON a.report_id = r.id
+            LEFT JOIN public.report_chat_state cs ON cs.report_id = r.id
+            GROUP BY r.id
+            ORDER BY r.created_at DESC
+        `);
+
+        return res.json({
+            success: true,
+            reports: result.rows
+        });
+    } catch (error) {
+        logDatabaseError("Get reports error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to retrieve reports."
+        });
+    }
+});
+
+// Chat, notification, and attachment records are persisted with their report in PostgreSQL.
+app.get("/api/reports/:id/messages", async (req, res) => {
+    const reportId = Number(req.params.id);
+    if (!Number.isInteger(reportId) || reportId <= 0) return res.status(400).json({ success: false, message: "Invalid report ID." });
+    try {
+        await advanceReportStatuses();
+        const exists = await pool.query("SELECT id FROM public.reports WHERE id = $1", [reportId]);
+        if (!exists.rowCount) return res.status(404).json({ success: false, message: "Report not found." });
+        const result = await pool.query(`SELECT id, report_id AS "reportId", sender, message_text AS text, attachments, status, created_at AS time FROM public.report_chat_messages WHERE report_id = $1 ORDER BY created_at, id`, [reportId]);
+        res.json({ success: true, messages: result.rows });
+    } catch (error) {
+        console.error("Get chat messages failed:", error.message);
+        res.status(500).json({ success: false, message: "Unable to retrieve chat messages." });
+    }
+});
+
+app.post("/api/reports/:id/messages", async (req, res) => {
+    const reportId = Number(req.params.id);
+    const text = typeof req.body.text === "string" ? req.body.text.trim() : "";
+    if (!Number.isInteger(reportId) || reportId <= 0 || !text || text.length > 5000) return res.status(400).json({ success: false, message: "Enter a message up to 5,000 characters." });
+    try {
+        const inserted = await pool.query(`INSERT INTO public.report_chat_messages (report_id, sender, message_text) SELECT id, 'user', $2 FROM public.reports WHERE id = $1 RETURNING id, report_id AS "reportId", sender, message_text AS text, attachments, created_at AS time`, [reportId, text]);
+        if (!inserted.rowCount) return res.status(404).json({ success: false, message: "Report not found." });
+        res.status(201).json({ success: true, message: inserted.rows[0] });
+    } catch (error) {
+        console.error("Save chat message failed:", error.message);
+        res.status(500).json({ success: false, message: "Unable to save your message." });
+    }
+});
+
+app.delete("/api/reports/:id/messages", async (req, res) => {
+    const reportId = Number(req.params.id);
+    if (!Number.isInteger(reportId) || reportId <= 0) return res.status(400).json({ success: false, message: "Invalid report ID." });
+    try {
+        const client = await pool.connect();
+        try {
+            await client.query("BEGIN");
+            const exists = await client.query("SELECT id FROM public.reports WHERE id = $1", [reportId]);
+            if (!exists.rowCount) { await client.query("ROLLBACK"); return res.status(404).json({ success: false, message: "Report not found." }); }
+            await client.query("DELETE FROM public.report_chat_messages WHERE report_id = $1", [reportId]);
+            await client.query("INSERT INTO public.report_chat_state(report_id, is_hidden) VALUES ($1, TRUE) ON CONFLICT(report_id) DO UPDATE SET is_hidden = TRUE", [reportId]);
+            await client.query("COMMIT");
+            res.json({ success: true });
+        } catch (error) { await client.query("ROLLBACK"); throw error; }
+        finally { client.release(); }
+    } catch (error) {
+        console.error("Delete chat failed:", error.message);
+        res.status(500).json({ success: false, message: "Unable to delete this chat." });
+    }
+});
+
+app.get("/api/notifications", async (req, res) => {
+    try {
+        await advanceReportStatuses();
+        const result = await pool.query(`SELECT id, report_id AS "reportId", title, message, status, is_read AS read, created_at AS time FROM public.report_notifications ORDER BY created_at DESC, id DESC`);
+        res.json({ success: true, notifications: result.rows });
+    } catch (error) {
+        console.error("Get notifications failed:", error.message);
+        res.status(500).json({ success: false, message: "Unable to retrieve notifications." });
+    }
+});
+
+app.patch("/api/notifications/:id/read", async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ success: false, message: "Invalid notification ID." });
+    try {
+        const result = await pool.query("UPDATE public.report_notifications SET is_read = TRUE WHERE id = $1 RETURNING id", [id]);
+        if (!result.rowCount) return res.status(404).json({ success: false, message: "Notification not found." });
+        res.json({ success: true });
+    } catch (error) {
+        console.error("Mark notification read failed:", error.message);
+        res.status(500).json({ success: false, message: "Unable to update the notification." });
+    }
+});
+
+app.get("/api/attachments/:id", async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) return res.sendStatus(400);
+    try {
+        const result = await pool.query("SELECT original_name, mime_type, file_data FROM public.report_attachments WHERE id = $1", [id]);
+        if (!result.rowCount) return res.sendStatus(404);
+        const file = result.rows[0];
+        res.type(file.mime_type).set("Content-Disposition", `inline; filename*=UTF-8''${encodeURIComponent(file.original_name)}`).send(file.file_data);
+    } catch (error) {
+        console.error("Get attachment failed:", error.message);
+        res.sendStatus(500);
+    }
+});
+
+// Update report details only while it remains Received (first 35 seconds).
+app.patch("/api/reports/:id", async (req, res) => {
+    const reportId = Number(req.params.id);
+    const {
+        name, contact, followup, reportType, category,
+        categoryOther, description, address, barangay
+    } = req.body;
+
+    if (!Number.isInteger(reportId) || reportId <= 0) {
+        return res.status(400).json({ success: false, message: "Invalid report ID." });
+    }
+    if (
+        typeof reportType !== "string" || !reportType.trim() || reportType.length > 50 ||
+        typeof category !== "string" || !category.trim() || category.length > 100 ||
+        typeof description !== "string" || !description.trim() || description.length > 20000
+    ) {
+        return res.status(400).json({ success: false, message: "Complete the required complaint details." });
+    }
+
+    const optionalFields = [
+        ["name", name, 150], ["contact", contact, 30], ["followup", followup, 30],
+        ["categoryOther", categoryOther, 150], ["address", address, 10000], ["barangay", barangay, 150]
+    ];
+    for (const [field, value, maxLength] of optionalFields) {
+        if (typeof value !== "string" || value.length > maxLength) {
+            return res.status(400).json({ success: false, message: `The ${field} field is invalid or too long.` });
+        }
+    }
+
+    try {
+        const updated = await pool.query(
+            `UPDATE public.reports
+             SET name = $1, contact = $2, followup = $3, report_type = $4,
+                 category = $5, category_other = $6, description = $7,
+                 address = $8, barangay = $9
+             WHERE id = $10
+               AND status = 'Received'
+               AND created_at > NOW() - INTERVAL '35 seconds'
+             RETURNING id, status`,
+            [
+                name.trim() || null, contact.trim() || null, followup.trim() || null,
+                reportType.trim(), category.trim(), categoryOther.trim() || null,
+                description.trim(), address.trim() || null, barangay.trim() || null,
+                reportId
+            ]
+        );
+
+        if (updated.rowCount === 0) {
+            const existing = await pool.query("SELECT id FROM public.reports WHERE id = $1", [reportId]);
+            if (existing.rowCount === 0) {
+                return res.status(404).json({ success: false, message: "Report not found." });
+            }
+            return res.status(409).json({ success: false, message: "This complaint can only be edited while its status is Received." });
+        }
+
+        await pool.query(
+            `INSERT INTO public.report_chat_messages (report_id, sender, message_text)
+             VALUES ($1, 'system', 'Complaint details were updated.')`,
+            [reportId]
+        );
+
+        return res.json({ success: true, message: "Complaint updated successfully." });
+    } catch (error) {
+        console.error("Report update failed:", error.message);
+        return res.status(500).json({ success: false, message: "Unable to update the complaint." });
+    }
+});
+
+// Delete a report from PostgreSQL.
+// Its attachment records are also deleted through ON DELETE CASCADE.
+app.delete("/api/reports/:id", async (req, res) => {
+    try {
+        const reportId = Number(req.params.id);
+
+        if (!Number.isInteger(reportId) || reportId <= 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid report ID."
+            });
+        }
+
+        const result = await pool.query(
+            `DELETE FROM public.reports
+             WHERE id = $1
+             RETURNING id`,
+            [reportId]
+        );
+
+        if (result.rowCount === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "Report not found."
+            });
+        }
+
+        return res.json({
+            success: true,
+            message: "Report deleted successfully."
+        });
+    } catch (error) {
+        console.error("Delete report error:", error.message);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to delete report."
+        });
+    }
+});
+
+// Handle malformed JSON request bodies.
+app.use((err, req, res, next) => {
+    if (
+        err instanceof SyntaxError &&
+        err.status === 400 &&
+        "body" in err
+    ) {
+        return res.status(400).json({
+            success: false,
+            message: "Invalid JSON format. Please check your request body."
+        });
+    }
+
+    next(err);
+});
+
+// Start the server.
+app.listen(PORT, () => {
+    console.log(`Sagip Lokal backend running at http://localhost:${PORT}`);
+});
+
+// Close the database connection pool when needed.
+process.on("SIGINT", async () => {
+    await pool.end();
+    process.exit(0);
+});

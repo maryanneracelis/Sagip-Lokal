@@ -1,0 +1,53 @@
+registerView(17734, String.raw`
+<div class="bg-[rgba(20,18,18,0.58)] content-stretch flex items-center justify-center relative size-full" data-node-id="3257:17734" data-name="Dispatcher profile · centered overlay · Dark">
+      <div class="bg-[#2e2b2b] border border-[#4d4745] border-solid content-stretch flex flex-col gap-[17px] h-[357px] items-start overflow-clip px-[24px] py-[22px] relative rounded-[18px] shrink-0 w-[368px]" data-node-id="3257:17735" data-name="Dispatcher profile · centered overlay card">
+        <div class="content-stretch flex h-[32px] items-center justify-between overflow-clip relative shrink-0 w-[320px]" data-node-id="3257:17736" data-name="Dispatcher profile heading">
+          <p class="[word-break:break-word] font-['Google_Sans_Flex:Bold'] font-bold leading-[normal] not-italic relative shrink-0 text-[#f0e8e0] text-[21px] whitespace-nowrap" data-node-id="3257:17737" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">
+            Dispatcher profile
+          </p>
+          <button class="bg-[#33302e] content-stretch cursor-pointer flex items-center justify-center overflow-clip relative rounded-[15px] shrink-0 size-[30px]" data-node-id="3257:17738" data-name="Close dispatcher profile">
+            <p class="[word-break:break-word] font-['Google_Sans_Flex:Regular'] font-normal leading-[normal] not-italic relative shrink-0 text-[#f0e8e0] text-[19px] text-left whitespace-nowrap" data-node-id="3257:17739" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">
+              ×
+            </p>
+          </button>
+        </div>
+        <div class="[word-break:break-word] content-stretch flex flex-col gap-[15px] items-start leading-[normal] not-italic overflow-clip relative shrink-0 text-[#bdb2a8] w-[320px] whitespace-nowrap" data-node-id="3257:17740" data-name="Selected dispatcher profile">
+          <div class="content-stretch flex flex-col gap-[5px] items-start overflow-clip relative shrink-0 w-[320px]" data-node-id="3257:17741" data-name="Profile field · name">
+            <p class="font-['Google_Sans_Flex:SemiBold'] font-semibold relative shrink-0 text-[12.5px]" data-node-id="3257:17742" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">
+              FULL NAME
+            </p>
+            <p class="font-['Google_Sans_Flex:Medium'] font-medium relative shrink-0 text-[15px]" data-node-id="3257:17743" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">
+              
+            </p>
+          </div>
+          <div class="content-stretch flex flex-col gap-[5px] items-start overflow-clip relative shrink-0 w-[320px]" data-node-id="3257:17744" data-name="Profile field · email">
+            <p class="font-['Google_Sans_Flex:SemiBold'] font-semibold relative shrink-0 text-[12.5px]" data-node-id="3257:17745" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">
+              OFFICIAL EMAIL
+            </p>
+            <p class="font-['Google_Sans_Flex:Medium'] font-medium relative shrink-0 text-[15px]" data-node-id="3257:17746" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">
+              
+            </p>
+          </div>
+          <div class="content-stretch flex flex-col gap-[5px] items-start overflow-clip relative shrink-0 w-[320px]" data-node-id="3257:17747" data-name="Profile field · role">
+            <p class="font-['Google_Sans_Flex:SemiBold'] font-semibold relative shrink-0 text-[12.5px]" data-node-id="3257:17748" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">
+              ROLE
+            </p>
+            <p class="font-['Google_Sans_Flex:Medium'] font-medium relative shrink-0 text-[15px]" data-node-id="3257:17749" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100"></p>
+          </div>
+          <div class="content-stretch flex flex-col gap-[5px] items-start overflow-clip relative shrink-0 w-[320px]" data-node-id="3257:17750" data-name="Profile field · status">
+            <p class="font-['Google_Sans_Flex:SemiBold'] font-semibold relative shrink-0 text-[12.5px]" data-node-id="3257:17751" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">
+              STATUS
+            </p>
+            <p class="font-['Google_Sans_Flex:Medium'] font-medium relative shrink-0 text-[15px]" data-node-id="3257:17752" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">
+              
+            </p>
+          </div>
+        </div>
+        <button class="bg-[#33302e] content-stretch cursor-pointer flex h-[40px] items-center justify-center overflow-clip relative rounded-[10px] shrink-0 w-[320px]" data-node-id="3257:17753" data-name="Close dispatcher profile action">
+          <p class="[word-break:break-word] font-['Google_Sans_Flex:SemiBold'] font-semibold leading-[normal] not-italic relative shrink-0 text-[#bdb2a8] text-[14px] text-left whitespace-nowrap" data-node-id="3257:17754" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">
+            Close
+          </p>
+        </button>
+      </div>
+    </div>
+`)

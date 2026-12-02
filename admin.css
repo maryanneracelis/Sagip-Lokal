@@ -1,0 +1,912 @@
+@font-face{font-family:'Google Sans Flex';src:url('assets/fonts/GoogleSansFlex.ttf') format('truetype');font-weight:100 1000;font-style:normal;font-display:swap}
+*{box-sizing:border-box;border:0 solid;margin:0;padding:0}body{background:#211e1e;font-family:'Google Sans Flex',Arial,sans-serif;overflow:hidden}button,a,input{font:inherit;color:inherit;background:transparent}a,button,[role=button]{cursor:pointer}#desktop{width:1440px;height:1024px;overflow:hidden;transform-origin:top left}dialog{position:fixed;inset:0;margin:auto;background:transparent;overflow:auto;max-width:100vw;max-height:100vh}dialog::backdrop{background:#0008}dialog>div{min-width:196px}input.editor{position:absolute;inset:0;width:100%;height:100%;padding:0 32px;outline-offset:-3px;border-radius:inherit}input.editor::placeholder{color:inherit;opacity:1}
+[class~="content-stretch"]{align-content:stretch}
+[class~="flex"]{display:flex}
+[class~="items-start"]{align-items:flex-start}
+[class~="relative"]{position:relative}
+[class~="size-full"]{width:100%;height:100%}
+[class~="bg-[#191716]"]{background-color:#191716}
+[class~="border"]{border-width:1px}
+[class~="border-[rgba(52,46,42,0)]"]{border-color:rgba(52,46,42,0)}
+[class~="border-solid"]{border-style:solid}
+[class~="flex-col"]{flex-direction:column}
+[class~="gap-[20px]"]{gap:20px}
+[class~="h-[1025px]"]{height:1025px}
+[class~="items-center"]{align-items:center}
+[class~="pb-[18px]"]{padding-bottom:18px}
+[class~="pt-[20px]"]{padding-top:20px}
+[class~="px-[11px]"]{padding-inline:11px}
+[class~="shrink-0"]{flex-shrink:0}
+[class~="h-[44px]"]{height:44px}
+[class~="justify-center"]{justify-content:center}
+[class~="overflow-clip"]{overflow:clip}
+[class~="w-[50px]"]{width:50px}
+[class~="size-[42px]"]{width:42px;height:42px}
+[class~="absolute"]{position:absolute}
+[class~="inset-0"]{inset:0}
+[class~="max-w-none"]{max-width:none}
+[class~="object-cover"]{object-fit:cover}
+[class~="pointer-events-none"]{pointer-events:none}
+[class~="cursor-pointer"]{cursor:pointer}
+[class~="gap-[8px]"]{gap:8px}
+[class~="block"]{display:block}
+[class~="rounded-[12px]"]{border-radius:12px}
+[class~="left-[14px]"]{left:14px}
+[class~="size-[22px]"]{width:22px;height:22px}
+[class~="top-[11px]"]{top:11px}
+[class~="bg-[#c31a26]"]{background-color:#c31a26}
+[class~="flex-[1_0_0]"]{flex:1 0 0}
+[class~="min-h-px"]{min-height:1px}
+[class~="w-full"]{width:100%}
+[class~="h-[42px]"]{height:42px}
+[class~="size-[30px]"]{width:30px;height:30px}
+[class~="h-full"]{height:100%}
+[class~="min-w-px"]{min-width:1px}
+[class~="p-[30px]"]{padding:30px}
+[class~="justify-between"]{justify-content:space-between}
+[class~="[word-break:break-word]"]{word-break:break-word}
+[class~="font-['Google_Sans_Flex:Bold']"]{font-family:'Google Sans Flex',Arial,sans-serif}
+[class~="font-bold"]{font-weight:700}
+[class~="h-[40px]"]{height:40px}
+[class~="leading-[normal]"]{line-height:normal}
+[class~="not-italic"]{font-style:normal}
+[class~="text-[30px]"]{font-size:30px}
+[class~="text-white"]{color:white}
+[class~="w-[250px]"]{width:250px}
+[class~="gap-[37.5px]"]{gap:37.5px}
+[class~="px-[14px]"]{padding-inline:14px}
+[class~="py-[10px]"]{padding-block:10px}
+[class~="rounded-[8px]"]{border-radius:8px}
+[class~="font-['Google_Sans_Flex:SemiBold']"]{font-family:'Google Sans Flex',Arial,sans-serif}
+[class~="font-semibold"]{font-weight:600}
+[class~="text-[14.5px]"]{font-size:14.5px}
+[class~="text-left"]{text-align:left}
+[class~="whitespace-pre"]{white-space:pre}
+[class~="h-[34px]"]{height:34px}
+[class~="w-[127px]"]{width:127px}
+[class~="font-['Google_Sans_Flex:Medium']"]{font-family:'Google Sans Flex',Arial,sans-serif}
+[class~="font-medium"]{font-weight:500}
+[class~="text-[#f2eeea]"]{color:#f2eeea}
+[class~="text-[12px]"]{font-size:12px}
+[class~="whitespace-nowrap"]{white-space:nowrap}
+[class~="h-[24px]"]{height:24px}
+[class~="w-[46px]"]{width:46px}
+[class~="bg-[#242121]"]{background-color:#242121}
+[class~="border-[#4f4a47]"]{border-color:#4f4a47}
+[class~="border-[1.15px]"]{border-width:1.15px}
+[class~="rounded-[23px]"]{border-radius:23px}
+[class~="left-[23px]"]{left:23px}
+[class~="right-[23px]"]{right:23px}
+[class~="top-[23px]"]{top:23px}
+[class~="text-[#f0e8e0]"]{color:#f0e8e0}
+[class~="text-[22px]"]{font-size:22px}
+[class~="bg-[#363333]"]{background-color:#363333}
+[class~="px-[11.5px]"]{padding-inline:11.5px}
+[class~="py-[6.9px]"]{padding-block:6.9px}
+[class~="rounded-[20.7px]"]{border-radius:20.7px}
+[class~="gap-[14px]"]{gap:14px}
+[class~="top-[86.52px]"]{top:86.52px}
+[class~="border-[#514a48]"]{border-color:#514a48}
+[class~="h-[48px]"]{height:48px}
+[class~="rounded-[14px]"]{border-radius:14px}
+[class~="w-[380px]"]{width:380px}
+[class~="left-[17px]"]{left:17px}
+[class~="size-[16px]"]{width:16px;height:16px}
+[class~="top-[15px]"]{top:15px}
+[class~="font-['Google_Sans_Flex:Regular']"]{font-family:'Google Sans Flex',Arial,sans-serif}
+[class~="font-normal"]{font-weight:400}
+[class~="h-[20px]"]{height:20px}
+[class~="left-[57px]"]{left:57px}
+[class~="text-[#b7afab]"]{color:#b7afab}
+[class~="text-[14px]"]{font-size:14px}
+[class~="top-[13px]"]{top:13px}
+[class~="w-[400px]"]{width:400px}
+[class~="gap-[4px]"]{gap:4px}
+[class~="px-[6px]"]{padding-inline:6px}
+[class~="py-[4px]"]{padding-block:4px}
+[class~="rounded-[20px]"]{border-radius:20px}
+[class~="w-[520px]"]{width:520px}
+[class~="bg-black"]{background-color:black}
+[class~="px-[12px]"]{padding-inline:12px}
+[class~="py-[9px]"]{padding-block:9px}
+[class~="rounded-[16px]"]{border-radius:16px}
+[class~="w-[124px]"]{width:124px}
+[class~="text-center"]{text-align:center}
+[class~="w-[100px]"]{width:100px}
+[class~="whitespace-pre-wrap"]{white-space:pre-wrap}
+[class~="text-[#40c785]"]{color:#40c785}
+[class~="text-[#ad4f29]"]{color:#ad4f29}
+[class~="left-[6px]"]{left:6px}
+[class~="top-[4px]"]{top:4px}
+[class~="left-0"]{left:0}
+[class~="rounded-[17px]"]{border-radius:17px}
+[class~="top-0"]{top:0}
+[class~="left-[134px]"]{left:134px}
+[class~="left-[262px]"]{left:262px}
+[class~="left-[390px]"]{left:390px}
+[class~="top-[166.25px]"]{top:166.25px}
+[class~="w-[223.962px]"]{width:223.962px}
+[class~="w-[235.75px]"]{width:235.75px}
+[class~="w-[120.175px]"]{width:120.175px}
+[class~="w-[126.5px]"]{width:126.5px}
+[class~="w-[131.1px]"]{width:131.1px}
+[class~="w-[138px]"]{width:138px}
+[class~="w-[136.563px]"]{width:136.563px}
+[class~="w-[143.75px]"]{width:143.75px}
+[class~="w-[142.025px]"]{width:142.025px}
+[class~="w-[149.5px]"]{width:149.5px}
+[class~="w-[163.875px]"]{width:163.875px}
+[class~="h-[63.365px]"]{height:63.365px}
+[class~="py-[6.555px]"]{padding-block:6.555px}
+[class~="top-[229.77px]"]{top:229.77px}
+[class~="gap-[3.277px]"]{gap:3.277px}
+[class~="text-[16px]"]{font-size:16px}
+[class~="text-[15.5px]"]{font-size:15.5px}
+[class~="h-[43.7px]"]{height:43.7px}
+[class~="border-[1.092px]"]{border-width:1.092px}
+[class~="rounded-[9.832px]"]{border-radius:9.832px}
+[class~="size-[43.7px]"]{width:43.7px;height:43.7px}
+[class~="h-[26.22px]"]{height:26.22px}
+[class~="leading-[0]"]{line-height:0}
+[class~="text-[20px]"]{font-size:20px}
+[class~="w-[30.59px]"]{width:30.59px}
+[class~="h-[1.15px]"]{height:1.15px}
+[class~="top-[324.86px]"]{top:324.86px}
+[class~="top-[357.73px]"]{top:357.73px}
+[class~="top-[452.82px]"]{top:452.82px}
+[class~="top-[485.69px]"]{top:485.69px}
+[class~="top-[580.78px]"]{top:580.78px}
+[class~="top-[613.65px]"]{top:613.65px}
+[class~="top-[708.74px]"]{top:708.74px}
+[class~="top-[741.61px]"]{top:741.61px}
+[class~="gap-[13.8px]"]{gap:13.8px}
+[class~="justify-end"]{justify-content:flex-end}
+[class~="top-[836.85px]"]{top:836.85px}
+[class~="size-px"]{width:1px;height:1px}
+[class~="gap-[3px]"]{gap:3px}
+[class~="p-[4px]"]{padding:4px}
+[class~="opacity-38"]{opacity:0.38}
+[class~="size-[32px]"]{width:32px;height:32px}
+[class~="text-[19px]"]{font-size:19px}
+[class~="w-[74px]"]{width:74px}
+[class~="gap-[12px]"]{gap:12px}
+[class~="h-[906.2px]"]{height:906.2px}
+[class~="rounded-[16.1px]"]{border-radius:16.1px}
+[class~="top-[77.1px]"]{top:77.1px}
+[class~="py-[8px]"]{padding-block:8px}
+[class~="py-[6px]"]{padding-block:6px}
+[class~="w-[120px]"]{width:120px}
+[class~="size-[12px]"]{width:12px;height:12px}
+[class~="h-[46px]"]{height:46px}
+[class~="left-[22.85px]"]{left:22.85px}
+[class~="top-[140.85px]"]{top:140.85px}
+[class~="w-[568px]"]{width:568px}
+[class~="left-[8px]"]{left:8px}
+[class~="top-[6px]"]{top:6px}
+[class~="w-[104px]"]{width:104px}
+[class~="-translate-x-1/2"]{--tx:-50%;translate:var(--tx,0) var(--ty,0)}
+[class~="left-[172px]"]{left:172px}
+[class~="top-[14px]"]{top:14px}
+[class~="left-[284px]"]{left:284px}
+[class~="left-[396px]"]{left:396px}
+[class~="left-[508px]"]{left:508px}
+[class~="left-[120px]"]{left:120px}
+[class~="left-[232px]"]{left:232px}
+[class~="left-[344px]"]{left:344px}
+[class~="left-[456px]"]{left:456px}
+[class~="gap-[13.398px]"]{gap:13.398px}
+[class~="top-[199.3px]"]{top:199.3px}
+[class~="w-[95.458px]"]{width:95.458px}
+[class~="w-[86.25px]"]{width:86.25px}
+[class~="w-[197.28px]"]{width:197.28px}
+[class~="w-[178.25px]"]{width:178.25px}
+[class~="w-[127.277px]"]{width:127.277px}
+[class~="w-[115px]"]{width:115px}
+[class~="w-[120.913px]"]{width:120.913px}
+[class~="w-[109.25px]"]{width:109.25px}
+[class~="w-[133.641px]"]{width:133.641px}
+[class~="w-[120.75px]"]{width:120.75px}
+[class~="h-[67.735px]"]{height:67.735px}
+[class~="top-[247.2px]"]{top:247.2px}
+[class~="w-[81.938px]"]{width:81.938px}
+[class~="w-[169.337px]"]{width:169.337px}
+[class~="h-[41.515px]"]{height:41.515px}
+[class~="gap-[6.555px]"]{gap:6.555px}
+[class~="px-[9.832px]"]{padding-inline:9.832px}
+[class~="rounded-[19.665px]"]{border-radius:19.665px}
+[class~="size-[7.648px]"]{width:7.648px;height:7.648px}
+[class~="text-[#fe8b43]"]{color:#fe8b43}
+[class~="rounded-[17.48px]"]{border-radius:17.48px}
+[class~="top-[331.03px]"]{top:331.03px}
+[class~="top-[348.28px]"]{top:348.28px}
+[class~="w-[89.585px]"]{width:89.585px}
+[class~="w-[54.625px]"]{width:54.625px}
+[class~="text-[#c31a26]"]{color:#c31a26}
+[class~="text-[10.925px]"]{font-size:10.925px}
+[class~="top-[432.12px]"]{top:432.12px}
+[class~="top-[449.37px]"]{top:449.37px}
+[class~="top-[533.2px]"]{top:533.2px}
+[class~="top-[550.45px]"]{top:550.45px}
+[class~="text-[#a64b2a]"]{color:#a64b2a}
+[class~="top-[634.29px]"]{top:634.29px}
+[class~="top-[651.54px]"]{top:651.54px}
+[class~="top-[841.05px]"]{top:841.05px}
+[class~="gap-[16px]"]{gap:16px}
+[class~="p-[24px]"]{padding:24px}
+[class~="content-center"]{align-content:center}
+[class~="flex-wrap"]{flex-wrap:wrap}
+[class~="gap-[8px_13.8px]"]{gap:8px 13.8px}
+[class~="w-[320px]"]{width:320px}
+[class~="rounded-[21px]"]{border-radius:21px}
+[class~="w-[134px]"]{width:134px}
+[class~="left-[140px]"]{left:140px}
+[class~="w-[166px]"]{width:166px}
+[class~="left-[306px]"]{left:306px}
+[class~="w-[168px]"]{width:168px}
+[class~="w-[145px]"]{width:145px}
+[class~="w-[178px]"]{width:178px}
+[class~="w-[184px]"]{width:184px}
+[class~="w-[402px]"]{width:402px}
+[class~="w-[414px]"]{width:414px}
+[class~="w-[190px]"]{width:190px}
+[class~="w-[195.5px]"]{width:195.5px}
+[class~="h-[65.55px]"]{height:65.55px}
+[class~="py-[5.462px]"]{padding-block:5.462px}
+[class~="w-[174.8px]"]{width:174.8px}
+[class~="w-[393.3px]"]{width:393.3px}
+[class~="w-[185.725px]"]{width:185.725px}
+[class~="gap-[18px]"]{gap:18px}
+[class~="bg-[#2e2b2b]"]{background-color:#2e2b2b}
+[class~="gap-[16.1px]"]{gap:16.1px}
+[class~="h-[276px]"]{height:276px}
+[class~="p-[23px]"]{padding:23px}
+[class~="gap-[5.75px]"]{gap:5.75px}
+[class~="px-[13.8px]"]{padding-inline:13.8px}
+[class~="py-[11.5px]"]{padding-block:11.5px}
+[class~="rounded-[9.2px]"]{border-radius:9.2px}
+[class~="gap-[3.45px]"]{gap:3.45px}
+[class~="bg-[#ffe3d1]"]{background-color:#ffe3d1}
+[class~="h-[32px]"]{height:32px}
+[class~="w-[47px]"]{width:47px}
+[class~="text-[#c2331a]"]{color:#c2331a}
+[class~="h-[193.2px]"]{height:193.2px}
+[class~="gap-[6.9px]"]{gap:6.9px}
+[class~="h-[105.8px]"]{height:105.8px}
+[class~="p-[13.8px]"]{padding:13.8px}
+[class~="rounded-[11.5px]"]{border-radius:11.5px}
+[class~="text-[14.95px]"]{font-size:14.95px}
+[class~="gap-[10px]"]{gap:10px}
+[class~="w-[360px]"]{width:360px}
+[class~="w-[392px]"]{width:392px}
+[class~="w-[112px]"]{width:112px}
+[class~="left-[196px]"]{left:196px}
+[class~="top-[12px]"]{top:12px}
+[class~="left-[326px]"]{left:326px}
+[class~="left-[136px]"]{left:136px}
+[class~="left-[266px]"]{left:266px}
+[class~="h-[18px]"]{height:18px}
+[class~="top-[232.15px]"]{top:232.15px}
+[class~="text-[21.85px]"]{font-size:21.85px}
+[class~="top-[327.23px]"]{top:327.23px}
+[class~="top-[360.11px]"]{top:360.11px}
+[class~="top-[455.19px]"]{top:455.19px}
+[class~="top-[488.07px]"]{top:488.07px}
+[class~="top-[583.16px]"]{top:583.16px}
+[class~="top-[616.03px]"]{top:616.03px}
+[class~="top-[711.12px]"]{top:711.12px}
+[class~="top-[743.99px]"]{top:743.99px}
+[class~="bg-gradient-to-b"]{background-image:linear-gradient(to bottom,var(--from),var(--to))}
+[class~="from-[#fe8b43]"]{--from:#fe8b43}
+[class~="to-[#c31a26]"]{--to:#c31a26}
+[class~="h-[1163px]"]{height:1163px}
+[class~="left-[-35px]"]{left:-35px}
+[class~="top-[-31px]"]{top:-31px}
+[class~="w-[2068px]"]{width:2068px}
+[class~="h-[1368px]"]{height:1368px}
+[class~="left-[-278px]"]{left:-278px}
+[class~="w-[2736px]"]{width:2736px}
+[class~="opacity-49"]{opacity:0.49}
+[class~="-translate-y-1/2"]{--ty:-50%;translate:var(--tx,0) var(--ty,0)}
+[class~="backdrop-blur-[9.495px]"]{backdrop-filter:blur(9.495px)}
+[class~="bg-[rgba(0,0,0,0.05)]"]{background-color:rgba(0,0,0,0.05)}
+[class~="border-[#a88888]"]{border-color:#a88888}
+[class~="border-[2.25px]"]{border-width:2.25px}
+[class~="h-[541.8px]"]{height:541.8px}
+[class~="left-1/2"]{left:50%}
+[class~="rounded-[23.4px]"]{border-radius:23.4px}
+[class~="top-1/2"]{top:50%}
+[class~="w-[479.7px]"]{width:479.7px}
+[class~="h-[17.1px]"]{height:17.1px}
+[class~="left-[285.75px]"]{left:285.75px}
+[class~="top-[306.45px]"]{top:306.45px}
+[class~="w-[113.4px]"]{width:113.4px}
+[class~="gap-[45.9px]"]{gap:45.9px}
+[class~="left-[calc(50%+0.45px)]"]{left:calc(50% + 0.45px)}
+[class~="top-[calc(50%-0.06px)]"]{top:calc(50% - 0.06px)}
+[class~="w-[372.6px]"]{width:372.6px}
+[class~="gap-[52.2px]"]{gap:52.2px}
+[class~="h-[39.837px]"]{height:39.837px}
+[class~="w-[263.7px]"]{width:263.7px}
+[class~="grid-cols-[max-content]"]{grid-template-columns:max-content}
+[class~="grid-rows-[max-content]"]{grid-template-rows:max-content}
+[class~="inline-grid"]{display:inline-grid}
+[class~="place-items-start"]{place-items:start}
+[class~="border-[#9e9e9e]"]{border-color:#9e9e9e}
+[class~="col-1"]{grid-column:1}
+[class~="h-[63px]"]{height:63px}
+[class~="ml-0"]{margin-left:0}
+[class~="mt-0"]{margin-top:0}
+[class~="rounded-[24.3px]"]{border-radius:24.3px}
+[class~="row-1"]{grid-row:1}
+[class~="left-[30.95px]"]{left:30.95px}
+[class~="text-[18px]"]{font-size:18px}
+[class~="top-[19px]"]{top:19px}
+[class~="h-[21.6px]"]{height:21.6px}
+[class~="left-[323.6px]"]{left:323.6px}
+[class~="top-[19.7px]"]{top:19.7px}
+[class~="w-[22.5px]"]{width:22.5px}
+[class~="mt-[82.8px]"]{margin-top:82.8px}
+[class~="h-[23.4px]"]{height:23.4px}
+[class~="top-[18.8px]"]{top:18.8px}
+[class~="w-[20.7px]"]{width:20.7px}
+[class~="gap-[9px]"]{gap:9px}
+[class~="bg-white"]{background-color:white}
+[class~="border-white"]{border-color:white}
+[class~="rounded-[2px]"]{border-radius:2px}
+[class~="size-[21.6px]"]{width:21.6px;height:21.6px}
+[class~="text-[13.5px]"]{font-size:13.5px}
+[class~="ml-[260.4px]"]{margin-left:260.4px}
+[class~="mt-[2.7px]"]{margin-top:2.7px}
+[class~="[text-underline-position:from-font]"]{text-underline-position:from-font}
+[class~="decoration-from-font"]{}
+[class~="decoration-solid"]{}
+[class~="underline"]{text-decoration:underline}
+[class~="border-[1.35px]"]{border-width:1.35px}
+[class~="ml-[1.2px]"]{margin-left:1.2px}
+[class~="mt-[36.79px]"]{margin-top:36.79px}
+[class~="px-[30.6px]"]{padding-inline:30.6px}
+[class~="text-black"]{color:black}
+[class~="h-[675px]"]{height:675px}
+[class~="contents"]{display:contents}
+[class~="left-[49.95px]"]{left:49.95px}
+[class~="top-[78.75px]"]{top:78.75px}
+[class~="left-[54px]"]{left:54px}
+[class~="top-[324px]"]{top:324px}
+[class~="top-[calc(50%+152.1px)]"]{top:calc(50% + 152.1px)}
+[class~="bg-[rgba(255,255,255,0.28)]"]{background-color:rgba(255,255,255,0.28)}
+[class~="top-[calc(50%+225px)]"]{top:calc(50% + 225px)}
+[class~="text-[rgba(88,88,88,0.81)]"]{color:rgba(88,88,88,0.81)}
+[class~="p-[9px]"]{padding:9px}
+[class~="top-[calc(50%-146.25px)]"]{top:calc(50% - 146.25px)}
+[class~="text-[36px]"]{font-size:36px}
+[class~="w-[358.2px]"]{width:358.2px}
+[class~="top-[calc(50%-90px)]"]{top:calc(50% - 90px)}
+[class~="text-[14.4px]"]{font-size:14.4px}
+[class~="w-[340.2px]"]{width:340.2px}
+[class~="h-[65.004px]"]{height:65.004px}
+[class~="left-[calc(50%+0.48px)]"]{left:calc(50% + 0.48px)}
+[class~="top-[calc(50%-224px)]"]{top:calc(50% - 224px)}
+[class~="w-[66.651px]"]{width:66.651px}
+[class~="inset-[-17.03%_-16.61%]"]{inset:-17.03% -16.61%}
+[class~="top-[calc(50%-20.25px)]"]{top:calc(50% - 20.25px)}
+[class~="gap-[8.1px]"]{gap:8.1px}
+[class~="left-[calc(50%+2.7px)]"]{left:calc(50% + 2.7px)}
+[class~="top-[calc(50%-14.4px)]"]{top:calc(50% - 14.4px)}
+[class~="border-black"]{border-color:black}
+[class~="h-[66.6px]"]{height:66.6px}
+[class~="rounded-[17.1px]"]{border-radius:17.1px}
+[class~="w-[71px]"]{width:71px}
+[class~="text-[rgba(255,255,255,0)]"]{color:rgba(255,255,255,0)}
+[class~="top-[calc(50%+184.5px)]"]{top:calc(50% + 184.5px)}
+[class~="top-[calc(50%-99px)]"]{top:calc(50% - 99px)}
+[class~="w-[419.4px]"]{width:419.4px}
+[class~="left-[calc(50%+2.25px)]"]{left:calc(50% + 2.25px)}
+[class~="top-[calc(50%+126.9px)]"]{top:calc(50% + 126.9px)}
+[class~="[text-decoration-skip-ink:none]"]{text-decoration-skip-ink:none}
+[class~="top-[calc(50%+0.45px)]"]{top:calc(50% + 0.45px)}
+[class~="border-[#3b3b3b]"]{border-color:#3b3b3b}
+[class~="top-[calc(50%+241.2px)]"]{top:calc(50% + 241.2px)}
+[class~="top-[calc(50%-148.95px)]"]{top:calc(50% - 148.95px)}
+[class~="text-[32.4px]"]{font-size:32.4px}
+[class~="w-[380.7px]"]{width:380.7px}
+[class~="top-[calc(50%-108.9px)]"]{top:calc(50% - 108.9px)}
+[class~="left-[calc(50%-0.88px)]"]{left:calc(50% - 0.88px)}
+[class~="top-[calc(50%-239.3px)]"]{top:calc(50% - 239.3px)}
+[class~="top-[calc(50%-20.7px)]"]{top:calc(50% - 20.7px)}
+[class~="top-[calc(50%+136.8px)]"]{top:calc(50% + 136.8px)}
+[class~="gap-[15.3px]"]{gap:15.3px}
+[class~="left-[calc(50%-84.83px)]"]{left:calc(50% - 84.83px)}
+[class~="top-[calc(50%+32.4px)]"]{top:calc(50% + 32.4px)}
+[class~="size-[17.55px]"]{width:17.55px;height:17.55px}
+[class~="left-[calc(50%-15.08px)]"]{left:calc(50% - 15.08px)}
+[class~="top-[calc(50%+58.5px)]"]{top:calc(50% + 58.5px)}
+[class~="h-[563.4px]"]{height:563.4px}
+[class~="top-[calc(50%+121.82px)]"]{top:calc(50% + 121.82px)}
+[class~="top-[calc(50%+180px)]"]{top:calc(50% + 180px)}
+[class~="top-[calc(50%+61.65px)]"]{top:calc(50% + 61.65px)}
+[class~="top-[calc(50%+101.7px)]"]{top:calc(50% + 101.7px)}
+[class~="left-[111.15px]"]{left:111.15px}
+[class~="size-[252px]"]{width:252px;height:252px}
+[class~="top-[49.05px]"]{top:49.05px}
+[class~="h-[198.9px]"]{height:198.9px}
+[class~="left-[26.1px]"]{left:26.1px}
+[class~="top-[26.1px]"]{top:26.1px}
+[class~="w-[199.8px]"]{width:199.8px}
+[class~="inset-[-5.88%_-5.86%]"]{inset:-5.88% -5.86%}
+[class~="gap-[24px]"]{gap:24px}
+[class~="h-[1194px]"]{height:1194px}
+[class~="bg-[#211f1f]"]{background-color:#211f1f}
+[class~="w-[480px]"]{width:480px}
+[class~="w-[205px]"]{width:205px}
+[class~="left-[30px]"]{left:30px}
+[class~="right-[30px]"]{right:30px}
+[class~="top-[269px]"]{top:269px}
+[class~="h-[160px]"]{height:160px}
+[class~="px-[31px]"]{padding-inline:31px}
+[class~="py-[14px]"]{padding-block:14px}
+[class~="rounded-[18px]"]{border-radius:18px}
+[class~="text-[15px]"]{font-size:15px}
+[class~="h-[891px]"]{height:891px}
+[class~="top-[453px]"]{top:453px}
+[class~="h-[640px]"]{height:640px}
+[class~="p-[20px]"]{padding:20px}
+[class~="rounded-[10px]"]{border-radius:10px}
+[class~="text-[21px]"]{font-size:21px}
+[class~="h-[22px]"]{height:22px}
+[class~="p-[3px]"]{padding:3px}
+[class~="w-[56px]"]{width:56px}
+[class~="left-[3px]"]{left:3px}
+[class~="text-[13px]"]{font-size:13px}
+[class~="top-[3px]"]{top:3px}
+[class~="text-[#c7bfb8]"]{color:#c7bfb8}
+[class~="h-[380px]"]{height:380px}
+[class~="overflow-x-clip"]{overflow-x:clip}
+[class~="overflow-y-auto"]{overflow-y:auto}
+[class~="border-[#fe8b43]"]{border-color:#fe8b43}
+[class~="border-l-4"]{border-left-width:4px}
+[class~="h-[124px]"]{height:124px}
+[class~="pl-[10px]"]{padding-left:10px}
+[class~="w-[350px]"]{width:350px}
+[class~="w-[260px]"]{width:260px}
+[class~="gap-[6px]"]{gap:6px}
+[class~="items-end"]{align-items:flex-end}
+[class~="w-[106px]"]{width:106px}
+[class~="px-[9px]"]{padding-inline:9px}
+[class~="size-[7px]"]{width:7px;height:7px}
+[class~="border-[#c31a26]"]{border-color:#c31a26}
+[class~="border-[#d69a1d]"]{border-color:#d69a1d}
+[class~="bg-[#fe8b43]"]{background-color:#fe8b43}
+[class~="left-[835px]"]{left:835px}
+[class~="opacity-72"]{opacity:0.72}
+[class~="rounded-[2.5px]"]{border-radius:2.5px}
+[class~="top-[134px]"]{top:134px}
+[class~="w-[5px]"]{width:5px}
+[class~="gap-[15px]"]{gap:15px}
+[class~="w-[440px]"]{width:440px}
+[class~="px-[10px]"]{padding-inline:10px}
+[class~="h-[54px]"]{height:54px}
+[class~="py-[5px]"]{padding-block:5px}
+[class~="size-[9px]"]{width:9px;height:9px}
+[class~="text-[11px]"]{font-size:11px}
+[class~="top-[151px]"]{top:151px}
+[class~="text-[0px]"]{font-size:0px}
+[class~="mb-0"]{margin-bottom:0}
+[class~="bg-clip-text"]{background-clip:text}
+[class~="bg-gradient-to-r"]{background-image:linear-gradient(to right,var(--from),var(--to))}
+[class~="text-[46px]"]{font-size:46px}
+[class~="text-[transparent]"]{color:transparent}
+[class~="h-[252px]"]{height:252px}
+[class~="bg-[#f5f2ee]"]{background-color:#f5f2ee}
+[class~="border-[#dad2cb]"]{border-color:#dad2cb}
+[class~="text-[#706760]"]{color:#706760}
+[class~="text-[#38312c]"]{color:#38312c}
+[class~="border-[#e7e1dc]"]{border-color:#e7e1dc}
+[class~="text-[#706a65]"]{color:#706a65}
+[class~="text-[#211f1d]"]{color:#211f1d}
+[class~="text-[#16794b]"]{color:#16794b}
+[class~="bg-[#f1eeea]"]{background-color:#f1eeea}
+[class~="text-[#332e29]"]{color:#332e29}
+[class~="text-[#756b63]"]{color:#756b63}
+[class~="bg-[#fff4ec]"]{background-color:#fff4ec}
+[class~="bg-[#fef3ea]"]{background-color:#fef3ea}
+[class~="text-[#211e1c]"]{color:#211e1c}
+[class~="bg-[#fdedee]"]{background-color:#fdedee}
+[class~="bg-[#fdebec]"]{background-color:#fdebec}
+[class~="bg-[#fff6df]"]{background-color:#fff6df}
+[class~="bg-[#fff1e4]"]{background-color:#fff1e4}
+[class~="bg-[#e9f5ee]"]{background-color:#e9f5ee}
+[class~="border-[#e3dbd1]"]{border-color:#e3dbd1}
+[class~="gap-[2px]"]{gap:2px}
+[class~="p-[10px]"]{padding:10px}
+[class~="pr-[8px]"]{padding-right:8px}
+[class~="rounded-[7px]"]{border-radius:7px}
+[class~="w-[176px]"]{width:176px}
+[class~="text-[#292421]"]{color:#292421}
+[class~="h-[30px]"]{height:30px}
+[class~="text-[#7d736b]"]{color:#7d736b}
+[class~="bg-[#f4f1ed]"]{background-color:#f4f1ed}
+[class~="py-[8.5px]"]{padding-block:8.5px}
+[class~="text-[#1f754f]"]{color:#1f754f}
+[class~="text-[#706b66]"]{color:#706b66}
+[class~="w-[172.5px]"]{width:172.5px}
+[class~="text-[#5a504a]"]{color:#5a504a}
+[class~="bg-[#f8f6f3]"]{background-color:#f8f6f3}
+[class~="bg-[#e7e1dc]"]{background-color:#e7e1dc}
+[class~="text-[#7a7069]"]{color:#7a7069}
+[class~="px-[24px]"]{padding-inline:24px}
+[class~="py-[22px]"]{padding-block:22px}
+[class~="size-[28px]"]{width:28px;height:28px}
+[class~="rounded-[9px]"]{border-radius:9px}
+[class~="w-[238px]"]{width:238px}
+[class~="bg-[rgba(20,18,18,0.58)]"]{background-color:rgba(20,18,18,0.58)}
+[class~="left-[516px]"]{left:516px}
+[class~="top-[322px]"]{top:322px}
+[class~="w-[408px]"]{width:408px}
+[class~="size-[48px]"]{width:48px;height:48px}
+[class~="h-[37.886px]"]{height:37.886px}
+[class~="left-[4.97px]"]{left:4.97px}
+[class~="top-[4.97px]"]{top:4.97px}
+[class~="w-[38.057px]"]{width:38.057px}
+[class~="border-[#e5ded6]"]{border-color:#e5ded6}
+[class~="gap-[7px]"]{gap:7px}
+[class~="h-[106px]"]{height:106px}
+[class~="py-[12px]"]{padding-block:12px}
+[class~="w-[330px]"]{width:330px}
+[class~="text-[10px]"]{font-size:10px}
+[class~="gap-[17px]"]{gap:17px}
+[class~="rounded-[15px]"]{border-radius:15px}
+[class~="gap-[5px]"]{gap:5px}
+[class~="text-[12.5px]"]{font-size:12.5px}
+[class~="w-[200px]"]{width:200px}
+[class~="h-[232px]"]{height:232px}
+[class~="left-[550px]"]{left:550px}
+[class~="top-[396px]"]{top:396px}
+[class~="w-[340px]"]{width:340px}
+[class~="w-[292px]"]{width:292px}
+[class~="top-[141.2px]"]{top:141.2px}
+[class~="bg-[#fcefe5]"]{background-color:#fcefe5}
+[class~="top-[348.29px]"]{top:348.29px}
+[class~="bg-[#fde8e8]"]{background-color:#fde8e8}
+[class~="bg-[#f2efeb]"]{background-color:#f2efeb}
+[class~="text-[#2b8065]"]{color:#2b8065}
+[class~="text-[#292929]"]{color:#292929}
+[class~="bg-[var(--activity-tab-·-recent-selected-fill,white)]"]{background-color:var(--activity-tab-·-recent-selected-fill,white)}
+[class~="bg-[var(--activity-tab-·-users-selected-fill,#f1eeea)]"]{background-color:var(--activity-tab-·-users-selected-fill,#f1eeea)}
+[class~="bg-[var(--activity-tab-·-actions-selected-fill,#f1eeea)]"]{background-color:var(--activity-tab-·-actions-selected-fill,#f1eeea)}
+[class~="left-[60px]"]{left:60px}
+[class~="w-[473px]"]{width:473px}
+[class~="w-[1054px]"]{width:1054px}
+[class~="left-[66px]"]{left:66px}
+[class~="top-[182.9px]"]{top:182.9px}
+[class~="top-[277.99px]"]{top:277.99px}
+[class~="top-[310.86px]"]{top:310.86px}
+[class~="top-[405.95px]"]{top:405.95px}
+[class~="top-[438.82px]"]{top:438.82px}
+[class~="top-[533.91px]"]{top:533.91px}
+[class~="top-[566.78px]"]{top:566.78px}
+[class~="left-[626.85px]"]{left:626.85px}
+[class~="top-[453.85px]"]{top:453.85px}
+[class~="w-[600px]"]{width:600px}
+[class~="text-[#5c5c5c]"]{color:#5c5c5c}
+[class~="w-[110px]"]{width:110px}
+[class~="w-[208px]"]{width:208px}
+[class~="border-[#e0d9d1]"]{border-color:#e0d9d1}
+[class~="pb-[16px]"]{padding-bottom:16px}
+[class~="px-[22px]"]{padding-inline:22px}
+[class~="text-[#26211f]"]{color:#26211f}
+[class~="text-[#615954]"]{color:#615954}
+[class~="w-[82px]"]{width:82px}
+[class~="w-[156px]"]{width:156px}
+[class~="bg-[#212429]"]{background-color:#212429}
+[class~="border-[#474a52]"]{border-color:#474a52}
+[class~="p-[8px]"]{padding:8px}
+[class~="text-[#f5f5f7]"]{color:#f5f5f7}
+[class~="text-[#f5d1d1]"]{color:#f5d1d1}
+[class~="text-[#212429]"]{color:#212429}
+[class~="text-[#c21a26]"]{color:#c21a26}
+[class~="h-[264px]"]{height:264px}
+[class~="w-[172px]"]{width:172px}
+[class~="h-[357px]"]{height:357px}
+[class~="w-[368px]"]{width:368px}
+[class~="h-[412px]"]{height:412px}
+[class~="bg-[#f5f2ed]"]{background-color:#f5f2ed}
+[class~="h-[36px]"]{height:36px}
+[class~="h-[254px]"]{height:254px}
+[class~="left-[520px]"]{left:520px}
+[class~="top-[385px]"]{top:385px}
+[class~="w-[352px]"]{width:352px}
+[class~="h-[190px]"]{height:190px}
+[class~="border-[#4d4745]"]{border-color:#4d4745}
+[class~="h-[720px]"]{height:720px}
+[class~="rounded-[22px]"]{border-radius:22px}
+[class~="w-[920px]"]{width:920px}
+[class~="h-[38px]"]{height:38px}
+[class~="w-[872px]"]{width:872px}
+[class~="w-[500px]"]{width:500px}
+[class~="bg-[#33302e]"]{background-color:#33302e}
+[class~="rounded-[19px]"]{border-radius:19px}
+[class~="size-[38px]"]{width:38px;height:38px}
+[class~="text-[#bdb2a8]"]{color:#bdb2a8}
+[class~="border-[#e5e0db]"]{border-color:#e5e0db}
+[class~="h-[510px]"]{height:510px}
+[class~="p-[18px]"]{padding:18px}
+[class~="w-[832px]"]{width:832px}
+[class~="text-[#6e6661]"]{color:#6e6661}
+[class~="text-[#1f1c1c]"]{color:#1f1c1c}
+[class~="bg-[#f5f2f0]"]{background-color:#f5f2f0}
+[class~="w-[130px]"]{width:130px}
+[class~="w-[170px]"]{width:170px}
+[class~="bg-[#fefdfc]"]{background-color:#fefdfc}
+[class~="bg-[#c21a26]"]{background-color:#c21a26}
+[class~="px-[16px]"]{padding-inline:16px}
+[class~="w-[132px]"]{width:132px}
+[class~="w-[86px]"]{width:86px}
+[class~="h-[272px]"]{height:272px}
+[class~="w-[430px]"]{width:430px}
+[class~="w-[382px]"]{width:382px}
+[class~="h-[64px]"]{height:64px}
+[class~="w-[116px]"]{width:116px}
+[class~="w-[256px]"]{width:256px}
+[class~="h-[453px]"]{height:453px}
+[class~="bg-[#f7f5f2]"]{background-color:#f7f5f2}
+[class~="w-[230px]"]{width:230px}
+[class~="w-[206px]"]{width:206px}
+[class~="w-[182px]"]{width:182px}
+[class~="w-[240px]"]{width:240px}
+[class~="w-[220px]"]{width:220px}
+[class~="w-[148px]"]{width:148px}
+[class~="w-[128px]"]{width:128px}
+[class~="h-[242px]"]{height:242px}
+[class~="left-[530px]"]{left:530px}
+[class~="top-[391px]"]{top:391px}
+[class~="w-[332px]"]{width:332px}
+[class~="w-[300px]"]{width:300px}
+[class~="text-[17px]"]{font-size:17px}
+[class~="h-[76px]"]{height:76px}
+body {
+  caret-color: transparent;
+  cursor: default;
+}
+
+:is(input, textarea, [contenteditable]):read-write {
+  caret-color: auto;
+  cursor: text;
+}
+[data-name^="Sagip Lokal Sidebar"] {
+  z-index: 2;
+  color: #f0e8e0;
+}
+[data-name^="Sagip Lokal Sidebar"]:is(:hover,:focus-within) {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 248px;
+  align-items: flex-start;
+  box-shadow: 8px 0 20px #0003;
+}
+[data-name^="Sagip Lokal Sidebar"]:is(:hover,:focus-within) + [data-name="Main content"] {
+  margin-left: 74px;
+}
+[data-name^="Sagip Lokal Sidebar"]:is(:hover,:focus-within) [data-caption] {
+  width: 220px;
+  text-align: left;
+}
+[data-name^="Sagip Lokal Sidebar"]:is(:hover,:focus-within) [data-caption]::after {
+  content: attr(data-caption);
+  padding-left: 52px;
+  font-size: 16px;
+}
+[data-caption]:hover, [role="button"]:hover { filter: brightness(1.09) }
+button[role="switch"][aria-checked="false"] { background: #b7b2ae }
+.directory-records { position:absolute; inset:232px 23px 82px; overflow:auto }
+.dispatcher-record { display:grid;grid-template-columns:1.5fr repeat(5,1fr);align-items:center;min-height:64px;border-bottom:1px solid #8884;white-space:pre-line;font-size:15px }
+.dispatcher-record button { font-size:24px }
+.dispatcher-record > span:nth-child(5) {
+  text-align: center;
+  translate: var(--last-active-offset, 0px);
+}
+.dispatcher-record > .directory-action-button {
+  translate: var(--actions-offset, 0px);
+}
+[data-name="Dispatcher directory"] [data-name="Column · LAST ACTIVE"] > p,
+[data-name="Dispatcher directory"] [data-name="Column · ACTIONS"] > p {
+  width: 100%;
+  text-align: center;
+}
+.directory-action-button {
+  display: inline-grid;
+  place-items: center;
+  justify-self: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  line-height: 1;
+  border: none;
+  border-radius: 8px;
+}
+.directory-action-button:hover {
+  background-color: rgb(128 128 128 / 15%);
+}
+@media print {
+  body:has(dialog[open]) #desktop { display:none }
+  dialog[open] { position:static;width:auto!important;height:auto!important;max-width:none;max-height:none;zoom:1!important }
+  dialog [data-name="Preview dialog header"],dialog [data-name="Export and print actions"],dialog [data-name="Preview footer"] { display:none }
+}
+#desktop[aria-busy="true"]::after,
+#overlay[aria-busy="true"]::after {
+  content: "Loading…";
+  position: absolute;
+  inset: 0;
+  z-index: 1100;
+  display: grid;
+  place-items: end center;
+  align-content: center;
+  padding-top: min(210px, 45%);
+  color: white;
+  font-weight: 600;
+  background: rgb(20 18 18 / 85%) url('assets/admin-loading.png') center / min(65%, 320px) auto no-repeat;
+  backdrop-filter: blur(2px);
+  cursor: wait;
+}
+.search-results { position:absolute;z-index:3;display:grid;padding:10px;gap:6px;border:1px solid #8886;border-radius:12px;background:#fff;color:#282424;box-shadow:0 6px 18px #0002 }
+.search-results[hidden] { display:none }
+.search-results > * { padding:7px 10px;text-align:left }
+.search-results button { color:#c31a26 }
+.sidebar-profile > :is(span,button) { display:none }
+[data-name^="Sagip Lokal Sidebar"]:is(:hover,:focus-within) .sidebar-profile {
+  width:218px;
+  justify-content:flex-start;
+  gap:9px;
+}
+[data-name^="Sagip Lokal Sidebar"]:is(:hover,:focus-within) .sidebar-profile span {
+  display:block;
+  width:132px;
+  color:#c9c0ba;
+  font-size:9px;
+}
+[data-name^="Sagip Lokal Sidebar"]:is(:hover,:focus-within) .sidebar-profile button {
+  display:grid;
+  place-items:center;
+  width:36px;
+  height:36px;
+  border-radius:9px;
+}
+.sidebar-profile button:hover { background:#ffffff16 }
+[data-name^="Sagip Lokal Sidebar"]:is(:hover,:focus-within) [data-name="Collapsed system menu"] {
+  width:218px;
+}
+[data-name^="Sagip Lokal Sidebar"]:is(:hover,:focus-within) [data-name="Collapsed system menu"]::before {
+  content:"SYSTEM";
+  color:#c9c0ba;
+  font-size:9px;
+  line-height:11px;
+}
+.password-reveal-field input.editor {
+  padding-right: 52px;
+}
+.password-reveal-field [hidden] {
+  display: none !important;
+}
+.password-reveal-field input::-ms-reveal {
+  display: none;
+}
+.password-reveal {
+  position: absolute;
+  inset-inline-end: 15.75px;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  touch-action: none;
+  user-select: none;
+}
+.password-reveal:hover,
+.password-reveal:active {
+  background: rgb(0 0 0 / 18%);
+}
+.password-reveal:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+.password-reveal svg {
+  width: 22.5px;
+  height: 22.5px;
+  pointer-events: none;
+}
+[data-name^="Sagip Lokal Sidebar"]:is(:hover,:focus-within) [data-name="Collapsed brand mark"] {
+  width: 218px;
+  background: url("assets/sidebar-wordmark.png") left center / 180px 27.55px no-repeat;
+}
+[data-name^="Sagip Lokal Sidebar"]:is(:hover,:focus-within) [data-name="Collapsed brand mark"] > div {
+  visibility: hidden;
+}
+dialog.frame-feedback > div:first-child {
+  background: transparent;
+}
+dialog.frame-feedback > div:first-child > div:first-child {
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+.admin-search-field input.editor {
+  padding-inline-start: 52px;
+}
+.admin-search-field [data-name="Search icon"] {
+  width: 22px;
+  height: 22px;
+  left: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+dialog.anchored-action-menu::backdrop {
+  background: transparent;
+}
+.dispatcher-review-tabs {
+  width: 648px;
+}
+.dispatcher-flag-tab {
+  flex: 0 0 124px;
+  height: 34px;
+  border-radius: 17px;
+  color: inherit;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+.dispatcher-flag-tab:hover,
+.dispatcher-flag-tab[aria-pressed="true"] {
+  background: rgb(128 128 128 / 25%);
+}
+.dispatcher-review-tabs.showing-flagged > :not(.dispatcher-flag-tab) {
+  background-color: transparent;
+}
+.dispatcher-review-card {
+  height: auto;
+  max-height: 90%;
+  overflow: auto;
+}
+.dispatcher-review-details {
+  width: 100%;
+  padding: 10px;
+  border-radius: 8px;
+  background: rgb(128 128 128 / 14%);
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dispatcher-review-details button {
+  margin-top: 8px;
+  text-decoration: underline;
+}
+.dispatcher-activity-card {
+  display: grid;
+  gap: 14px;
+  padding: 24px;
+  border: 1px solid #4d4745;
+  border-radius: 18px;
+  background: #2e2b2b;
+  color: #f0e8e0;
+}
+.dispatcher-activity-card.light {
+  border-color: #e3dbd1;
+  background: white;
+  color: #292421;
+}
+.dispatcher-activity-card ul {
+  max-height: 300px;
+  overflow: auto;
+  list-style: none;
+}
+.dispatcher-activity-card li {
+  padding: 10px 0;
+  border-bottom: 1px solid #8884;
+}
+.dispatcher-activity-card button {
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: #c31a26;
+  color: white;
+}

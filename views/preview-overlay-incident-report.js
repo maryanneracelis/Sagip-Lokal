@@ -1,0 +1,68 @@
+registerView(17274, String.raw`
+<div class="bg-[rgba(20,18,18,0.58)] content-stretch flex items-center justify-center relative size-full" data-node-id="3257:17274" data-name="Preview overlay · Incident report">
+      <div class="bg-white border border-[#e5e0db] border-solid content-stretch flex flex-col gap-[14px] h-[720px] items-start overflow-clip px-[24px] py-[22px] relative rounded-[22px] shrink-0 w-[920px]" data-node-id="3257:17275" data-name="Document preview dialog">
+        <div class="content-stretch flex h-[38px] items-center justify-between overflow-clip relative shrink-0 w-[872px]" data-node-id="3257:17276" data-name="Preview dialog header">
+          <p class="[word-break:break-word] font-['Google_Sans_Flex:Bold'] font-bold leading-[normal] not-italic relative shrink-0 text-[#1f1c1c] text-[22px] w-[500px]" data-node-id="3257:17277" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">
+            Export preview
+          </p>
+          <button class="bg-[#f7f5f2] border border-[#e5e0db] border-solid content-stretch cursor-pointer flex items-center justify-center overflow-clip px-[12px] relative rounded-[19px] shrink-0 size-[38px]" data-node-id="3257:17278" data-name="Close preview button">
+            <p class="[word-break:break-word] font-['Google_Sans_Flex:Medium'] font-medium leading-[normal] not-italic relative shrink-0 text-[#6e6661] text-[20px] text-left whitespace-nowrap" data-node-id="3257:17279" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">
+              ×
+            </p>
+          </button>
+        </div>
+        <p class="[word-break:break-word] font-['Google_Sans_Flex:Medium'] font-medium leading-[normal] not-italic relative shrink-0 text-[#6e6661] text-[13px] w-[872px]" data-node-id="3257:17280" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">
+          Incident report · PDF
+        </p>
+        <div class="[word-break:break-word] bg-white border border-[#e5e0db] border-solid content-stretch flex flex-col gap-[12px] h-[510px] items-start leading-[normal] not-italic overflow-clip p-[18px] relative rounded-[14px] shrink-0 w-[872px]" data-node-id="3257:17281" data-name="Previewed document">
+          <div class="content-stretch flex h-[34px] items-center justify-between overflow-clip relative shrink-0 text-[11px] w-[832px] whitespace-pre" data-node-id="3257:17282" data-name="Document identity">
+            <p class="font-['Google_Sans_Flex:Bold'] font-bold relative shrink-0 text-[#c21a26]" data-node-id="3257:17283" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">SAGIP LOKAL</p>
+            <p class="font-['Google_Sans_Flex:SemiBold'] font-semibold relative shrink-0 text-[#6e6661]" data-node-id="3257:17284" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">PDF</p>
+          </div>
+          <p class="font-['Google_Sans_Flex:Bold'] font-bold relative shrink-0 text-[#1f1c1c] text-[20px] w-[832px]" data-node-id="3257:17285" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">
+            Community incident report
+          </p>
+          <p class="font-['Google_Sans_Flex:Regular'] font-normal relative shrink-0 text-[#6e6661] text-[12px] w-[832px] whitespace-pre-wrap" data-node-id="3257:17286" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100"></p>
+          <div class="content-stretch flex flex-col gap-[4px] h-[264px] items-start overflow-clip relative shrink-0 w-[832px]" data-node-id="3257:17287" data-name="Document table">
+            <div class="bg-[#f5f2f0] content-stretch flex font-['Google_Sans_Flex:Bold'] font-bold h-[34px] items-center overflow-clip px-[12px] relative rounded-[8px] shrink-0 text-[#6e6661] text-[10px] w-[832px]" data-node-id="3257:17288" data-name="Preview table headings">
+              <p class="relative shrink-0 w-[200px]" data-node-id="3257:17289" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">
+                REPORT DETAIL
+              </p>
+              <p class="relative shrink-0 w-[240px]" data-node-id="3257:17290" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">
+                INFORMATION
+              </p>
+              <p class="relative shrink-0 w-[220px]" data-node-id="3257:17291" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">
+                REVIEW
+              </p>
+              <p class="relative shrink-0 w-[148px]" data-node-id="3257:17292" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">
+                ​
+              </p>
+            </div>
+            
+            
+            
+            
+            
+          </div>
+        </div>
+        <div class="content-stretch flex gap-[10px] h-[40px] items-center justify-end overflow-clip relative shrink-0 w-[872px]" data-node-id="3257:17318" data-name="Export and print actions">
+          <div class="bg-[#c21a26] content-stretch flex h-[40px] items-center justify-center overflow-clip px-[16px] relative rounded-[9px] shrink-0 w-[128px]" data-node-id="3257:17319" data-name="Download PDF button">
+            <p class="[word-break:break-word] font-['Google_Sans_Flex:SemiBold'] font-semibold leading-[normal] not-italic relative shrink-0 text-[13px] text-white whitespace-nowrap" data-node-id="3257:17320" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">
+              Download PDF
+            </p>
+          </div>
+          <div class="bg-[#f7f5f2] border border-[#e5e0db] border-solid content-stretch flex h-[40px] items-center justify-center overflow-clip px-[16px] relative rounded-[9px] shrink-0 w-[86px]" data-node-id="3257:17321" data-name="Print button">
+            <p class="[word-break:break-word] font-['Google_Sans_Flex:SemiBold'] font-semibold leading-[normal] not-italic relative shrink-0 text-[#1f1c1c] text-[13px] whitespace-nowrap" data-node-id="3257:17322" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">
+              Print
+            </p>
+          </div>
+        </div>
+        <div class="[word-break:break-word] content-stretch flex h-[24px] items-center justify-between not-italic overflow-clip relative shrink-0 text-[12px] w-[872px]" data-node-id="3257:17323" data-name="Preview footer">
+          <p class="font-['Google_Sans_Flex:Regular'] font-normal leading-[normal] relative shrink-0 text-[#6e6661] w-[500px] whitespace-pre-wrap" data-node-id="3257:17324" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">Public Safety  ·  Critical  ·  Pending</p>
+          <button class="block cursor-pointer font-['Google_Sans_Flex:Medium'] font-medium leading-[0] relative shrink-0 text-[#c21a26] text-left whitespace-nowrap" data-node-id="3257:17325" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">
+            <p class="leading-[normal]">Close preview</p>
+          </button>
+        </div>
+      </div>
+    </div>
+`)
