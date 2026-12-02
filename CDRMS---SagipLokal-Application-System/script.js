@@ -3446,7 +3446,7 @@ function messageBubble(m) {
     return `
         <div class="chat-row ${mine ? "mine" : "theirs"}">
             <div class="chat-bubble">
-                <span class="chat-who">${escapeHtml(m.sender || (mine ? "Officer" : "Resident"))} <small>${escapeHtml(m.time)}</small></span>
+                <span class="chat-who"><small>${escapeHtml(m.time)}</small></span>
                 ${m.text ? `<span class="chat-text">${escapeHtml(m.text)}</span>` : ""}
                 ${chatAttachment(m)}
                 ${mine && m.readByResident ? "<small>Seen</small>" : ""}
@@ -3502,7 +3502,7 @@ async function openThread(threadId, keepScroll = false) {
     const previousBox = document.getElementById("chatMessages");
     const scrollTop = previousBox?.scrollTop || 0;
     const atBottom = !keepScroll || !previousBox ||
-        previousBox.scrollHeight - previousBox.clientHeight - scrollTop < 32;
+    previousBox.scrollHeight - previousBox.clientHeight - scrollTop < 32;
 
     // keep what the officer was typing
     const typing = document.getElementById("chatInput");
@@ -3518,7 +3518,7 @@ async function openThread(threadId, keepScroll = false) {
 
     sidePanelBody.innerHTML = `
         <div class="chat-view">
-            <div class="chat-ticket">Ticket ${escapeHtml(thread.ticket)} • ${escapeHtml(thread.subject)}</div>
+        <div class="chat-ticket">Ticket ${escapeHtml(thread.ticket)} • ${escapeHtml(thread.subject)}</div>
 
             <div class="chat-messages" id="chatMessages">
                 ${messages.length ? messages.map(messageBubble).join("") : emptyState("No messages yet. Say hello to the resident.")}
