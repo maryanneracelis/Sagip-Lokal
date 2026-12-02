@@ -16,9 +16,11 @@ if (!process.env.DATABASE_URL || !process.env.JWT_SECRET) {
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL
 });
+
 pool.on("error", err => {
   console.error("Database connection error (the pool will reconnect):", err.message);
 });
+
 const app = express();
 
 // behind a hosting provider the real visitor address is in a header
@@ -89,7 +91,7 @@ function dashboardUrgency(r) {
 }
 
 function phaseOf(r) {
-  const m = `${r.address || ""} ${r.barangay || ""}`.match(/Phase \d+|Poblacion|Ibayo/);
+  const m = `${r.address || ""} ${r.barangay || ""}`.match(/Phase \d+|Poblacion|Ibayo|Yakal/);
   return m ? m[0] : "Unknown";
 }
 
