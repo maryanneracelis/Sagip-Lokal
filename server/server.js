@@ -274,8 +274,8 @@ app.get("/api/complaints", async (req, res) => {
     const { rows } = await pool.query(
       `SELECT *
        FROM public.reports
-       WHERE status IN ('Submitted', 'Received', 'Under Review', 'Pending')
-         AND deleted_at IS NULL
+       WHERE status IN ('Submitted', 'Received', 'Reviewed')
+       AND deleted_at IS NULL
        ORDER BY created_at DESC`
     );
 
@@ -315,7 +315,74 @@ app.get("/api/complaints", async (req, res) => {
     });
   }
 });
+// =====================================================
+// MARK A COMPLAINT AS REVIEWED (dispatcher opened it)
+// =====================================================
 
+app.post("/api/complaints/:reference/review", async (req, res) => {
+  let client;
+
+  try {
+    client = await pool.connect();
+    await client.query("BEGIN");
+
+    const found = await client.query(
+      `SELECT id, status
+       FROM public.reports
+       WHERE reference = $1 AND deleted_at IS NULL
+       FOR UPDATE`,
+      [req.params.reference]
+    );
+
+    if (found.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ ok: false, error: "Complaint not found." });
+    }
+
+    const report = found.rows[0];
+
+    // already reviewed: nothing to do
+    if (report.status === "Reviewed") {
+      await client.query("ROLLBACK");
+      return res.json({ ok: true, changed: false });
+    }
+
+    // only waiting complaints can be reviewed
+    if (!["Submitted", "Received"].includes(report.status)) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({
+        ok: false,
+        error: `Complaint cannot be reviewed from status "${report.status}".`
+      });
+    }
+
+    await client.query(
+      "UPDATE public.reports SET status = 'Reviewed' WHERE id = $1",
+      [report.id]
+    );
+
+    await client.query(
+      `INSERT INTO public.report_status_history (report_id, status, changed_by, notes)
+       VALUES ($1, 'Reviewed', NULL, 'Reviewed by dispatcher')`,
+      [report.id]
+    );
+
+    await client.query("COMMIT");
+
+    res.json({ ok: true, changed: true });
+
+  } catch (e) {
+    if (client) {
+      try { await client.query("ROLLBACK"); } catch (err) { console.error("Rollback error:", err.message); }
+    }
+
+    console.error("Review error:", e.message);
+    res.status(500).json({ ok: false, error: "Could not mark the complaint as reviewed." });
+
+  } finally {
+    if (client) client.release();
+  }
+});
 // =====================================================
 // CREATE DISPATCH
 // =====================================================

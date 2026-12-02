@@ -1187,7 +1187,7 @@ window.SagipComplaints = {
             new Date(complaint.receivedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
         complaint.residentId = complaint.residentId || complaint.resident;
         complaint.phase = complaint.phase ||
-        (complaint.location.match(/Phase \d+|Poblacion|Ibayo|Yakal/) || ["Unknown"])[0];
+            (complaint.location.match(/Phase \d+|Poblacion|Ibayo|Yakal/) || ["Unknown"])[0];
 
         complaintData[complaint.reference] = complaint;
         SagipStore.log.push(complaint);
@@ -1305,6 +1305,29 @@ const deploymentModal = document.getElementById("deploymentModal");
 const confirmDispatchBtn = document.getElementById("confirmDispatchBtn");
 
 
+// ---------- mark a complaint as Reviewed ----------
+
+// the dispatcher opened the complaint: mark it Reviewed in the database
+async function markReviewed(ref) {
+
+    const c = complaintData[ref];
+    if (!c || c.reviewed) return;
+
+    try {
+
+        const saved = await api("/complaints/" + encodeURIComponent(ref) + "/review", { method: "POST" });
+
+        c.reviewed = true;
+
+        if (saved.changed) logSession("Reviewed #" + ref);
+
+    } catch (error) {
+        if (!error.expired) console.error("Could not mark as reviewed:", error);
+    }
+
+}
+
+
 // ---------- open dispatch control panel ----------
 
 function openDispatchPanel(complaintID) {
@@ -1338,6 +1361,9 @@ function openDispatchPanel(complaintID) {
     });
 
     dispatchModal.classList.add("show");
+
+    // opening the complaint counts as the dispatcher reviewing it
+    markReviewed(complaintID);
 
 }
 
@@ -2940,7 +2966,7 @@ tn("tnStSave")?.addEventListener("click", async () => {
         return;
     }
 
-     logSession(tnTarget.name + " set to " + statusLabel(chosen.value));
+    logSession(tnTarget.name + " set to " + statusLabel(chosen.value));
 
     closeTnStatus();
     renderTanodDirectory();
