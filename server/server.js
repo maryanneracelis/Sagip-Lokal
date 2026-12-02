@@ -432,7 +432,7 @@ app.post("/api/dispatches", async (req, res) => {
     const report = reportResult.rows[0];
 
     // Only waiting complaints can receive a new dispatch.
-    if (![('Submitted', 'Received', 'Reviewed')].includes(report.status)) {
+    if (![("Submitted", "Received", "Reviewed")].includes(report.status)) {
       await client.query("ROLLBACK");
 
       return res.status(409).json({

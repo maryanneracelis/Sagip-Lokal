@@ -3718,3 +3718,17 @@ body:has(.dashboard-page:not(.hidden)) {
     .rec-summary { grid-template-columns: 1fr; }
     .rec-row, .rec-step { flex-direction: column; gap: 2px; }
 }
+/* ==========================================
+   27. POP-UP TEXT COLOR FIX
+   (the page sets white text, so pop-ups with a
+   white background must set their own color)
+========================================== */
+
+.dispatch-modal,
+.message-modal {
+    color: #222;
+}
+
+.responder-option small {
+    color: #666;
+}
