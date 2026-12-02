@@ -1309,15 +1309,23 @@ app.get("/api/threads/:reference/messages", async (req, res) => {
     const report = found.rows[0];
 
     const { rows } = await pool.query(
-      `SELECT id, sender_role, sender_name, message, attachment_id, created_at
-       FROM public.report_messages
-       WHERE report_id = $1
-       ORDER BY created_at, id
+      `SELECT m.id, m.sender_role, m.sender_name, m.message, m.attachment_id, m.created_at,
+              a.original_name AS attachment_name, a.mime_type AS attachment_type,
+              m.sender_role = 'dispatch' AND EXISTS (
+                SELECT 1
+                FROM public.report_message_reads rd
+                JOIN public.reports r ON r.id = m.report_id AND r.resident_id = rd.user_id
+                WHERE rd.message_id = m.id
+              ) AS read_by_resident
+       FROM public.report_messages m
+       LEFT JOIN public.report_attachments a ON a.id = m.attachment_id AND a.report_id = m.report_id
+       WHERE m.report_id = $1
+       ORDER BY m.created_at DESC, m.id DESC
        LIMIT 500`,
       [report.id]
     );
 
-    const list = rows.map(m => ({
+    const list = rows.reverse().map(m => ({
       id: m.id,
       from: m.sender_role === "resident" ? "resident" : "officer",
       // the resident's name, or the name of the dispatcher who wrote it
@@ -1325,6 +1333,9 @@ app.get("/api/threads/:reference/messages", async (req, res) => {
       text: m.message,
       attachment: m.attachment_id != null,
       attachmentId: m.attachment_id,
+      attachmentName: m.attachment_name,
+      attachmentType: m.attachment_type,
+      readByResident: m.read_by_resident,
       at: new Date(m.created_at).getTime()
     }));
 
@@ -1478,8 +1489,20 @@ app.put("/api/me/settings", async (req, res) => {
 });
 
 // =====================================================
-// CHAT PHOTOS (report_attachments)
+// CHAT ATTACHMENTS (report_attachments)
 // =====================================================
+
+const CHAT_ATTACHMENT_TYPES = [
+  "image/jpeg", "image/png", "image/gif", "image/webp",
+  "video/mp4", "video/webm", "video/quicktime",
+  "application/pdf", "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.ms-excel",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.ms-powerpoint",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "text/plain", "text/csv", "application/zip", "application/x-zip-compressed"
+];
 
 // check the first bytes, so only real images are stored
 function looksLikeImage(buf, mime) {
@@ -1493,35 +1516,42 @@ function looksLikeImage(buf, mime) {
   return false;
 }
 
-// show a photo (the dashboard loads it with the login header)
+// The authentication middleware above protects all attachment requests.
 app.get("/api/attachments/:id", async (req, res) => {
   try {
     const id = Number(req.params.id);
 
-    if (!Number.isInteger(id) || id < 1) {
-      return res.status(400).json({ ok: false, error: "Invalid photo." });
+    if (!Number.isSafeInteger(id) || id < 1) {
+      return res.status(400).json({ ok: false, error: "Invalid attachment." });
     }
 
     const { rows } = await pool.query(
-      "SELECT mime_type, file_data FROM public.report_attachments WHERE id = $1",
+      `SELECT a.original_name, a.mime_type, a.file_data
+       FROM public.report_attachments a
+       JOIN public.reports r ON r.id = a.report_id
+       WHERE a.id = $1 AND r.deleted_at IS NULL`,
       [id]
     );
 
-    if (rows.length === 0) {
-      return res.status(404).json({ ok: false, error: "Photo not found." });
+    const file = rows[0];
+    if (!file) {
+      return res.status(404).json({ ok: false, error: "Attachment not found." });
     }
 
-    if (!/^image\/(jpeg|png|gif|webp)$/.test(rows[0].mime_type)) {
-      return res.status(415).json({ ok: false, error: "This file is not a photo." });
+    if (!CHAT_ATTACHMENT_TYPES.includes(file.mime_type)) {
+      return res.status(415).json({ ok: false, error: "Unsupported attachment type." });
     }
 
+    if (!/^(image|video)\//.test(file.mime_type)) {
+      res.attachment(file.original_name);
+    }
     res.set({
-      "Content-Type": rows[0].mime_type,
-      "Cache-Control": "private, max-age=3600",
+      "Content-Type": file.mime_type,
+      "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff"
     });
 
-    res.send(rows[0].file_data);
+    res.send(file.file_data);
 
   } catch (e) {
     console.error("Load photo error:", e.message);
@@ -1531,8 +1561,8 @@ app.get("/api/attachments/:id", async (req, res) => {
 
 // send a photo to the resident (the photo is the request body)
 app.post(
-  "/api/threads/:reference/photo",
-  express.raw({ type: ["image/jpeg", "image/png", "image/gif", "image/webp"], limit: "5mb" }),
+  ["/api/threads/:reference/photo", "/api/threads/:reference/attachment"],
+  express.raw({ type: CHAT_ATTACHMENT_TYPES, limit: "10mb" }),
   async (req, res) => {
     let client;
 
@@ -1540,15 +1570,20 @@ app.post(
       const file = req.body;
       const mime = String(req.headers["content-type"] || "").split(";")[0].trim();
 
-      if (!Buffer.isBuffer(file) || file.length === 0 || !looksLikeImage(file, mime)) {
+      const photoOnly = req.path.endsWith("/photo");
+      const isImage = mime.startsWith("image/");
+      if (!Buffer.isBuffer(file) || file.length === 0 ||
+          !CHAT_ATTACHMENT_TYPES.includes(mime) ||
+          (isImage && !looksLikeImage(file, mime)) ||
+          (photoOnly && (!isImage || file.length > 5 * 1024 * 1024))) {
         return res.status(400).json({
           ok: false,
-          error: "Send a JPEG, PNG, GIF or WebP photo (up to 5 MB)."
+          error: "Choose a supported attachment within the upload limit."
         });
       }
 
-      const name = String(req.query.name || "photo").slice(0, 120);
-      const caption = String(req.query.caption || "").trim().slice(0, 2000) || "📷 Photo";
+      const name = path.basename(String(req.query.name || "attachment")).slice(0, 120);
+      const caption = String(req.query.caption || "").trim().slice(0, 2000) || "Attachment: " + name;
 
       client = await pool.connect();
       await client.query("BEGIN");
