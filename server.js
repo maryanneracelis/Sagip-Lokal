@@ -123,7 +123,14 @@ async function requireAdmin(req, res, next) {
     }
 }
 
-app.get("/api/admin/session", requireAdmin, (req, res) => res.sendStatus(204));
+app.get("/api/admin/session", requireAdmin, (req, res) => res.json({
+    name: req.adminName,
+    reportOrganization: {
+        name: process.env.REPORT_ORGANIZATION_NAME || "Brgy. Yakal",
+        address: process.env.REPORT_ORGANIZATION_ADDRESS || "",
+        contact: process.env.REPORT_ORGANIZATION_CONTACT || ""
+    }
+}));
 
 app.get("/api/admin/dispatchers/:id/activity", requireAdmin, async (req, res) => {
     try {
@@ -240,13 +247,117 @@ app.patch("/api/admin/dispatchers/:id", requireAdmin, async (req, res) => {
     }
 });
 
+app.patch("/api/admin/residents/:id/access", requireAdmin, async (req, res) => {
+    const { id } = req.params;
+    const { operation } = req.body || {};
+    if (!/^[1-9][0-9]{0,18}$/.test(id) || !["deactivate", "restore"].includes(operation)) {
+        return res.status(400).json({ message: "Invalid resident access request." });
+    }
+    const restoring = operation === "restore";
+    try {
+        const { rows: [resident] } = await pool.query(
+            `UPDATE public.users SET account_status = $2, updated_at = now()
+             WHERE id::text = $1 AND role = 'resident' AND account_status = $3
+               AND lower(regexp_replace(trim(barangay), '^(brgy\\.?|barangay)[[:space:]]+', '', 'i')) = 'yakal'
+             RETURNING account_status`,
+            [id, restoring ? "active" : "deactivated", restoring ? "deactivated" : "active"]
+        );
+        if (!resident) return res.status(409).json({ message: "The account is unavailable or its status changed. Refresh and try again." });
+        res.json(resident);
+    } catch (error) {
+        logDatabaseError("Resident access update failed:", error);
+        res.status(503).json({ message: "Could not update resident access." });
+    }
+});
+
+app.get("/api/admin/residents", requireAdmin, async (req, res) => {
+    try {
+        const { rows } = await pool.query(
+            `SELECT u.id::text AS id, concat_ws(' ', u.first_name, u.last_name) AS name,
+                    u.mobile_number, u.created_at, u.is_mobile_verified, u.account_status,
+                    (SELECT count(*)::integer FROM public.reports r WHERE r.resident_id = u.id
+                       AND to_jsonb(r)->>'deleted_at' IS NULL
+                       AND lower(regexp_replace(trim(r.barangay), '^(brgy\\.?|barangay)[[:space:]]+', '', 'i')) = 'yakal') AS report_count
+             FROM public.users u
+             WHERE u.role = 'resident'
+               AND lower(regexp_replace(trim(u.barangay), '^(brgy\\.?|barangay)[[:space:]]+', '', 'i')) = 'yakal'
+             ORDER BY u.created_at DESC NULLS LAST, u.id DESC`
+        );
+        res.json(rows);
+    } catch (error) {
+        logDatabaseError("Admin residents failed:", error);
+        res.status(503).json({ message: "Could not load resident accounts." });
+    }
+});
+
+app.get(["/api/admin/requests", "/api/admin/requests/:reference"], requireAdmin, async (req, res) => {
+    try {
+        const reference = req.params.reference;
+        const { rows: [schema] } = await pool.query(
+            `SELECT to_regclass('public.dispatchers') IS NOT NULL AND EXISTS (
+                SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'dispatches'
+                  AND column_name = 'assigned_dispatcher_id'
+            ) AS has_assignments`
+        );
+        const assignee = schema.has_assignments
+            ? `(SELECT p.name FROM public.dispatches d
+                 JOIN public.dispatchers p ON p.id = d.assigned_dispatcher_id
+                 WHERE d.report_id = r.id AND d.outcome IS NULL AND d.closed_at IS NULL
+                 ORDER BY d.dispatched_at DESC, d.id DESC LIMIT 1)`
+            : "NULL";
+        const { rows } = await pool.query(
+            `SELECT r.reference, r.name AS resident, r.category, r.category_other, r.report_type,
+                    r.address, r.barangay, r.created_at, r.status,
+                    to_jsonb(r)->>'urgency' AS urgency, ${assignee} AS assignee
+                    ${reference ? ", r.id, r.description" : ""}
+             FROM public.reports r
+             WHERE to_jsonb(r)->>'deleted_at' IS NULL
+               AND lower(regexp_replace(trim(r.barangay), '^(brgy\\.?|barangay)[[:space:]]+', '', 'i')) = 'yakal'
+               ${reference ? "AND r.reference = $1" : ""}
+             ORDER BY r.created_at DESC NULLS LAST, r.id DESC`,
+            reference ? [reference] : []
+        );
+        if (reference) {
+            if (!rows.length) return res.status(404).json({ message: "Report not found." });
+            const { id, ...report } = rows[0];
+            const history = await pool.query(
+                `SELECT status, created_at FROM public.report_status_history
+                 WHERE report_id = $1 ORDER BY created_at, id`,
+                [id]
+            );
+            return res.json({ ...report, history: history.rows });
+        }
+        res.json(rows);
+    } catch (error) {
+        logDatabaseError("Admin requests failed:", error);
+        res.status(503).json({ message: "Could not load requests." });
+    }
+});
+
 app.get("/api/admin/dispatchers", requireAdmin, async (req, res) => {
     try {
+        const { rows: [schema] } = await pool.query(
+            `SELECT to_regclass('public.dispatchers') IS NOT NULL
+                AND EXISTS (
+                    SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'dispatches'
+                      AND column_name = 'assigned_dispatcher_id'
+                ) AS has_assignments`
+        );
+        const workload = schema.has_assignments
+            ? `(SELECT count(DISTINCT d.report_id)::integer
+                 FROM public.dispatches d
+                 JOIN public.dispatchers p ON p.id = d.assigned_dispatcher_id
+                 WHERE p.dispatch_id = a.login_id
+                   AND d.outcome IS NULL AND d.closed_at IS NULL)`
+            : "NULL";
         const { rows } = await pool.query(
             `SELECT login_id AS id, full_name AS name, recovery_email AS email,
                     review_reason, reviewed_by, flagged_at,
                     account_status,
                     presence.last_seen_at,
+                    ${workload} AS current_load,
                     CASE WHEN account_status = 'suspended' THEN 'Suspended'
                          WHEN presence.online THEN 'Online' ELSE 'Offline' END AS status
              FROM public.staff_accounts a

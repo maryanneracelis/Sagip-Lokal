@@ -130,7 +130,8 @@ function positionActionMenu() {
   if (!opener?.isConnected) return
   const bounds = opener.getBoundingClientRect()
   const scale = Number(dialog.style.zoom) || 1
-  const [width, height] = frameSizes[overlayId]
+  const width = dialog.offsetWidth
+  const height = dialog.offsetHeight
   const margin = 8
   const leftOfButton = bounds.left - width * scale
   const rightOfButton = bounds.right
@@ -291,6 +292,12 @@ async function render() {
   prepare(desktop)
   attachBehaviors(desktop)
   renderDispatchers()
+  const requests = desktop.querySelector('[data-name="All community reports"]')
+  if (requests) loadAdminRequests(requests)
+  const residents = desktop.querySelector('[data-name="Resident account directory"]')
+  if (residents) loadResidentDirectory(residents)
+  const attention = desktop.querySelector('[data-name="Attention filters"]')
+  if (attention) loadNeedsAttention(attention)
   if (hasDispatcherPresence()) {
     loadDispatchers(stamp)
   }
@@ -492,6 +499,7 @@ function attachBehaviors(root) {
     if(remember) remember.checked = Boolean(adminId.value)
   }
   const search = root.querySelector('input[type=search]')
+  if (root === desktop && search?.closest('[data-name="All community reports"], [data-name="Resident account directory"]')) return
   if (root === desktop && search && root.querySelector('[data-name="Dispatcher directory"]')) {
     search.placeholder = 'Search name, email, or Company ID'
     search.setAttribute('aria-label', search.placeholder)
@@ -757,6 +765,621 @@ async function updateDispatcher(payload) {
     dialog.inert = false
   }
 }
+async function loadResidentDirectory(panel) {
+  const tabs = panel.querySelector('[data-name="Account state tabs"]')
+  const search = panel.querySelector('input[type="search"]')
+  const footer = panel.querySelector('[data-name="Directory footer"]')
+  const list = document.createElement('div')
+  list.className = 'directory-records resident-live-records'
+  list.classList.toggle('light', light())
+  list.setAttribute('aria-live', 'polite')
+  list.textContent = 'Loading resident accounts…'
+  tabs?.replaceChildren()
+  footer?.replaceChildren()
+  panel.append(list)
+  const formatDate = value => value
+    ? new Date(value).toLocaleDateString('en-PH', { timeZone: 'Asia/Manila' }) : '—'
+  try {
+    const response = await adminRequest('/residents')
+    if (!response.ok) throw new Error('Residents unavailable')
+    const residents = await response.json()
+    if (!panel.isConnected) return
+    const filters = {
+      All: () => true,
+      Verified: row => row.is_mobile_verified,
+      Flagged: row => row.account_status?.toLowerCase() === 'flagged'
+    }
+    let active = /verified/.test(views[current]) ? 'Verified' : /flagged/.test(views[current]) ? 'Flagged' : 'All'
+    let page = 1
+    tabs?.classList.add('live-request-tabs', 'resident-live-tabs')
+    tabs?.classList.toggle('light', light())
+    for (const [label, predicate] of Object.entries(filters)) {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.dataset.filter = label
+      button.textContent = label + ' ' + residents.filter(predicate).length
+      button.onclick = () => { active = label; page = 1; draw() }
+      tabs?.append(button)
+    }
+    search?.addEventListener('input', () => { page = 1; draw() })
+    function draw() {
+      const query = search?.value.trim().toLowerCase() || ''
+      const matches = residents.filter(row => filters[active](row)
+        && [row.name, row.mobile_number].join(' ').toLowerCase().includes(query))
+      const visible = matches.slice((page - 1) * 5, page * 5)
+      for (const button of tabs?.children || []) {
+        button.setAttribute('aria-pressed', String(button.dataset.filter === active))
+      }
+      for (const label of paragraphs(panel.querySelector('[data-name="Directory heading"]') || panel)) {
+        if (/^\d+ shown$/.test(label.textContent.trim())) label.textContent = visible.length + ' shown'
+      }
+      list.replaceChildren()
+      if (!visible.length) list.textContent = 'No matching resident accounts.'
+      for (const resident of visible) {
+        const row = document.createElement('div')
+        row.className = 'resident-live-row'
+        for (const value of [resident.name + '\n' + (resident.mobile_number || '—'), formatDate(resident.created_at),
+          resident.is_mobile_verified ? 'Verified' : 'Unverified', resident.account_status, resident.report_count]) {
+          const cell = document.createElement('span')
+          cell.textContent = value ?? '—'
+          row.append(cell)
+        }
+        const view = document.createElement('button')
+        view.type = 'button'
+        view.className = 'directory-action-button'
+        view.textContent = '⋯'
+        view.setAttribute('aria-label', 'Actions for ' + resident.name)
+        view.onclick = () => showResidentActions(resident, formatDate, view, draw)
+        row.append(view)
+        list.append(row)
+      }
+      footer?.replaceChildren()
+      const pages = Math.ceil(matches.length / 5)
+      if (!footer || pages < 2) return
+      const nav = document.createElement('nav')
+      nav.className = 'directory-pages'
+      nav.setAttribute('aria-label', 'Resident account pages')
+      for (const [label, target, title] of [['‹', page - 1, 'Previous page'], [page + ' / ' + pages, page, 'Current page'], ['›', page + 1, 'Next page']]) {
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.textContent = label
+        button.setAttribute('aria-label', title)
+        button.disabled = target < 1 || target > pages || target === page
+        if (target === page) button.setAttribute('aria-current', 'page')
+        button.onclick = () => { page = target; draw(); footer.querySelector('button:not(:disabled)')?.focus() }
+        nav.append(button)
+      }
+      footer.append(nav)
+    }
+    draw()
+  } catch {
+    list.textContent = 'Could not load resident accounts. Reopen Resident Accounts to try again.'
+  }
+}
+
+function showResidentActions(resident, formatDate, trigger, refreshRows) {
+  ++overlayRevision
+  opener = trigger
+  dialog.classList.remove('centered-feedback', 'frame-feedback')
+  dialog.classList.add('anchored-action-menu')
+  Object.assign(dialog.style, { width: '220px', height: 'auto', inset: '', margin: '' })
+  const menu = document.createElement('div')
+  menu.className = 'resident-access-menu'
+  menu.classList.toggle('light', light())
+  const add = (label, action) => {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.textContent = label
+    button.onclick = action
+    button.disabled = !action
+    if (!action) button.title = 'This action is not connected yet'
+    menu.append(button)
+  }
+  function showMainMenu() {
+    menu.replaceChildren()
+    add('View account', () => showResidentRecord(resident, formatDate))
+    add('Edit details', null)
+    add('More actions', showAccessMenu)
+    add('Close', () => dialog.close())
+    positionActionMenu()
+  }
+  function showAccessMenu() {
+    menu.replaceChildren()
+    add('Flag for review', null)
+    if (resident.account_status === 'active' || resident.account_status === 'deactivated') {
+      const restoring = resident.account_status === 'deactivated'
+      add(restoring ? 'Restore access' : 'Deactivate account', () => confirmResidentAccess(resident, restoring, refreshRows))
+    }
+    add('Send passcode reset', null)
+    add('Refer for account recovery', null)
+    add('Back', showMainMenu)
+    positionActionMenu()
+    menu.querySelector('button:not(:disabled)')?.focus()
+  }
+  dialog.replaceChildren(menu)
+  showMainMenu()
+  if (!dialog.open) dialog.showModal()
+  positionActionMenu()
+}
+
+function confirmResidentAccess(resident, restoring, refreshRows) {
+  const stamp = ++overlayRevision
+  dialog.classList.remove('anchored-action-menu')
+  Object.assign(dialog.style, { width: '440px', height: 'auto', inset: '', margin: '' })
+  const card = document.createElement('div')
+  card.className = 'dispatcher-activity-card'
+  card.classList.toggle('light', light())
+  const title = document.createElement('h2')
+  title.textContent = restoring ? 'Restore access?' : 'Deactivate account?'
+  const message = document.createElement('p')
+  message.textContent = restoring
+    ? resident.name + ' will be able to sign in again.'
+    : resident.name + ' will be blocked from signing in. Their reports will remain available.'
+  message.setAttribute('aria-live', 'polite')
+  const actions = document.createElement('div')
+  actions.className = 'request-export-actions'
+  const cancel = document.createElement('button')
+  cancel.type = 'button'
+  cancel.textContent = 'Cancel'
+  cancel.onclick = () => dialog.close()
+  const confirm = document.createElement('button')
+  confirm.type = 'button'
+  confirm.textContent = restoring ? 'Restore access' : 'Deactivate account'
+  confirm.onclick = async () => {
+    confirm.disabled = cancel.disabled = true
+    try {
+      const response = await adminRequest('/residents/' + encodeURIComponent(resident.id) + '/access', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ operation: restoring ? 'restore' : 'deactivate' })
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.message || 'Could not update resident access.')
+      resident.account_status = result.account_status
+      refreshRows()
+      if (!dialog.open || stamp !== overlayRevision) return
+      title.textContent = restoring ? 'Access restored' : 'Account deactivated'
+      message.textContent = resident.name
+      cancel.textContent = 'Done'
+      confirm.remove()
+    } catch (error) {
+      if (dialog.open && stamp === overlayRevision) message.textContent = error.message
+    } finally {
+      confirm.disabled = cancel.disabled = false
+    }
+  }
+  actions.append(cancel, confirm)
+  card.append(title, message, actions)
+  dialog.replaceChildren(card)
+}
+
+function showResidentRecord(resident, formatDate) {
+  ++overlayRevision
+  dialog.classList.remove('anchored-action-menu', 'centered-feedback', 'frame-feedback')
+  Object.assign(dialog.style, { width: '440px', height: 'auto', inset: '', margin: '' })
+  const card = document.createElement('div')
+  card.className = 'dispatcher-activity-card request-detail-card'
+  card.classList.toggle('light', light())
+  const title = document.createElement('h2')
+  title.textContent = resident.name
+  const details = document.createElement('dl')
+  for (const [label, value] of [
+    ['Mobile number', resident.mobile_number], ['Registered', formatDate(resident.created_at)],
+    ['Phone OTP', resident.is_mobile_verified ? 'Verified' : 'Unverified'],
+    ['Account status', resident.account_status], ['Yakal reports', resident.report_count]
+  ]) {
+    const term = document.createElement('dt')
+    const detail = document.createElement('dd')
+    term.textContent = label
+    detail.textContent = value ?? '—'
+    details.append(term, detail)
+  }
+  const close = document.createElement('button')
+  close.type = 'button'
+  close.textContent = 'Close'
+  close.onclick = () => dialog.close()
+  card.append(title, details, close)
+  dialog.replaceChildren(card)
+  if (!dialog.open) dialog.showModal()
+}
+
+async function loadNeedsAttention(tabs) {
+  const list = tabs.parentElement.querySelector('[data-name="Report list"]')
+  if (!list) return
+  const screen = tabs.closest('[data-name^="SagipLokal · Admin Dashboard"]') || desktop
+  const reportMetrics = Object.fromEntries(
+    ['Pending / unassigned', 'Active cases', 'Urgent cases'].map(label => [
+      label, screen.querySelector(`[data-name="Metric · ${label}"]`)
+    ])
+  )
+  function setMetric(label, count, detail) {
+    const metric = reportMetrics[label]
+    if (!metric) return
+    const [, value, subtitle] = paragraphs(metric)
+    if (value) value.textContent = count
+    if (subtitle) subtitle.textContent = detail
+  }
+  for (const label of Object.keys(reportMetrics)) setMetric(label, '—', 'Loading reports…')
+  const isLight = light()
+  const initial = /-urgent/.test(views[current]) ? 1 : /-unassigned/.test(views[current]) ? 2 : 0
+  const labels = ['All', 'Urgent', 'Unassigned']
+  const pill = document.createElement('span')
+  pill.className = 'attention-live-pill'
+  pill.setAttribute('aria-hidden', 'true')
+  tabs.classList.add('attention-live-tabs')
+  tabs.classList.toggle('attention-light', isLight)
+  tabs.replaceChildren(pill)
+  list.classList.add('attention-live-list')
+  list.classList.toggle('attention-light', isLight)
+  list.textContent = 'Loading reports…'
+  const buttons = labels.map(label => {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.textContent = label
+    button.disabled = true
+    tabs.append(button)
+    return button
+  })
+  const urgent = report => /^(urgent|critical|high|high priority|very urgent)$/i.test(report.urgency?.trim() || '')
+  try {
+    const response = await adminRequest('/requests')
+    if (!response.ok) throw new Error('Requests unavailable')
+    const reports = await response.json()
+    if (!tabs.isConnected) return
+    const open = reports.filter(report => !/^(resolved|closed|escalated|out of scope|rejected|cancelled|canceled)$/i.test(report.status?.trim() || ''))
+    const groups = [
+      open.filter(report => urgent(report) || !report.assignee),
+      open.filter(urgent),
+      open.filter(report => !report.assignee)
+    ]
+    const pending = open.filter(report => !report.assignee || pendingRequestStatus(report))
+    setMetric('Pending / unassigned', pending.length, groups[2].length + ' need dispatcher assignment')
+    setMetric('Active cases', open.length, 'Open community reports')
+    setMetric('Urgent cases', groups[1].length, 'Open reports marked urgent')
+    function draw(index) {
+      pill.style.setProperty('--attention-index', index)
+      buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)))
+      list.replaceChildren()
+      list.scrollTop = 0
+      if (!groups[index].length) list.textContent = 'No reports in this category.'
+      for (const report of groups[index]) {
+        const row = document.createElement('button')
+        row.type = 'button'
+        row.className = 'attention-live-row'
+        row.classList.toggle('attention-urgent', urgent(report))
+        const main = document.createElement('span')
+        const title = document.createElement('strong')
+        title.textContent = report.category_other || report.category || report.report_type || 'Community report'
+        const detail = document.createElement('span')
+        detail.textContent = [report.reference, report.address || report.barangay].filter(Boolean).join(' · ')
+        main.append(title, detail)
+        const badges = document.createElement('span')
+        badges.className = 'attention-live-badges'
+        for (const value of [report.urgency, report.status]) {
+          if (!value) continue
+          const badge = document.createElement('span')
+          badge.textContent = value
+          badges.append(badge)
+        }
+        row.append(main, badges)
+        row.onclick = () => showRequestDetails(report.reference)
+        list.append(row)
+      }
+    }
+    buttons.forEach((button, index) => {
+      button.textContent = labels[index] + ' ' + groups[index].length
+      button.disabled = false
+      button.onclick = () => draw(index)
+    })
+    draw(initial)
+  } catch {
+    list.textContent = 'Could not load reports. Reopen Dashboard to try again.'
+    for (const label of Object.keys(reportMetrics)) setMetric(label, '—', 'Reports unavailable')
+  }
+}
+
+function pendingRequestStatus(report) {
+  return /^(submitted|received|reviewed|pending)$/i.test(report.status?.trim() || '')
+}
+
+async function loadAdminRequests(panel) {
+  const download = [...desktop.querySelectorAll('button')].find(button => button.textContent.trim() === 'Download report')
+  if (download) download.disabled = true
+  const list = document.createElement('div')
+  list.className = 'admin-request-records'
+  list.classList.toggle('light', light())
+  list.setAttribute('aria-label', 'Community reports')
+  list.tabIndex = 0
+  list.textContent = 'Loading requests…'
+  const filters = panel.querySelector('[data-name="Request filters"]')
+  const tabs = panel.querySelector('[data-name="Status tabs"]')
+  const footer = panel.querySelector('[data-name="Requests footer"]')
+  const search = filters?.querySelector('input[type="search"]')
+  for (const child of [...(filters?.children || [])]) {
+    if (!child.contains(search)) child.remove()
+  }
+  tabs?.replaceChildren()
+  footer?.replaceChildren()
+  panel.append(list)
+  try {
+    const response = await adminRequest('/requests')
+    if (!response.ok) throw new Error('Request list unavailable')
+    const reports = await response.json()
+    if (!list.isConnected) return
+    let page = 1
+    let active = 'All'
+    const statuses = {
+      All: () => true,
+      Pending: pendingRequestStatus,
+      Assigned: r => /^(assigned|dispatched)$/i.test(r.status),
+      'In progress': r => /^(in progress|en route|on-site)$/i.test(r.status),
+      Resolved: r => /^resolved$/i.test(r.status)
+    }
+    const categoryName = r => r.category || r.report_type || 'Other'
+    function select(label, options) {
+      const input = document.createElement('select')
+      input.setAttribute('aria-label', label)
+      input.className = 'request-filter-select'
+      for (const [value, title] of options) input.add(new Option(title, value))
+      input.addEventListener('change', resetPage)
+      filters?.append(input)
+      return input
+    }
+    const category = select('Complaint type', [['', 'All complaint types'],
+      ...[...new Set(reports.map(categoryName))].sort().map(value => [value, value])])
+    const date = select('Date range', [['', 'All dates'], ['7', 'Last 7 days'], ['30', 'Last 30 days']])
+    function resetPage() { page = 1; draw() }
+    search?.addEventListener('input', resetPage)
+    tabs?.classList.add('live-request-tabs')
+    for (const [label, matches] of Object.entries(statuses)) {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.dataset.filter = label
+      button.textContent = label + ' ' + reports.filter(matches).length
+      button.onclick = () => { active = label; resetPage() }
+      tabs?.append(button)
+    }
+    function draw() {
+      const query = search?.value.trim().toLocaleLowerCase() || ''
+      const rangeEnd = Date.now()
+      const cutoff = date.value ? rangeEnd - Number(date.value) * 86400000 : null
+      const matches = reports.filter(r => statuses[active](r)
+        && (!category.value || categoryName(r) === category.value)
+        && (!cutoff || (Date.parse(r.created_at) >= cutoff && Date.parse(r.created_at) <= rangeEnd))
+        && [r.reference, r.category, r.category_other, r.report_type, r.resident, r.address, r.assignee]
+          .join(' ').toLocaleLowerCase().includes(query))
+      if (download) {
+        download.disabled = false
+        download.onclick = async event => {
+          event.stopPropagation()
+          if (download.disabled) return
+          download.disabled = true
+          const context = {
+            cutoff, rangeEnd, status: active, complaintType: category.selectedOptions[0].text,
+            dateRange: date.selectedOptions[0].text, search: search?.value.trim()
+          }
+          try {
+            const response = await adminRequest('/session')
+            if (!response.ok) throw new Error('Session unavailable')
+            const profile = await response.json()
+            if (!profile.name) throw new Error('Admin name unavailable')
+            if (panel.isConnected) showRequestsPreview(matches, reportValues, { ...context, profile })
+          } catch {
+            if (panel.isConnected) showAuthMessage(desktop, 'Could not generate the report. Please try again.')
+          } finally {
+            download.disabled = false
+          }
+        }
+      }
+      for (const button of tabs?.children || []) button.setAttribute('aria-pressed', String(button.dataset.filter === active))
+      list.replaceChildren()
+      if (!matches.length) list.textContent = 'No matching reports.'
+      footer?.replaceChildren()
+      const totalPages = Math.ceil(matches.length / 5)
+      if (footer && totalPages > 1) {
+        const nav = document.createElement('nav')
+        nav.className = 'directory-pages'
+        nav.setAttribute('aria-label', 'Request pages')
+        for (const [label, target, title] of [['‹', page - 1, 'Previous page'], [page + ' / ' + totalPages, page, 'Current page'], ['›', page + 1, 'Next page']]) {
+          const button = document.createElement('button')
+          button.type = 'button'
+          button.textContent = label
+          button.setAttribute('aria-label', title)
+          button.disabled = target < 1 || target > totalPages || target === page
+          if (target === page) button.setAttribute('aria-current', 'page')
+          button.onclick = () => { page = target; draw() }
+          nav.append(button)
+        }
+        footer.append(nav)
+      }
+      for (const report of matches.slice((page - 1) * 5, page * 5)) appendReport(report)
+    }
+    draw()
+    function reportValues(report) {
+      const complaint = report.category_other || report.category || report.report_type
+      return [
+        report.reference, [complaint, report.resident].filter(Boolean).join(' · '),
+        [report.address, report.barangay].filter(Boolean).join(', '),
+        report.created_at && new Date(report.created_at).toLocaleDateString('en-PH', { timeZone: 'Asia/Manila' }),
+        report.assignee || (['Resolved', 'Closed', 'Escalated', 'Out of Scope'].includes(report.status) ? '—' : 'Unassigned'),
+        report.urgency, report.status
+      ]
+    }
+    function appendReport(report) {
+      const row = document.createElement('button')
+      row.type = 'button'
+      row.onclick = () => showRequestDetails(report.reference)
+      row.className = 'admin-request-row'
+      for (const value of reportValues(report)) {
+        const cell = document.createElement('span')
+        cell.textContent = value || '—'
+        cell.title = cell.textContent
+        row.append(cell)
+      }
+      list.append(row)
+    }
+  } catch {
+    list.textContent = 'Could not load requests. Reopen Requests to try again.'
+  }
+}
+
+function showRequestsPreview(reports, reportValues, context) {
+  ++overlayRevision
+  dialog.classList.remove('anchored-action-menu', 'centered-feedback', 'frame-feedback')
+  Object.assign(dialog.style, { width: '1000px', height: 'auto', inset: '', margin: '' })
+  const card = document.createElement('div')
+  card.className = 'dispatcher-activity-card request-export-card'
+  card.classList.toggle('light', light())
+  const title = document.createElement('h2')
+  title.textContent = 'Brgy. Yakal community reports'
+  const logo = document.createElement('img')
+  logo.className = 'request-export-logo'
+  logo.src = 'assets/0639bd0d-e545-4271-8162-a82500708d42.png'
+  logo.alt = 'SagipLokal'
+  const header = document.createElement('header')
+  header.className = 'request-export-heading request-export-document-header'
+  const organization = context.profile.reportOrganization
+  const identity = document.createElement('div')
+  for (const text of [organization.name, organization.address, organization.contact, 'SagipLokal Admin System']) {
+    if (!text) continue
+    const line = document.createElement('p')
+    line.textContent = text
+    identity.append(line)
+  }
+  const brand = document.createElement('div')
+  brand.className = 'request-export-heading'
+  brand.append(logo, identity)
+  header.append(brand, title)
+  const formatTime = value => new Intl.DateTimeFormat('en-PH', {
+    dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila'
+  }).format(value)
+  const generatedAt = formatTime(Date.now())
+  const headerTime = document.createElement('p')
+  headerTime.className = 'request-export-header-time'
+  headerTime.textContent = generatedAt + ' PHT'
+  brand.append(headerTime)
+  const info = document.createElement('dl')
+  info.className = 'request-export-info'
+  for (const [label, value] of [
+    ['Report type', 'Community complaints'],
+    ['Reporting period (PHT)', context.cutoff
+      ? formatTime(context.cutoff) + ' – ' + formatTime(context.rangeEnd) : 'All dates'],
+    ['Generated (PHT)', generatedAt],
+    ['Generated by', context.profile.name],
+    ['Applied filters', `Status: ${context.status} | Complaint type: ${context.complaintType} | Dates: ${context.dateRange} | Search: ${context.search || 'None'}`]
+  ]) {
+    const term = document.createElement('dt')
+    const detail = document.createElement('dd')
+    if (label === 'Generated (PHT)') {
+      term.className = detail.className = 'request-export-generated-info'
+    }
+    term.textContent = label
+    detail.textContent = value
+    info.append(term, detail)
+  }
+  const summaryTitle = document.createElement('h3')
+  summaryTitle.textContent = 'Executive summary'
+  const summary = document.createElement('p')
+  const counts = new Map()
+  for (const report of reports) {
+    const status = report.status || 'Unknown'
+    counts.set(status, (counts.get(status) || 0) + 1)
+  }
+  summary.textContent = [`Total reports: ${reports.length}`,
+    ...[...counts].map(([status, count]) => status + ': ' + count)].join(' | ')
+  const table = document.createElement('table')
+  const headings = table.createTHead().insertRow()
+  for (const label of ['Reference', 'Complaint / Resident', 'Location', 'Reported', 'Assigned dispatcher', 'Severity', 'Status']) {
+    const heading = document.createElement('th')
+    heading.scope = 'col'
+    heading.textContent = label
+    headings.append(heading)
+  }
+  const body = table.createTBody()
+  for (const report of reports) {
+    const row = body.insertRow()
+    for (const value of reportValues(report)) row.insertCell().textContent = value || '—'
+  }
+  const empty = document.createElement('p')
+  empty.textContent = 'No records found'
+  const actions = document.createElement('div')
+  actions.className = 'request-export-actions'
+  for (const [label, action] of [['Close', () => dialog.close()], ['Print / Save as PDF', () => window.print()]]) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.textContent = label
+    button.onclick = action
+    actions.append(button)
+  }
+  card.append(header, info, summaryTitle, summary, reports.length ? table : empty, actions)
+  dialog.replaceChildren(card)
+  if (!dialog.open) dialog.showModal()
+}
+
+async function showRequestDetails(reference) {
+  const stamp = ++overlayRevision
+  dialog.classList.remove('anchored-action-menu', 'centered-feedback', 'frame-feedback')
+  Object.assign(dialog.style, { width: '540px', height: 'auto', inset: '', margin: '' })
+  const card = document.createElement('div')
+  card.className = 'dispatcher-activity-card request-detail-card'
+  card.classList.toggle('light', light())
+  const title = document.createElement('h2')
+  title.textContent = 'Report details · ' + reference
+  const body = document.createElement('div')
+  body.textContent = 'Loading report…'
+  body.setAttribute('aria-live', 'polite')
+  const close = document.createElement('button')
+  close.type = 'button'
+  close.textContent = 'Close'
+  close.onclick = () => dialog.close()
+  card.append(title, body, close)
+  dialog.replaceChildren(card)
+  if (!dialog.open) dialog.showModal()
+  const time = value => new Date(value).toLocaleString('en-PH', { timeZone: 'Asia/Manila' })
+  try {
+    const response = await adminRequest('/requests/' + encodeURIComponent(reference))
+    if (!dialog.open || stamp !== overlayRevision) return
+    if (!response.ok) {
+      body.textContent = response.status === 404 ? 'Report no longer available.' : 'Could not load this report.'
+      return
+    }
+    const report = await response.json()
+    if (!dialog.open || stamp !== overlayRevision) return
+    const fields = document.createElement('dl')
+    for (const [label, value] of [
+      ['Complaint', report.category_other || report.category || report.report_type],
+      ['Description', report.description],
+      ['Location', [report.address, report.barangay].filter(Boolean).join(', ')],
+      ['Reported', report.created_at && time(report.created_at)],
+      ['Status', report.status],
+      ['Assigned dispatcher', report.assignee || (['Resolved', 'Closed', 'Escalated', 'Out of Scope'].includes(report.status)
+        ? 'No active assignment' : 'Unassigned')]
+    ]) {
+      const term = document.createElement('dt')
+      term.textContent = label
+      const detail = document.createElement('dd')
+      detail.textContent = value || '—'
+      fields.append(term, detail)
+    }
+    const historyTitle = document.createElement('h3')
+    historyTitle.textContent = 'Status history'
+    const history = document.createElement('ul')
+    for (const event of report.history) {
+      const entry = document.createElement('li')
+      entry.textContent = event.status + (event.created_at ? ' · ' + time(event.created_at) : '')
+      history.append(entry)
+    }
+    if (!history.children.length) {
+      const empty = document.createElement('li')
+      empty.textContent = 'No status changes recorded.'
+      history.append(empty)
+    }
+    body.replaceChildren(fields, historyTitle, history)
+  } catch {
+    if (dialog.open && stamp === overlayRevision) body.textContent = 'Could not load this report. Please try again.'
+  }
+}
+
 function renderDispatchers() {
   const panel = desktop.querySelector('[data-name="Dispatcher directory"]')
   if (!panel) return
@@ -841,7 +1464,10 @@ function renderDispatchers() {
     const row = document.createElement('div')
     row.className='dispatcher-record'
     const lastActive = person.last_seen_at ? new Date(person.last_seen_at).toLocaleString() : '—'
-    for (const value of [person.name+'\n'+person.email,person.role,'—',person.status+(person.flagged_at?' · Flagged':''),lastActive]) {
+    const load = Number.isInteger(person.current_load)
+      ? person.current_load + (person.current_load === 1 ? ' request' : ' requests')
+      : '—'
+    for (const value of [person.name+'\n'+person.email,person.role,load,person.status+(person.flagged_at?' · Flagged':''),lastActive]) {
       const cell = document.createElement('span');cell.textContent=value;row.append(cell)
     }
     const more=document.createElement('button')
