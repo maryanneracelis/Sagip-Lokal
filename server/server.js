@@ -200,7 +200,7 @@ app.post("/api/login", async (req, res) => {
         const session = staffCrypto.randomBytes(32).toString("hex");
         const tokenHash = staffCrypto.createHash("sha256").update(session).digest("hex");
         await client.query(
-          "INSERT INTO public.staff_sessions (staff_account_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '12 hours')",
+          "INSERT INTO public.staff_sessions (staff_account_id, token_hash, expires_at, last_seen_at) VALUES ($1, $2, now() + interval '12 hours', now())",
           [staff.id, tokenHash]
         );
         await client.query(
@@ -308,11 +308,14 @@ app.use("/api", async (req, res, next) => {
     if (req.user.staffSession) {
       const hash = staffCrypto.createHash("sha256").update(req.user.staffSession).digest("hex");
       const result = await pool.query(
-        `SELECT 1 FROM public.staff_sessions s
-         JOIN public.staff_accounts a ON a.id = s.staff_account_id
+        `UPDATE public.staff_sessions s
+         SET last_seen_at = now()
+         FROM public.staff_accounts a
          JOIN public.dispatchers d ON d.dispatch_id = a.login_id
-         WHERE s.token_hash = $1 AND d.id = $2 AND a.role = 'dispatcher'
-           AND a.account_status = 'active' AND s.revoked_at IS NULL AND s.expires_at > now()`,
+         WHERE a.id = s.staff_account_id AND s.token_hash = $1 AND d.id = $2
+           AND a.role = 'dispatcher' AND a.account_status = 'active'
+           AND s.revoked_at IS NULL AND s.expires_at > now()
+         RETURNING s.id`,
         [hash, req.user.id]
       );
       if (!result.rowCount) {
