@@ -293,6 +293,11 @@ const SagipDB = {
             limited.rateLimited = true;
             throw limited;
         }
+        if (!res.ok && res.status !== 401) {
+            const failure = new Error(data.error || "The server could not complete sign-in.");
+            failure.serverRejected = true;
+            throw failure;
+        }
 
         if (data.ok) sessionStorage.setItem("sagip_token", data.token);
 
@@ -743,7 +748,7 @@ if (loginForm) {
             valid = await SagipDB.login(dispatchId, password);
         } catch (error) {
             console.error("Login failed:", error);
-            messageBox.textContent = error.rateLimited
+            messageBox.textContent = error.rateLimited || error.serverRejected
                 ? error.message
                 : "Cannot reach the server. Please check that it is running and try again.";
             messageBox.className = "message error";

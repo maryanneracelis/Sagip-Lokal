@@ -3,6 +3,9 @@ require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
 const bcrypt = require("bcryptjs");
+const staffCrypto = require("node:crypto");
+const { promisify } = require("node:util");
+const deriveStaffKey = promisify(staffCrypto.scrypt);
 const jwt = require("jsonwebtoken");
 const { Pool } = require("pg");
 const path = require("path");
@@ -168,6 +171,54 @@ app.post("/api/login", async (req, res) => {
       });
     }
 
+    const companyId = String(dispatchId).trim().toUpperCase();
+    if (companyId.startsWith("SL-D-")) {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const { rows: [staff] } = await client.query(
+          "SELECT id, full_name, password_hash FROM public.staff_accounts WHERE login_id = $1 AND role = 'dispatcher' AND account_status = 'active' FOR UPDATE",
+          [companyId]
+        );
+        const stored = /^scrypt:([a-f0-9]{32}):([a-f0-9]{128})$/.exec(staff?.password_hash || "");
+        const supplied = String(password);
+        const key = supplied.length <= 1024
+          ? await deriveStaffKey(supplied, stored ? Buffer.from(stored[1], "hex") : Buffer.alloc(16), 64)
+          : null;
+        if (!stored || !key || !staffCrypto.timingSafeEqual(key, Buffer.from(stored[2], "hex"))) {
+          await client.query("ROLLBACK");
+          recordLoginFailure(loginKey);
+          return res.status(401).json({ ok: false, error: "Invalid dispatcher ID or password." });
+        }
+        const { rows: [profile] } = await client.query(
+          `INSERT INTO public.dispatchers (dispatch_id, password_hash, name, role, on_duty)
+           VALUES ($1, 'staff-login', $2, 'Dispatcher', true)
+           ON CONFLICT (dispatch_id) DO UPDATE SET name = EXCLUDED.name, on_duty = true
+           RETURNING id`,
+          [companyId, Array.from(staff.full_name).slice(0, 120).join("")]
+        );
+        const session = staffCrypto.randomBytes(32).toString("hex");
+        const tokenHash = staffCrypto.createHash("sha256").update(session).digest("hex");
+        await client.query(
+          "INSERT INTO public.staff_sessions (staff_account_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '12 hours')",
+          [staff.id, tokenHash]
+        );
+        await client.query(
+          "INSERT INTO dispatcher_activity (dispatcher_id, action) VALUES ($1, 'Signed in')",
+          [profile.id]
+        );
+        const token = jwt.sign({ id: profile.id, staffSession: session }, process.env.JWT_SECRET, { expiresIn: "12h" });
+        await client.query("COMMIT");
+        loginFailures.delete(loginKey);
+        return res.json({ ok: true, token, name: staff.full_name, dispatchId: companyId });
+      } catch (error) {
+        await client.query("ROLLBACK").catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+    }
+
     const { rows } = await pool.query(
       `SELECT * FROM dispatchers
        WHERE dispatch_id = $1`,
@@ -236,7 +287,7 @@ app.post("/api/login", async (req, res) => {
 // ALL ROUTES BELOW THIS REQUIRE VALID LOGIN
 // =====================================================
 
-app.use("/api", (req, res, next) => {
+app.use("/api", async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization || "";
 
@@ -253,6 +304,21 @@ app.use("/api", (req, res, next) => {
       token,
       process.env.JWT_SECRET
     );
+
+    if (req.user.staffSession) {
+      const hash = staffCrypto.createHash("sha256").update(req.user.staffSession).digest("hex");
+      const result = await pool.query(
+        `SELECT 1 FROM public.staff_sessions s
+         JOIN public.staff_accounts a ON a.id = s.staff_account_id
+         JOIN public.dispatchers d ON d.dispatch_id = a.login_id
+         WHERE s.token_hash = $1 AND d.id = $2 AND a.role = 'dispatcher'
+           AND a.account_status = 'active' AND s.revoked_at IS NULL AND s.expires_at > now()`,
+        [hash, req.user.id]
+      );
+      if (!result.rowCount) {
+        return res.status(401).json({ ok: false, error: "Invalid or expired login session." });
+      }
+    }
 
     next();
 
