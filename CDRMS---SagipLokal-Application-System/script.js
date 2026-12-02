@@ -1187,7 +1187,7 @@ window.SagipComplaints = {
             new Date(complaint.receivedAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
         complaint.residentId = complaint.residentId || complaint.resident;
         complaint.phase = complaint.phase ||
-            (complaint.location.match(/Phase \d+|Poblacion|Ibayo/) || ["Unknown"])[0];
+        (complaint.location.match(/Phase \d+|Poblacion|Ibayo|Yakal/) || ["Unknown"])[0];
 
         complaintData[complaint.reference] = complaint;
         SagipStore.log.push(complaint);
@@ -2891,7 +2891,7 @@ function openTnStatus(t) {
 
     document.querySelectorAll('input[name="tnNewStatus"]').forEach(r => { r.checked = false; });
 
-    const sectors = [...new Set(["Phase 2", "Phase 3", "Poblacion", "Ibayo"].concat(tnList.map(x => x.phase).filter(Boolean)))];
+    const sectors = [...new Set(["Phase 2", "Phase 3", "Poblacion", "Ibayo", "Yakal"].concat(tnList.map(x => x.phase).filter(Boolean)))];
 
     tn("tnSector").innerHTML = `<option value="">Keep current sector</option>` +
         sectors.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join("");
