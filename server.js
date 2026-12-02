@@ -245,8 +245,18 @@ app.get("/api/admin/dispatchers", requireAdmin, async (req, res) => {
         const { rows } = await pool.query(
             `SELECT login_id AS id, full_name AS name, recovery_email AS email,
                     review_reason, reviewed_by, flagged_at,
-                    CASE WHEN account_status = 'suspended' THEN 'Suspended' ELSE 'Offline' END AS status
-             FROM public.staff_accounts WHERE role = 'dispatcher' ORDER BY login_id`
+                    account_status,
+                    presence.last_seen_at,
+                    CASE WHEN account_status = 'suspended' THEN 'Suspended'
+                         WHEN presence.online THEN 'Online' ELSE 'Offline' END AS status
+             FROM public.staff_accounts a
+             LEFT JOIN LATERAL (
+                 SELECT max(s.last_seen_at) AS last_seen_at,
+                        bool_or(s.revoked_at IS NULL AND s.expires_at > now()
+                            AND s.last_seen_at > now() - interval '90 seconds') AS online
+                 FROM public.staff_sessions s WHERE s.staff_account_id = a.id
+             ) presence ON true
+             WHERE role = 'dispatcher' ORDER BY login_id`
         );
         res.json(rows);
     } catch (error) {

@@ -23,7 +23,8 @@ let signingIn = false
 let creatingDispatcher = false
 let updatingDispatcher = false
 let dispatcherManaging = false
-let flaggedDispatchersOnly = false
+let dispatcherFilter = 'All'
+let dispatcherPage = 1
 
 const pendingLoads = new Map()
 
@@ -151,7 +152,8 @@ function positionFeedbackDialog() {
 }
 function navigate(id) {
   if (!desktop.querySelector('[data-name="Dispatcher directory"]') || !/dispatcher/.test(views[id])) {
-    flaggedDispatchersOnly = false
+    dispatcherFilter = 'All'
+    dispatcherPage = 1
   }
   overlayRevision++
   dialog.close()
@@ -289,7 +291,7 @@ async function render() {
   prepare(desktop)
   attachBehaviors(desktop)
   renderDispatchers()
-  if (views[id].startsWith('dispatchers') || desktop.querySelector('[data-name="Dispatcher directory"]')) {
+  if (hasDispatcherPresence()) {
     loadDispatchers(stamp)
   }
   document.title = (desktop.firstElementChild.dataset.name || 'Admin') + ' | SagipLokal'
@@ -298,22 +300,12 @@ document.addEventListener('click', async event=>{
   for (let el=event.target; el && el!==document; el=el.parentElement) {
     if (el === dialog && event.target === dialog) { dialog.close(); return }
     const name = el.dataset?.name || ''
-    if (flaggedDispatchersOnly && el.parentElement?.matches('[data-name="Dispatcher status tabs"]')
-        && !el.classList.contains('dispatcher-flag-tab') && !actions[el.dataset.nodeId]) {
-      flaggedDispatchersOnly = false
-      renderDispatchers()
-      return
-    }
     if (el.dataset?.destination) { navigate(Number(el.dataset.destination)); return }
     const section = sections[name.replace('Nav item · ','')]
     if (section) { navigateWithLoading(section[Number(light())]); return }
     const action = actions[el.dataset?.nodeId]
     if (!action) continue
     let [id, mode] = action
-    if (flaggedDispatchersOnly && el.closest('[data-name="Dispatcher status tabs"]')) {
-      flaggedDispatchersOnly = false
-      if (Number(id) === current) renderDispatchers()
-    }
     if (current === 13617 && Number(id) === 13943) {
       await signInAdmin()
       return
@@ -500,6 +492,15 @@ function attachBehaviors(root) {
     if(remember) remember.checked = Boolean(adminId.value)
   }
   const search = root.querySelector('input[type=search]')
+  if (root === desktop && search && root.querySelector('[data-name="Dispatcher directory"]')) {
+    search.placeholder = 'Search name, email, or Company ID'
+    search.setAttribute('aria-label', search.placeholder)
+    search.addEventListener('input', () => {
+      dispatcherPage = 1
+      renderDispatchers()
+    })
+    return
+  }
   if(search) {
     const wrapper = search.parentElement
     const results = document.createElement('div')
@@ -524,10 +525,10 @@ function attachBehaviors(root) {
       message.textContent = matches.length ? matches.map(p=>p.name).join(', ') : 'No matching results'
       const clear = document.createElement('button')
       clear.textContent='Clear search'
-      clear.onclick=()=>{search.value='';updateResults();search.focus()}
+      clear.onclick=()=>{search.value='';dispatcherPage=1;updateResults();search.focus()}
       results.append(message,clear)
     }
-    search.addEventListener('input',updateResults)
+    search.addEventListener('input', () => { dispatcherPage = 1; updateResults() })
     search.addEventListener('focus',updateResults)
     search.addEventListener('keydown',e=>{if(e.key==='Escape')results.hidden=true})
     wrapper.parentElement.addEventListener('focusout',e=>{
@@ -535,18 +536,61 @@ function attachBehaviors(root) {
     })
   }
 }
-async function loadDispatchers(stamp) {
+function hasDispatcherPresence() {
+  return desktop.querySelector('[data-name="Dispatcher directory"], [data-name="Dispatcher availability"]')
+}
+
+let presenceRequestPending = false
+async function loadDispatchers(stamp, quiet = false) {
+  if (quiet && presenceRequestPending) return
+  presenceRequestPending = true
   try {
-    const response = await adminRequest('/dispatchers')
+    const response = quiet
+      ? await fetch(adminApi + '/dispatchers', { credentials: 'include', signal: AbortSignal.timeout(10000) })
+      : await adminRequest('/dispatchers')
     if (!response.ok) throw new Error('Could not load dispatchers.')
     const rows = await response.json()
-    if (revision !== stamp) return
+    if (revision !== stamp || (quiet && dialog.open)) return
     dispatchers.splice(0, dispatchers.length, ...rows.map(row => ({ ...row, role: 'Dispatcher' })))
     renderDispatchers()
+    renderDispatcherPresence()
   } catch {
-    if (revision === stamp) showAuthMessage(desktop, 'Could not load dispatchers. Try reopening the directory.')
+    if (!quiet && revision === stamp) showAuthMessage(desktop, 'Could not load dispatchers. Try reopening the directory.')
+  } finally {
+    presenceRequestPending = false
   }
 }
+
+function renderDispatcherPresence() {
+  const card = desktop.querySelector('[data-name="Dispatcher availability"]')
+  if (!card) return
+  const online = dispatchers.filter(row => row.status === 'Online')
+  const count = card.querySelector('[data-name="Online count"] p')
+  if (count) count.textContent = online.length + ' online'
+  const metric = desktop.querySelector('[data-name="Metric · Dispatchers online"]')
+  if (metric) {
+    const labels = paragraphs(metric)
+    if (labels[1]) labels[1].textContent = online.length
+    if (labels[2]) labels[2].textContent = 'Active sessions'
+  }
+  card.querySelector('.dispatcher-presence-list')?.remove()
+  const list = document.createElement('div')
+  list.className = 'dispatcher-presence-list'
+  list.style.cssText = 'width:100%;overflow:auto;color:inherit'
+  list.style.color = light() ? '#292421' : '#f0e8e0'
+  for (const row of online) {
+    const name = document.createElement('p')
+    name.style.padding = '10px 0'
+    name.textContent = row.name + ' · Online'
+    list.append(name)
+  }
+  if (!online.length) list.textContent = 'No dispatchers online.'
+  card.append(list)
+}
+
+setInterval(() => {
+  if (!document.hidden && !dialog.open && hasDispatcherPresence()) loadDispatchers(revision, true)
+}, 15000)
 
 async function createDispatcher() {
   if (creatingDispatcher) return false
@@ -718,40 +762,86 @@ function renderDispatchers() {
   if (!panel) return
   panel.querySelector('.directory-records')?.remove()
   const term = desktop.querySelector('input[type=search]')?.value.trim().toLowerCase() || ''
-  const slug = views[current]
+  const filters = {
+    All: () => true,
+    Online: row => row.status === 'Online',
+    Suspended: row => row.status === 'Suspended',
+    Flagged: row => Boolean(row.flagged_at)
+  }
+  const matches = dispatchers.filter(row =>
+    filters[dispatcherFilter](row)
+    && [row.name, row.email, row.id].join(' ').toLowerCase().includes(term))
+  const pageSize = 5
+  const pageCount = Math.ceil(matches.length / pageSize)
+  dispatcherPage = Math.min(dispatcherPage, Math.max(1, pageCount))
+  const start = (dispatcherPage - 1) * pageSize
+  const records = matches.slice(start, start + pageSize)
   const tabs = panel.querySelector('[data-name="Dispatcher status tabs"]')
   if (tabs) {
-    tabs.classList.add('dispatcher-review-tabs')
-    let flagTab = tabs.querySelector('.dispatcher-flag-tab')
-    if (!flagTab) {
-      flagTab = document.createElement('button')
-      flagTab.type = 'button'
-      flagTab.className = 'dispatcher-flag-tab'
-      flagTab.onclick = () => {
-        flaggedDispatchersOnly = !flaggedDispatchersOnly
+    tabs.replaceChildren()
+    for (const [label, includes] of Object.entries(filters)) {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'dispatcher-flag-tab directory-filter'
+      button.textContent = label + ' ' + dispatchers.filter(includes).length
+      button.setAttribute('aria-pressed', String(dispatcherFilter === label))
+      button.onclick = () => {
+        dispatcherFilter = label
+        dispatcherPage = 1
         renderDispatchers()
+        tabs.children[Object.keys(filters).indexOf(label)]?.focus()
       }
-      tabs.append(flagTab)
+      tabs.append(button)
     }
-    flagTab.textContent = 'Flagged ' + dispatchers.filter(row => row.flagged_at).length
-    flagTab.setAttribute('aria-pressed', String(flaggedDispatchersOnly))
-    tabs.classList.toggle('showing-flagged', flaggedDispatchersOnly)
   }
-  const records = dispatchers.filter(row =>
-    (flaggedDispatchersOnly ? row.flagged_at : !/(online|responding)/.test(slug))
-    && (row.name+' '+row.email).toLowerCase().includes(term))
-  for(const p of paragraphs(panel)) {
-    const label = p.textContent.trim()
-    if (/^\d+ shown$/.test(label)) p.textContent = records.length+' shown'
-    if (/^(All|Offline)\s+\d+$/.test(label)) p.textContent = label.split(/\s+/)[0]+' '+dispatchers.length
+  const footer = panel.querySelector('[data-name="Directory footer"]')
+  for (const oldPages of footer?.querySelectorAll('[data-name*="pagination" i]') || []) {
+    oldPages.hidden = true
+    oldPages.style.display = 'none'
+  }
+  footer?.querySelector('.directory-pages')?.remove()
+  if (footer && pageCount > 1) {
+    const pages = document.createElement('nav')
+    pages.className = 'directory-pages'
+    pages.setAttribute('aria-label', 'Dispatcher pages')
+    for (const [label, page, title] of [
+      ['‹', dispatcherPage - 1, 'Previous page'],
+      ...Array.from({ length: pageCount }, (_, i) => [String(i + 1), i + 1, 'Page ' + (i + 1)])
+        .filter(([, page]) => page === 1 || page === pageCount || Math.abs(page - dispatcherPage) <= 1),
+      ['›', dispatcherPage + 1, 'Next page']
+    ]) {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.textContent = label
+      button.setAttribute('aria-label', title)
+      button.disabled = page < 1 || page > pageCount
+      if (label === String(dispatcherPage)) button.setAttribute('aria-current', 'page')
+      button.onclick = () => {
+        dispatcherPage = page
+        renderDispatchers()
+        footer.querySelector('[aria-current="page"]')?.focus()
+      }
+      pages.append(button)
+    }
+    footer.append(pages)
+  }
+  for (const p of paragraphs(panel)) {
+    if (/^\d+ shown$/.test(p.textContent.trim())) p.textContent = records.length + ' shown'
   }
   const list = document.createElement('div')
   list.className = 'directory-records'
   list.style.color = light()?'#302c29':'#f0e8e0'
+  if (!records.length) {
+    const empty = document.createElement('p')
+    empty.className = 'directory-empty'
+    empty.textContent = 'No dispatchers match these filters.'
+    list.append(empty)
+  }
   for (const person of records) {
     const row = document.createElement('div')
     row.className='dispatcher-record'
-    for (const value of [person.name+'\n'+person.email,person.role,'0 requests',person.status+(person.flagged_at?' · Flagged':''),'—']) {
+    const lastActive = person.last_seen_at ? new Date(person.last_seen_at).toLocaleString() : '—'
+    for (const value of [person.name+'\n'+person.email,person.role,'—',person.status+(person.flagged_at?' · Flagged':''),lastActive]) {
       const cell = document.createElement('span');cell.textContent=value;row.append(cell)
     }
     const more=document.createElement('button')

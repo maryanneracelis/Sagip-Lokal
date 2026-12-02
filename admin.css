@@ -910,3 +910,33 @@ dialog.anchored-action-menu::backdrop {
   background: #c31a26;
   color: white;
 }
+.directory-filter[aria-pressed="true"] {
+  background: rgb(128 128 128 / 25%);
+}
+.directory-pages {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgb(128 128 128 / 15%);
+}
+.directory-pages button {
+  min-width: 30px;
+  height: 30px;
+  border-radius: 7px;
+}
+.directory-pages button:hover:not(:disabled) {
+  background: rgb(128 128 128 / 25%);
+}
+.directory-pages button[aria-current="page"] {
+  background: #c31a26;
+  color: white;
+}
+.directory-pages button:disabled {
+  opacity: .4;
+  cursor: default;
+}
+.directory-empty {
+  padding: 24px 0;
+  text-align: center;
+}
