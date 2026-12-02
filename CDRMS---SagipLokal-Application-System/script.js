@@ -52,7 +52,7 @@ async function api(path, options = {}) {
 
     const data = await res.json().catch(() => ({}));
 
-    if (res.status === 413) throw new Error("The photo is too large. The limit is 5 MB.");
+    if (res.status === 413) throw new Error("The attachment is too large. The limit is 10 MB.");
 
     if (!res.ok) throw new Error(data.error || "API error " + res.status);
 
@@ -337,6 +337,9 @@ const SagipDB = {
             sender: m.sender,
             text: m.text,
             attachmentId: m.attachmentId,
+            attachmentName: m.attachmentName,
+            attachmentType: m.attachmentType,
+            readByResident: m.readByResident,
             time: chatTime(m.at)
         }));
 
@@ -353,10 +356,10 @@ const SagipDB = {
 
     },
 
-    async sendPhoto(threadId, file, caption = "") {
+    async sendAttachment(threadId, file, caption = "") {
 
         const saved = await api(
-            "/threads/" + encodeURIComponent(threadId) + "/photo" +
+            "/threads/" + encodeURIComponent(threadId) + "/attachment" +
             "?name=" + encodeURIComponent(file.name || "photo") +
             "&caption=" + encodeURIComponent(caption),
             { method: "POST", headers: { "Content-Type": file.type }, body: file }
@@ -3373,13 +3376,18 @@ function chatTime(ms) {
 
 }
 
-// photos already downloaded in this session (photo id -> address)
+// Cache object URLs by attachment ID while the dashboard is open.
 const chatImages = new Map();
+window.addEventListener("pagehide", event => {
+    if (event.persisted) return;
+    for (const url of chatImages.values()) URL.revokeObjectURL(url);
+    chatImages.clear();
+});
 
 // load the photos of the open conversation (they need the login header)
 async function hydrateChatImages() {
 
-    const images = [...document.querySelectorAll("#chatMessages img[data-attachment]")];
+    const images = [...document.querySelectorAll("#chatMessages [data-attachment]")];
 
     for (const img of images) {
 
@@ -3394,14 +3402,16 @@ async function hydrateChatImages() {
 
             const url = chatImages.get(id);
 
-            img.onload = () => {
-                const box = document.getElementById("chatMessages");
-                if (box) box.scrollTop = box.scrollHeight;
-            };
-
-            img.src = url;
-            img.style.cursor = "pointer";
-            img.onclick = () => window.open(url, "_blank");
+            if (!img.isConnected) continue;
+            if (img instanceof HTMLAnchorElement) {
+                img.href = url;
+            } else {
+                img.src = url;
+                if (img instanceof HTMLImageElement) {
+                    img.style.cursor = "pointer";
+                    img.onclick = () => window.open(url, "_blank", "noopener");
+                }
+            }
 
         } catch (error) {
 
@@ -3416,6 +3426,19 @@ async function hydrateChatImages() {
 
 }
 
+function chatAttachment(message) {
+    if (!message.attachmentId || !message.attachmentType) return "";
+    const id = escapeHtml(message.attachmentId);
+    const name = escapeHtml(message.attachmentName || "Attachment");
+    if (message.attachmentType.startsWith("image/")) {
+        return `<img class="chat-image" data-attachment="${id}" alt="${name}">`;
+    }
+    if (message.attachmentType.startsWith("video/")) {
+        return `<video class="chat-image" data-attachment="${id}" controls playsinline preload="metadata"></video>`;
+    }
+    return `<a data-attachment="${id}" download="${name}">${name}</a>`;
+}
+
 function messageBubble(m) {
 
     const mine = m.from === "officer";
@@ -3425,13 +3448,14 @@ function messageBubble(m) {
             <div class="chat-bubble">
                 <span class="chat-who">${escapeHtml(m.sender || (mine ? "Officer" : "Resident"))} <small>${escapeHtml(m.time)}</small></span>
                 ${m.text ? `<span class="chat-text">${escapeHtml(m.text)}</span>` : ""}
-                ${m.attachmentId ? `<img class="chat-image" data-attachment="${escapeHtml(m.attachmentId)}" alt="Photo">` : ""}
+                ${chatAttachment(m)}
+                ${mine && m.readByResident ? "<small>Seen</small>" : ""}
             </div>
         </div>`;
 
 }
 
-let chatShown = { thread: null, count: 0 };   // what the chat panel is showing now
+let chatShown = { thread: null, signature: "" };   // what the chat panel is showing now
 
 async function openThread(threadId, keepScroll = false) {
 
@@ -3472,7 +3496,13 @@ async function openThread(threadId, keepScroll = false) {
     if (keepScroll && (panelState !== "chat" || currentThreadId !== threadId)) return;
 
     // nothing new in the open conversation: leave the panel as it is
-    if (keepScroll && chatShown.thread === threadId && chatShown.count === messages.length) return;
+    const signature = JSON.stringify(messages.map(item => [item.id, item.readByResident]));
+    if (keepScroll && chatShown.thread === threadId && chatShown.signature === signature) return;
+
+    const previousBox = document.getElementById("chatMessages");
+    const scrollTop = previousBox?.scrollTop || 0;
+    const atBottom = !keepScroll || !previousBox ||
+        previousBox.scrollHeight - previousBox.clientHeight - scrollTop < 32;
 
     // keep what the officer was typing
     const typing = document.getElementById("chatInput");
@@ -3481,7 +3511,7 @@ async function openThread(threadId, keepScroll = false) {
 
     panelState = "chat";
     currentThreadId = threadId;
-    chatShown = { thread: threadId, count: messages.length };
+    chatShown = { thread: threadId, signature };
 
     sidePanelTitle.textContent = "Resident: " + thread.resident;
     sidePanelBack.classList.remove("hidden");
@@ -3501,15 +3531,15 @@ async function openThread(threadId, keepScroll = false) {
             <div class="chat-composer">
                 <input type="text" id="chatInput" placeholder="Message" autocomplete="off" maxlength="2000">
                 <button type="button" id="chatSendBtn" class="chat-send">Send</button>
-                <label class="chat-attach" title="Attach photo">
+                <label class="chat-attach" title="Attach file">
                     🖼
-                    <input type="file" id="chatFile" accept="image/*" hidden>
+                    <input type="file" id="chatFile" accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm,video/quicktime,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip" hidden>
                 </label>
             </div>
         </div>`;
 
     const box = document.getElementById("chatMessages");
-    if (box) box.scrollTop = box.scrollHeight;
+    if (box) box.scrollTop = atBottom ? box.scrollHeight : scrollTop;
 
     hydrateChatImages();
 
@@ -3533,24 +3563,19 @@ async function openThread(threadId, keepScroll = false) {
         event.target.value = "";
 
         // the photo is saved in the database (report_attachments) and sent to the resident
-        if (file) await sendChatPhoto(file);
+        if (file) await sendChatAttachment(file);
 
     });
 
 }
 
 // send a photo; whatever is typed in the message box becomes its caption
-async function sendChatPhoto(file) {
+async function sendChatAttachment(file) {
 
     if (!currentThreadId) return;
 
-    if (!/^image\/(jpeg|png|gif|webp)$/.test(file.type)) {
-        showMessage("Photo not sent", "Please choose a JPEG, PNG, GIF or WebP photo.");
-        return;
-    }
-
-    if (file.size > 5 * 1024 * 1024) {
-        showMessage("Photo not sent", "The photo is too large. The limit is 5 MB.");
+    if (file.size > 10 * 1024 * 1024) {
+        showMessage("File not sent", "The attachment limit is 10 MB.");
         return;
     }
 
@@ -3558,12 +3583,12 @@ async function sendChatPhoto(file) {
     const caption = input ? input.value.trim() : "";
 
     try {
-        await SagipDB.sendPhoto(currentThreadId, file, caption);
+        await SagipDB.sendAttachment(currentThreadId, file, caption);
     } catch (error) {
 
         if (!error.expired) {
-            console.error("Could not send the photo:", error);
-            showMessage("Photo not sent", error.message);
+            console.error("Could not send the attachment:", error);
+            showMessage("File not sent", error.message);
         }
 
         return;
