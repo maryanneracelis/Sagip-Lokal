@@ -11,14 +11,19 @@ let opener
 let draft = {}
 let selectedDispatcher
 const dispatchers = []
-const preferences = JSON.parse(localStorage.getItem('sagip-notifications') || '{}')
+let adminProfile
+const adminDisplayName = () => adminProfile?.name?.trim().split(/\s+/).slice(0, 2).join(' ') || ''
+let preferences = {}
+let savingPreferences = false
+let notificationSnapshots = null
+let checkingNotifications = false
 const filterValues = new Map()
 const light = () => views[current]?.includes('light')
 const actionMenuView = /^(?:dispatcher-row-actions-overlay-menu|more-dispatcher-actions-overlay|resident-account-actions-overlay(?:-menu)?|deactivated-resident-actions-overlay|(?:dispatcher-account|resident-account|deactivated-resident)-access-controls-overlay)(?:-dark|-16836)?$/
 const adminApi = ['localhost', '127.0.0.1'].includes(location.hostname)
   ? `http://${location.hostname}:4000/api/admin`
   : '/api/admin'
-const publicScreens = new Set([13617, 13639, 13657, 13680, 13705, 17467])
+const recoveryScreens = new Set([13639, 13657, 13680, 13705, 17467])
 let signingIn = false
 let creatingDispatcher = false
 let updatingDispatcher = false
@@ -117,14 +122,36 @@ function loadView(id) {
   })))
   return loading.get(id)
 }
+let viewportScale = 1
 function resize() {
-  const scale = Math.min(innerWidth / 1440, innerHeight / 1024)
+  const { clientWidth: width, clientHeight: height } = document.documentElement
+  desktop.classList.toggle('wide-admin-viewport', width >= 1000 && width / height >= 1.6)
+  const frameWidth = desktop.offsetWidth
+  const frameHeight = desktop.offsetHeight
+  if (!width || !height || !frameWidth || !frameHeight) return
+  const wide = desktop.classList.contains('wide-admin-viewport')
+  const gutter = wide ? 8 : 0
+  const scale = Math.min((width - gutter * 2) / frameWidth, height / frameHeight)
+  viewportScale = scale
   desktop.style.transform = 'scale(' + scale + ')'
-  desktop.style.marginLeft = Math.max(0,(innerWidth - 1440 * scale)/2) + 'px'
-  dialog.style.zoom = scale
+  desktop.style.marginLeft = Math.max(0, (width - frameWidth * scale) / 2) + 'px'
+  desktop.style.marginTop = Math.max(0, (height - frameHeight * scale) / 2) + 'px'
+  dialog.style.zoom = Math.min(width / 1440, height / 1024)
   alignDispatcherColumns()
-  positionFeedbackDialog()
-  if (dialog.open && dialog.classList.contains('anchored-action-menu')) positionActionMenu()
+  if (!dialog.open) return
+  if (dialog.classList.contains('centered-feedback')) positionFeedbackDialog()
+  else if (dialog.classList.contains('anchored-action-menu')) positionActionMenu()
+  else if (dialog.classList.contains('viewport-filter-menu')) positionFilterMenu()
+}
+function positionFilterMenu() {
+  if (!opener?.isConnected) return
+  const bounds = opener.getBoundingClientRect()
+  const { clientWidth, clientHeight } = document.documentElement
+  const scale = viewportScale
+  const left = Math.max(0, Math.min(bounds.left, clientWidth - dialog.offsetWidth * scale))
+  const top = Math.max(0, Math.min(bounds.bottom, clientHeight - dialog.offsetHeight * scale))
+  dialog.style.margin = '0'
+  dialog.style.inset = `${top / scale}px auto auto ${left / scale}px`
 }
 function positionActionMenu() {
   if (!opener?.isConnected) return
@@ -267,8 +294,13 @@ function prepare(root) {
 async function render() {
   const stamp = ++revision
   const id = Number(Object.keys(views).find(key=>views[key]===location.hash.slice(1)) || 13617)
-  if (!publicScreens.has(id)) {
+  if (recoveryScreens.has(id)) {
+    history.replaceState(null, '', '#' + views[13617])
+    return render()
+  }
+  if (id !== 13617) {
     const session = await adminRequest('/session').catch(() => null)
+    const profile = session?.ok ? await session.json().catch(() => null) : null
     if (stamp !== revision) return
     if (!session?.ok) {
       history.replaceState(null, '', '#' + views[13617])
@@ -278,6 +310,12 @@ async function render() {
         : 'Could not verify your session. Check that the API is running.')
       return
     }
+    adminProfile = profile
+    preferences = { ...profile?.preferences }
+  } else {
+    adminProfile = null
+    notificationSnapshots = null
+    document.querySelector('.admin-notification-feed')?.remove()
   }
   try {
     await loadView(id)
@@ -288,12 +326,40 @@ async function render() {
   if (stamp !== revision) return
   dialog.close()
   current = id
+  desktop.classList.toggle('admin-scroll-light', light())
+  dialog.classList.toggle('admin-scroll-light', light())
   desktop.innerHTML = templates.get(id)
   prepare(desktop)
   attachBehaviors(desktop)
+  if (views[id].startsWith('admin-dashboard')) {
+    const greeting = paragraphs(desktop.querySelector('[data-name="Page title"]') || desktop)
+      .find(label => label.textContent.trim() === 'Good morning')
+    const greetingName = greeting?.nextElementSibling
+    if (greetingName) {
+      const displayName = adminDisplayName()
+      greetingName.textContent = displayName ? displayName + '!' : ''
+      greetingName.classList.add('dashboard-greeting-name')
+    }
+  }
+  const name = desktop.querySelector('[data-name="Admin name value"] p')
+  const email = desktop.querySelector('[data-name="Admin email value"] p')
+  if (name) {
+    name.textContent = adminProfile?.name || '—'
+    name.title = name.textContent
+  }
+  if (email) email.textContent = adminProfile?.email || '—'
+  const accountStatus = desktop.querySelector('[data-name="Admin profile"] [data-name="Account status value"] p')
+  if (accountStatus) accountStatus.textContent = adminProfile ? 'Active' : '—'
+  const adminIdField = desktop.querySelector('[data-name="Admin profile"] [data-name="Field · Role"]')
+  if (adminIdField) {
+    adminIdField.querySelector('p').textContent = 'Admin ID'
+    adminIdField.querySelector('[data-name="Role value"] p').textContent = adminProfile?.loginId || '—'
+  }
   renderDispatchers()
   const requests = desktop.querySelector('[data-name="All community reports"]')
   if (requests) loadAdminRequests(requests)
+  const activity = desktop.querySelector('[data-name="Activity history"]')
+  if (activity) loadAdminActivity(activity)
   const residents = desktop.querySelector('[data-name="Resident account directory"]')
   if (residents) loadResidentDirectory(residents)
   const attention = desktop.querySelector('[data-name="Attention filters"]')
@@ -302,7 +368,176 @@ async function render() {
     loadDispatchers(stamp)
   }
   document.title = (desktop.firstElementChild.dataset.name || 'Admin') + ' | SagipLokal'
+  addNotificationInbox()
+  moveThemeToggleToSidebar()
+  if (adminProfile && !notificationSnapshots) pollAdminNotifications()
 }
+
+function readNotificationInbox() {
+  const key = 'sagip-admin-inbox:' + adminProfile.loginId
+  try {
+    const items = JSON.parse(localStorage.getItem(key) || '[]')
+    return { key, items: Array.isArray(items) ? items : [] }
+  } catch {
+    return { key, items: [] }
+  }
+}
+
+function updateNotificationBadge(items) {
+  const button = desktop.querySelector('.admin-inbox-button')
+  const unread = items.filter(item => !item.read).length
+  if (!button) return
+  button.classList.toggle('has-unread', unread > 0)
+  button.setAttribute('aria-label', unread ? `Notifications (${unread} unread)` : 'Notifications')
+}
+
+function moveThemeToggleToSidebar() {
+  const toggle = desktop.querySelector('[data-name^="Light mode toggle"]')
+  const profile = desktop.querySelector('.sidebar-profile')
+  if (!toggle || !profile) return
+  const isLight = light()
+  toggle.className = 'sidebar-theme-toggle'
+  toggle.setAttribute('aria-label', isLight ? 'Switch to dark mode' : 'Switch to light mode')
+  toggle.innerHTML = `
+    <span class="${isLight ? 'theme-selected' : ''}" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg>
+    </span>
+    <span class="${isLight ? '' : 'theme-selected'}" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M21 14.4A9 9 0 0 1 9.6 3 9 9 0 1 0 21 14.4Z"/></svg>
+    </span>`
+  profile.before(toggle)
+}
+
+function addNotificationInbox() {
+  if (!adminProfile?.loginId) return
+  const header = desktop.querySelector('[data-name="Page header"]')
+  const themeToggle = desktop.querySelector('[data-name^="Light mode toggle"]')
+  const actions = themeToggle?.parentElement || header
+  if (!actions) return
+  actions.classList.add('admin-header-controls')
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = 'admin-inbox-button'
+  button.classList.toggle('admin-inbox-light', light())
+  button.title = 'Notifications'
+  button.innerHTML = '<img src="https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/bell-fill.svg" alt="" width="22" height="22">'
+  if (themeToggle && actions !== header) actions.prepend(button)
+  else if (themeToggle) themeToggle.before(button)
+  else actions.append(button)
+  updateNotificationBadge(readNotificationInbox().items)
+  button.onclick = () => {
+    const { key, items } = readNotificationInbox()
+    ++overlayRevision
+    dialog.classList.remove('anchored-action-menu', 'centered-feedback', 'frame-feedback', 'viewport-filter-menu')
+    Object.assign(dialog.style, { width: '460px', height: 'auto', inset: '', margin: '' })
+    const card = document.createElement('div')
+    card.className = 'dispatcher-activity-card'
+    card.classList.toggle('light', light())
+    const title = document.createElement('h2')
+    title.textContent = 'Notifications'
+    const list = document.createElement('ul')
+    const date = new Intl.DateTimeFormat('en-PH', {
+      dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila'
+    })
+    for (const item of items) {
+      const entry = document.createElement('li')
+      entry.textContent = item.message + ' | ' + date.format(item.at)
+      list.append(entry)
+    }
+    if (!items.length) {
+      const empty = document.createElement('li')
+      empty.textContent = 'No notifications yet.'
+      list.append(empty)
+    }
+    const close = document.createElement('button')
+    close.type = 'button'
+    close.textContent = 'Close'
+    close.onclick = () => dialog.close()
+    card.append(title, list, close)
+    dialog.replaceChildren(card)
+    if (!dialog.open) dialog.showModal()
+    for (const item of items) item.read = true
+    try { localStorage.setItem(key, JSON.stringify(items)) } catch {}
+    updateNotificationBadge(items)
+  }
+}
+
+function showAdminNotification(message) {
+  if (adminProfile?.loginId) {
+    const { key, items } = readNotificationInbox()
+    items.unshift({ message, at: Date.now(), read: false })
+    items.length = Math.min(items.length, 50)
+    try { localStorage.setItem(key, JSON.stringify(items)) } catch {}
+    updateNotificationBadge(items)
+  }
+  let feed = document.querySelector('.admin-notification-feed')
+  if (!feed) {
+    feed = document.createElement('div')
+    feed.className = 'admin-notification-feed'
+    feed.setAttribute('role', 'status')
+    document.body.append(feed)
+  }
+  const item = document.createElement('div')
+  item.textContent = message
+  feed.append(item)
+  while (feed.childElementCount > 4) feed.firstElementChild.remove()
+  setTimeout(() => item.remove(), 12000)
+}
+
+async function pollAdminNotifications() {
+  if (!adminProfile || document.hidden || checkingNotifications) return
+  const loginId = adminProfile.loginId
+  checkingNotifications = true
+  try {
+    const snapshots = notificationSnapshots || {
+      loginId, reports: null, dispatchers: null
+    }
+    const current = snapshots.loginId === loginId
+      ? snapshots : { loginId, reports: null, dispatchers: null }
+    const read = async resource => {
+      const response = await fetch(adminApi + resource, {
+        credentials: 'include', signal: AbortSignal.timeout(10000)
+      })
+      if (!response.ok) throw new Error('Feed unavailable')
+      return response.json()
+    }
+    const [reports, dispatchers] = await Promise.allSettled([read('/requests'), read('/dispatchers')])
+    if (adminProfile?.loginId !== loginId) return
+    const notify = (key, message) => {
+      if (preferences['Notification · ' + key] !== false) showAdminNotification(message)
+    }
+    if (reports.status === 'fulfilled') {
+      const next = new Map(reports.value.map(report => [report.reference, report]))
+      if (current.reports) {
+        for (const [reference, report] of next) {
+          const previous = current.reports.get(reference)
+          if (!previous) notify('New request submitted', 'New request submitted · ' + reference)
+          else if (/^(urgent|critical|high|high priority|very urgent)$/i.test(report.urgency?.trim() || '')
+              && ['status', 'urgency', 'assignee'].some(key => report[key] !== previous[key])) {
+            notify('Urgent request update', 'Urgent request updated · ' + reference)
+          }
+        }
+      }
+      current.reports = next
+    }
+    if (dispatchers.status === 'fulfilled') {
+      const next = new Map(dispatchers.value.map(row => [row.id, row]))
+      if (current.dispatchers) {
+        for (const [id, row] of next) {
+          if (current.dispatchers.get(id)?.status === 'Online' && row.status === 'Offline') {
+            notify('Dispatcher goes offline', row.name + ' went offline')
+          }
+        }
+      }
+      current.dispatchers = next
+    }
+    notificationSnapshots = current
+  } finally {
+    checkingNotifications = false
+  }
+}
+
+setInterval(pollAdminNotifications, 15000)
 document.addEventListener('click', async event=>{
   for (let el=event.target; el && el!==document; el=el.parentElement) {
     if (el === dialog && event.target === dialog) { dialog.close(); return }
@@ -368,15 +603,15 @@ async function showDialog(id, trigger) {
   const feedback = /(?:added-confirmation|changes-saved|saved-feedback|copied-feedback|export-preview-feedback|password-updated|result-overlay|deactivated-confirmation)/.test(views[id])
   dialog.classList.toggle('centered-feedback', feedback)
   dialog.classList.toggle('frame-feedback', feedback && width === 1440 && height === 1024)
+  const anchoredFilter = !feedback && !anchoredMenu && opener?.isConnected
+    && /filter|date-range|activity-date/.test(views[id])
+  dialog.classList.toggle('viewport-filter-menu', Boolean(anchoredFilter))
   if (feedback) {
     positionFeedbackDialog()
   } else if (anchoredMenu) {
     positionActionMenu()
-  } else if (opener?.isConnected && /filter|date-range|activity-date|row-actions-overlay-menu/.test(views[id])) {
-    const scale = Number(dialog.style.zoom) || 1
-    const bounds = opener.getBoundingClientRect()
-    dialog.style.margin = '0'
-    dialog.style.inset = Math.max(0,Math.min(bounds.bottom / scale,innerHeight / scale-height))+'px auto auto '+Math.max(0,Math.min(bounds.left / scale,innerWidth / scale-width))+'px'
+  } else if (anchoredFilter) {
+    positionFilterMenu()
   }
 }
 document.addEventListener('keydown',event=>{
@@ -397,7 +632,9 @@ function attachBehaviors(root) {
   const profile = root.querySelector('[data-name="Collapsed admin profile"]')
   if (profile) {
     profile.classList.add('sidebar-profile')
-    profile.innerHTML = '<img src="assets/admin-avatar.png" width="32" height="32" alt="Admin profile"><span>Administrator</span><button type="button" aria-label="Log out"><img src="assets/admin-sign-out.svg" width="24" height="24" alt=""></button>'
+    profile.innerHTML = '<img src="assets/admin-avatar.png" width="32" height="32" alt="Admin profile"><span><strong class="sidebar-admin-name"></strong>Administrator</span><button type="button" aria-label="Log out"><img src="assets/admin-sign-out.svg" width="24" height="24" alt=""></button>'
+    const name = profile.querySelector('.sidebar-admin-name')
+    name.textContent = adminDisplayName()
     profile.querySelector('button').onclick = event => showDialog(17421,event.currentTarget)
   }
   const tabs = root.querySelector('[data-name="Attention filters"]')
@@ -499,6 +736,7 @@ function attachBehaviors(root) {
     if(remember) remember.checked = Boolean(adminId.value)
   }
   const search = root.querySelector('input[type=search]')
+  if (root === desktop && search?.closest('[data-name="Activity history"]')) return
   if (root === desktop && search?.closest('[data-name="All community reports"], [data-name="Resident account directory"]')) return
   if (root === desktop && search && root.querySelector('[data-name="Dispatcher directory"]')) {
     search.placeholder = 'Search name, email, or Company ID'
@@ -524,7 +762,7 @@ function attachBehaviors(root) {
       if(!query) return
       const rect = wrapper.getBoundingClientRect()
       const parentRect = results.offsetParent.getBoundingClientRect()
-      const scale = Math.min(innerWidth/1440,innerHeight/1024)
+      const scale = viewportScale
       results.style.left = (rect.left-parentRect.left)/scale+'px'
       results.style.top = (rect.bottom-parentRect.top)/scale+'px'
       results.style.width = rect.width/scale+'px'
@@ -690,7 +928,25 @@ async function handleFormAction(el, target) {
     confirm.setCustomValidity(password.value===confirm.value?'':'The passwords must match.')
     if (!password.reportValidity() || !confirm.reportValidity()) return false
   }
-  if ([15983,17648].includes(Number(target))) localStorage.setItem('sagip-notifications',JSON.stringify(preferences))
+  if ([15983,17648].includes(Number(target))) {
+    if (savingPreferences) return false
+    savingPreferences = true
+    try {
+      const values = Object.fromEntries([...desktop.querySelectorAll('[data-name^="Notification · "]')]
+        .map(row => [row.dataset.name, preferences[row.dataset.name] !== false]))
+      const response = await adminRequest('/preferences', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(values)
+      })
+      if (!response.ok) throw new Error('Preferences unavailable')
+    } catch {
+      showAuthMessage(desktop, 'Could not save notification preferences. Please try again.')
+      return false
+    } finally {
+      savingPreferences = false
+    }
+  }
   if (/Copy.*(?:Company ID|password)/i.test(name) && draft.id) navigator.clipboard?.writeText(draft.id).catch(()=>{})
   return true
 }
@@ -698,7 +954,7 @@ async function showDispatcherActivity() {
   const dispatcher = selectedDispatcher
   if (!dispatcher?.id) return
   const stamp = ++overlayRevision
-  dialog.classList.remove('anchored-action-menu', 'centered-feedback', 'frame-feedback')
+  dialog.classList.remove('anchored-action-menu', 'centered-feedback', 'frame-feedback', 'viewport-filter-menu')
   Object.assign(dialog.style, { width: '440px', height: 'auto', inset: '', margin: '' })
   const card = document.createElement('div')
   card.className = 'dispatcher-activity-card'
@@ -765,7 +1021,143 @@ async function updateDispatcher(payload) {
     dialog.inert = false
   }
 }
+async function loadAdminActivity(panel) {
+  const columns = panel.querySelector('[data-name="Activity columns"]')
+  const list = panel.querySelector('[data-name="Activity rows · auto layout"]')
+  if (!columns || !list) return
+  const filters = panel.querySelector('[data-name="Activity filters"]')
+  const search = filters?.querySelector('input[type="search"]')
+  const footer = panel.querySelector('[data-name="Activity footer"]')
+  const sampleBadge = panel.querySelector('[data-name="Activity heading"] [data-name="Pill"]')
+  const exportButton = [...desktop.querySelectorAll('button, a')].find(el => el.textContent.trim() === 'Export log')
+  for (const control of [footer, sampleBadge, exportButton]) {
+    if (!control) continue
+    control.inert = true
+    control.style.visibility = 'hidden'
+  }
+  for (const child of [...(filters?.children || [])]) {
+    if (!child.contains(search)) child.remove()
+  }
+  function selectFilter(label, options) {
+    const select = document.createElement('select')
+    select.className = 'request-filter-select'
+    select.setAttribute('aria-label', label)
+    for (const [value, text] of options) select.add(new Option(text, value))
+    filters?.append(select)
+    return select
+  }
+  const activityTypes = {
+    admin: 'Admin sessions',
+    dispatcher: 'Dispatcher account changes',
+    'dispatcher-log': 'Dispatcher activity',
+    resident: 'Resident account changes'
+  }
+  const source = selectFilter('Activity type', [['', 'All activity types'], ...Object.entries(activityTypes)])
+  const range = selectFilter('Date range', [
+    ['', 'All dates'], ['7', 'Last 7 days'], ['30', 'Last 30 days']
+  ])
+  if (search) {
+    search.placeholder = 'Search admin, action, or account ID'
+    search.setAttribute('aria-label', search.placeholder)
+  }
+  filters?.classList.toggle('activity-filters-light', light())
+  list.classList.add('live-activity-rows')
+  const activityBody = document.createElement('div')
+  activityBody.className = 'live-activity-body'
+  list.replaceChildren(columns, activityBody)
+  addScrollMonth(list)
+  list.classList.toggle('light', light())
+  list.tabIndex = 0
+  list.setAttribute('aria-label', 'Admin, dispatcher, and resident account activity')
+  activityBody.textContent = 'Loading activity…'
+  const date = new Intl.DateTimeFormat('en-PH', {
+    dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila'
+  })
+  try {
+    const response = await adminRequest('/activity')
+    if (!response.ok) throw new Error('Activity unavailable')
+    const events = await response.json()
+    if (!panel.isConnected) return
+    function draw() {
+      const query = search?.value.trim().toLowerCase() || ''
+      const rangeEnd = Date.now()
+      const from = range.value ? rangeEnd - Number(range.value) * 86400000 : null
+      const filtered = events.filter(event =>
+        (!source.value || event.source === source.value)
+        && (!from || (Date.parse(event.created_at) >= from && Date.parse(event.created_at) <= rangeEnd))
+        && [event.admin_name, event.action, event.record].join(' ').toLowerCase().includes(query))
+      if (exportButton) {
+        exportButton.inert = false
+        exportButton.style.visibility = ''
+        exportButton.onclick = async click => {
+          click.preventDefault()
+          click.stopPropagation()
+          exportButton.inert = true
+          const appliedFilters = `Activity type: ${source.selectedOptions[0].text} | Dates: ${range.selectedOptions[0].text} | Search: ${query ? 'Applied' : 'None'}`
+          try {
+            const response = await adminRequest('/session')
+            if (!response.ok) throw new Error('Session unavailable')
+            const profile = await response.json()
+            if (!profile.name) throw new Error('Admin name unavailable')
+            if (panel.isConnected) showRequestsPreview(filtered, eventValues, {
+              profile, cutoff: from, rangeEnd, appliedFilters,
+              title: 'Brgy. Yakal activity log',
+              reportType: 'Account activity',
+              totalLabel: 'Total events',
+              statusOf: event => activityTypes[event.source],
+              columns: ['Time (PHT)', 'User', 'Activity', 'Change / Record', 'Result']
+            })
+          } catch {
+            if (panel.isConnected) showAuthMessage(desktop, 'Could not generate the activity report. Please try again.')
+          } finally {
+            exportButton.inert = false
+          }
+        }
+      }
+      activityBody.replaceChildren()
+      list.scrollTop = 0
+      if (!filtered.length) activityBody.textContent = events.length
+        ? 'No activity matches these filters.' : 'No account activity recorded yet.'
+      for (const event of filtered) appendEvent(event)
+    }
+    search?.addEventListener('input', draw)
+    source.addEventListener('change', draw)
+    range.addEventListener('change', draw)
+    draw()
+    function eventValues(event) {
+      return [
+        event.created_at ? date.format(new Date(event.created_at)) : '—',
+        event.admin_name,
+        event.action,
+        event.record,
+        'Recorded'
+      ]
+    }
+    function appendEvent(event) {
+      const row = document.createElement('div')
+      row.className = 'live-activity-row'
+      if (event.created_at) row.dataset.reportedAt = event.created_at
+      for (const value of eventValues(event)) {
+        const cell = document.createElement('span')
+        cell.textContent = value || '—'
+        row.append(cell)
+      }
+      activityBody.append(row)
+    }
+  } catch {
+    activityBody.textContent = 'Could not load activity. Reopen Activity Log to try again.'
+  }
+}
+
 async function loadResidentDirectory(panel) {
+  const exportButton = [...desktop.querySelectorAll('button, a')].find(button => button.textContent.trim() === 'Export list')
+  let exportPending = false
+  exportButton?.setAttribute('aria-disabled', 'true')
+  exportButton?.addEventListener('click', event => {
+    if (exportButton.getAttribute('aria-disabled') !== 'true') return
+    event.preventDefault()
+    event.stopPropagation()
+  })
   const tabs = panel.querySelector('[data-name="Account state tabs"]')
   const search = panel.querySelector('input[type="search"]')
   const footer = panel.querySelector('[data-name="Directory footer"]')
@@ -787,7 +1179,7 @@ async function loadResidentDirectory(panel) {
     const filters = {
       All: () => true,
       Verified: row => row.is_mobile_verified,
-      Flagged: row => row.account_status?.toLowerCase() === 'flagged'
+      Flagged: row => Boolean(row.admin_flagged_at)
     }
     let active = /verified/.test(views[current]) ? 'Verified' : /flagged/.test(views[current]) ? 'Flagged' : 'All'
     let page = 1
@@ -807,6 +1199,43 @@ async function loadResidentDirectory(panel) {
       const matches = residents.filter(row => filters[active](row)
         && [row.name, row.mobile_number].join(' ').toLowerCase().includes(query))
       const visible = matches.slice((page - 1) * 5, page * 5)
+      if (exportButton) {
+        exportButton.setAttribute('aria-disabled', 'false')
+        exportButton.onclick = async event => {
+          event.preventDefault()
+          event.stopPropagation()
+          if (exportPending) return
+          exportPending = true
+          const appliedFilters = `Account filter: ${active} | Search: ${query ? 'Applied' : 'None'}`
+          try {
+            const response = await adminRequest('/session')
+            if (!response.ok) throw new Error('Session unavailable')
+            const profile = await response.json()
+            if (!profile.name) throw new Error('Admin name unavailable')
+            if (!panel.isConnected) return
+            showRequestsPreview(matches, resident => [
+              resident.name,
+              resident.mobile_number ? '•••••••' + resident.mobile_number.slice(-4) : '—',
+              formatDate(resident.created_at),
+              resident.is_mobile_verified ? 'Verified' : 'Unverified',
+              resident.account_status,
+              resident.admin_flagged_at ? 'Flagged' : '—',
+              resident.report_count
+            ], {
+              profile, appliedFilters,
+              title: 'Brgy. Yakal resident accounts',
+              reportType: 'Resident accounts',
+              totalLabel: 'Total accounts',
+              statusOf: resident => resident.account_status,
+              columns: ['Resident', 'Mobile number', 'Registered', 'Phone OTP', 'Account status', 'Review flag', 'Yakal reports']
+            })
+          } catch {
+            if (panel.isConnected) showAuthMessage(desktop, 'Could not generate the resident report. Please try again.')
+          } finally {
+            exportPending = false
+          }
+        }
+      }
       for (const button of tabs?.children || []) {
         button.setAttribute('aria-pressed', String(button.dataset.filter === active))
       }
@@ -819,7 +1248,8 @@ async function loadResidentDirectory(panel) {
         const row = document.createElement('div')
         row.className = 'resident-live-row'
         for (const value of [resident.name + '\n' + (resident.mobile_number || '—'), formatDate(resident.created_at),
-          resident.is_mobile_verified ? 'Verified' : 'Unverified', resident.account_status, resident.report_count]) {
+          resident.is_mobile_verified ? 'Verified' : 'Unverified',
+          resident.account_status + (resident.admin_flagged_at ? ' · Flagged' : ''), resident.report_count]) {
           const cell = document.createElement('span')
           cell.textContent = value ?? '—'
           row.append(cell)
@@ -878,20 +1308,18 @@ function showResidentActions(resident, formatDate, trigger, refreshRows) {
   function showMainMenu() {
     menu.replaceChildren()
     add('View account', () => showResidentRecord(resident, formatDate))
-    add('Edit details', null)
-    add('More actions', showAccessMenu)
+    add('Manage access', showAccessMenu)
     add('Close', () => dialog.close())
     positionActionMenu()
   }
   function showAccessMenu() {
     menu.replaceChildren()
-    add('Flag for review', null)
+    add(resident.admin_flagged_at ? 'Clear flag' : 'Flag for review',
+      () => confirmResidentReview(resident, refreshRows))
     if (resident.account_status === 'active' || resident.account_status === 'deactivated') {
       const restoring = resident.account_status === 'deactivated'
       add(restoring ? 'Restore access' : 'Deactivate account', () => confirmResidentAccess(resident, restoring, refreshRows))
     }
-    add('Send passcode reset', null)
-    add('Refer for account recovery', null)
     add('Back', showMainMenu)
     positionActionMenu()
     menu.querySelector('button:not(:disabled)')?.focus()
@@ -900,6 +1328,75 @@ function showResidentActions(resident, formatDate, trigger, refreshRows) {
   showMainMenu()
   if (!dialog.open) dialog.showModal()
   positionActionMenu()
+}
+
+function confirmResidentReview(resident, refreshRows) {
+  const stamp = ++overlayRevision
+  const clearing = Boolean(resident.admin_flagged_at)
+  dialog.classList.remove('anchored-action-menu')
+  Object.assign(dialog.style, { width: '440px', height: 'auto', inset: '', margin: '' })
+  const form = document.createElement('form')
+  form.className = 'dispatcher-activity-card request-detail-card'
+  form.classList.toggle('light', light())
+  const title = document.createElement('h2')
+  title.textContent = clearing ? 'Clear review flag?' : 'Flag for review'
+  const name = document.createElement('p')
+  name.textContent = resident.name
+  form.append(title, name)
+  const reason = document.createElement('textarea')
+  if (!clearing) {
+    const label = document.createElement('label')
+    label.textContent = 'Review reason'
+    label.className = 'resident-review-reason'
+    reason.required = true
+    reason.maxLength = 300
+    reason.rows = 3
+    label.append(reason)
+    form.append(label)
+  }
+  const message = document.createElement('p')
+  message.setAttribute('role', 'status')
+  const actions = document.createElement('div')
+  actions.className = 'request-export-actions'
+  const cancel = document.createElement('button')
+  cancel.type = 'button'
+  cancel.textContent = 'Cancel'
+  cancel.onclick = () => dialog.close()
+  const save = document.createElement('button')
+  save.type = 'submit'
+  save.textContent = clearing ? 'Clear flag' : 'Flag account'
+  actions.append(cancel, save)
+  form.append(message, actions)
+  form.onsubmit = async event => {
+    event.preventDefault()
+    if (save.disabled) return
+    save.disabled = cancel.disabled = true
+    try {
+      const response = await adminRequest('/residents/' + encodeURIComponent(resident.id) + '/review', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ operation: clearing ? 'clear' : 'flag', reason: reason.value.trim() })
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.message || 'Could not update the review flag.')
+      Object.assign(resident, result)
+      refreshRows()
+      if (!dialog.open || stamp !== overlayRevision) return
+      title.textContent = clearing ? 'Flag cleared' : 'Account flagged'
+      form.querySelector('label')?.remove()
+      message.textContent = ''
+      save.remove()
+      cancel.textContent = 'Done'
+      cancel.focus()
+    } catch (error) {
+      message.textContent = error.message
+    } finally {
+      save.disabled = cancel.disabled = false
+    }
+  }
+  dialog.replaceChildren(form)
+  if (clearing) cancel.focus()
+  else reason.focus()
 }
 
 function confirmResidentAccess(resident, restoring, refreshRows) {
@@ -955,7 +1452,7 @@ function confirmResidentAccess(resident, restoring, refreshRows) {
 
 function showResidentRecord(resident, formatDate) {
   ++overlayRevision
-  dialog.classList.remove('anchored-action-menu', 'centered-feedback', 'frame-feedback')
+  dialog.classList.remove('anchored-action-menu', 'centered-feedback', 'frame-feedback', 'viewport-filter-menu')
   Object.assign(dialog.style, { width: '440px', height: 'auto', inset: '', margin: '' })
   const card = document.createElement('div')
   card.className = 'dispatcher-activity-card request-detail-card'
@@ -966,7 +1463,12 @@ function showResidentRecord(resident, formatDate) {
   for (const [label, value] of [
     ['Mobile number', resident.mobile_number], ['Registered', formatDate(resident.created_at)],
     ['Phone OTP', resident.is_mobile_verified ? 'Verified' : 'Unverified'],
-    ['Account status', resident.account_status], ['Yakal reports', resident.report_count]
+    ['Account status', resident.account_status], ['Yakal reports', resident.report_count],
+    ...(resident.admin_flagged_at ? [
+      ['Review reason', resident.admin_review_reason],
+      ['Flagged by', resident.admin_review_by],
+      ['Flagged on (PHT)', new Date(resident.admin_flagged_at).toLocaleString('en-PH', { timeZone: 'Asia/Manila' })]
+    ] : [])
   ]) {
     const term = document.createElement('dt')
     const detail = document.createElement('dd')
@@ -981,6 +1483,32 @@ function showResidentRecord(resident, formatDate) {
   card.append(title, details, close)
   dialog.replaceChildren(card)
   if (!dialog.open) dialog.showModal()
+}
+
+function addScrollMonth(list) {
+  const badge = document.createElement('span')
+  badge.className = 'scroll-month-badge'
+  badge.hidden = true
+  badge.setAttribute('aria-hidden', 'true')
+  list.before(badge)
+  const format = new Intl.DateTimeFormat('en-PH', { month: 'long', year: 'numeric', timeZone: 'Asia/Manila' })
+  let hideTimer
+  list.addEventListener('scroll', () => {
+    const bounds = list.getBoundingClientRect()
+    const records = list.querySelector('.live-activity-body') || list
+    const header = list.querySelector('[data-name="Activity columns"]')
+    const visibleTop = header?.getBoundingClientRect().bottom ?? bounds.top
+    const first = [...records.children].find(row => {
+      const rect = row.getBoundingClientRect()
+      return rect.bottom > visibleTop && rect.top < bounds.bottom
+    })
+    const date = Date.parse(first?.dataset.reportedAt)
+    badge.hidden = !Number.isFinite(date)
+    if (badge.hidden) return
+    badge.textContent = format.format(date)
+    clearTimeout(hideTimer)
+    hideTimer = setTimeout(() => { badge.hidden = true }, 1100)
+  }, { passive: true })
 }
 
 async function loadNeedsAttention(tabs) {
@@ -1010,6 +1538,7 @@ async function loadNeedsAttention(tabs) {
   tabs.classList.toggle('attention-light', isLight)
   tabs.replaceChildren(pill)
   list.classList.add('attention-live-list')
+  addScrollMonth(list)
   list.classList.toggle('attention-light', isLight)
   list.textContent = 'Loading reports…'
   const buttons = labels.map(label => {
@@ -1046,6 +1575,7 @@ async function loadNeedsAttention(tabs) {
         const row = document.createElement('button')
         row.type = 'button'
         row.className = 'attention-live-row'
+        if (report.created_at) row.dataset.reportedAt = report.created_at
         row.classList.toggle('attention-urgent', urgent(report))
         const main = document.createElement('span')
         const title = document.createElement('strong')
@@ -1101,6 +1631,7 @@ async function loadAdminRequests(panel) {
   tabs?.replaceChildren()
   footer?.replaceChildren()
   panel.append(list)
+  addScrollMonth(list)
   try {
     const response = await adminRequest('/requests')
     if (!response.ok) throw new Error('Request list unavailable')
@@ -1210,6 +1741,7 @@ async function loadAdminRequests(panel) {
       row.type = 'button'
       row.onclick = () => showRequestDetails(report.reference)
       row.className = 'admin-request-row'
+      if (report.created_at) row.dataset.reportedAt = report.created_at
       for (const value of reportValues(report)) {
         const cell = document.createElement('span')
         cell.textContent = value || '—'
@@ -1225,13 +1757,13 @@ async function loadAdminRequests(panel) {
 
 function showRequestsPreview(reports, reportValues, context) {
   ++overlayRevision
-  dialog.classList.remove('anchored-action-menu', 'centered-feedback', 'frame-feedback')
+  dialog.classList.remove('anchored-action-menu', 'centered-feedback', 'frame-feedback', 'viewport-filter-menu')
   Object.assign(dialog.style, { width: '1000px', height: 'auto', inset: '', margin: '' })
   const card = document.createElement('div')
   card.className = 'dispatcher-activity-card request-export-card'
   card.classList.toggle('light', light())
   const title = document.createElement('h2')
-  title.textContent = 'Brgy. Yakal community reports'
+  title.textContent = context.title || 'Brgy. Yakal community reports'
   const logo = document.createElement('img')
   logo.className = 'request-export-logo'
   logo.src = 'assets/0639bd0d-e545-4271-8162-a82500708d42.png'
@@ -1261,12 +1793,12 @@ function showRequestsPreview(reports, reportValues, context) {
   const info = document.createElement('dl')
   info.className = 'request-export-info'
   for (const [label, value] of [
-    ['Report type', 'Community complaints'],
+    ['Report type', context.reportType || 'Community complaints'],
     ['Reporting period (PHT)', context.cutoff
       ? formatTime(context.cutoff) + ' – ' + formatTime(context.rangeEnd) : 'All dates'],
     ['Generated (PHT)', generatedAt],
     ['Generated by', context.profile.name],
-    ['Applied filters', `Status: ${context.status} | Complaint type: ${context.complaintType} | Dates: ${context.dateRange} | Search: ${context.search || 'None'}`]
+    ['Applied filters', context.appliedFilters ?? `Status: ${context.status} | Complaint type: ${context.complaintType} | Dates: ${context.dateRange} | Search: ${context.search || 'None'}`]
   ]) {
     const term = document.createElement('dt')
     const detail = document.createElement('dd')
@@ -1282,14 +1814,15 @@ function showRequestsPreview(reports, reportValues, context) {
   const summary = document.createElement('p')
   const counts = new Map()
   for (const report of reports) {
-    const status = report.status || 'Unknown'
+    const status = (context.statusOf ? context.statusOf(report) : report.status) || 'Unknown'
     counts.set(status, (counts.get(status) || 0) + 1)
   }
-  summary.textContent = [`Total reports: ${reports.length}`,
+  summary.textContent = [`${context.totalLabel || 'Total reports'}: ${reports.length}`,
     ...[...counts].map(([status, count]) => status + ': ' + count)].join(' | ')
   const table = document.createElement('table')
+  if (context.columns) table.classList.add('custom-export-columns')
   const headings = table.createTHead().insertRow()
-  for (const label of ['Reference', 'Complaint / Resident', 'Location', 'Reported', 'Assigned dispatcher', 'Severity', 'Status']) {
+  for (const label of context.columns || ['Reference', 'Complaint / Resident', 'Location', 'Reported', 'Assigned dispatcher', 'Severity', 'Status']) {
     const heading = document.createElement('th')
     heading.scope = 'col'
     heading.textContent = label
@@ -1298,7 +1831,7 @@ function showRequestsPreview(reports, reportValues, context) {
   const body = table.createTBody()
   for (const report of reports) {
     const row = body.insertRow()
-    for (const value of reportValues(report)) row.insertCell().textContent = value || '—'
+    for (const value of reportValues(report)) row.insertCell().textContent = value ?? '—'
   }
   const empty = document.createElement('p')
   empty.textContent = 'No records found'
@@ -1318,7 +1851,7 @@ function showRequestsPreview(reports, reportValues, context) {
 
 async function showRequestDetails(reference) {
   const stamp = ++overlayRevision
-  dialog.classList.remove('anchored-action-menu', 'centered-feedback', 'frame-feedback')
+  dialog.classList.remove('anchored-action-menu', 'centered-feedback', 'frame-feedback', 'viewport-filter-menu')
   Object.assign(dialog.style, { width: '540px', height: 'auto', inset: '', margin: '' })
   const card = document.createElement('div')
   card.className = 'dispatcher-activity-card request-detail-card'

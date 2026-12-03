@@ -108,7 +108,9 @@ async function requireAdmin(req, res, next) {
     if (!hash) return res.sendStatus(401);
     try {
         const result = await pool.query(
-            `SELECT a.full_name FROM public.staff_sessions s
+            `SELECT a.id, a.login_id, a.full_name, a.recovery_email,
+                    to_jsonb(a)->'notification_preferences' AS notification_preferences
+             FROM public.staff_sessions s
              JOIN public.staff_accounts a ON a.id = s.staff_account_id
              WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now()
                AND a.role = 'admin' AND a.account_status = 'active'`,
@@ -116,6 +118,7 @@ async function requireAdmin(req, res, next) {
         );
         if (!result.rowCount) return res.sendStatus(401);
         req.adminName = result.rows[0].full_name;
+        req.adminAccount = result.rows[0];
         next();
     } catch (error) {
         logDatabaseError("Admin session check failed:", error);
@@ -125,12 +128,78 @@ async function requireAdmin(req, res, next) {
 
 app.get("/api/admin/session", requireAdmin, (req, res) => res.json({
     name: req.adminName,
+    loginId: req.adminAccount.login_id,
+    email: req.adminAccount.recovery_email,
+    preferences: req.adminAccount.notification_preferences || {},
     reportOrganization: {
         name: process.env.REPORT_ORGANIZATION_NAME || "Brgy. Yakal",
         address: process.env.REPORT_ORGANIZATION_ADDRESS || "",
         contact: process.env.REPORT_ORGANIZATION_CONTACT || ""
     }
 }));
+
+app.patch("/api/admin/preferences", requireAdmin, async (req, res) => {
+    const preferences = req.body;
+    const keys = ["Notification · New request submitted", "Notification · Urgent request update",
+        "Notification · Dispatcher goes offline"];
+    if (!preferences || keys.some(key => typeof preferences[key] !== "boolean")) {
+        return res.status(400).json({ message: "Invalid notification preferences." });
+    }
+    try {
+        const result = await pool.query(
+            "UPDATE public.staff_accounts SET notification_preferences = $2::jsonb WHERE id = $1 AND role = 'admin' AND account_status = 'active'",
+            [req.adminAccount.id, JSON.stringify(Object.fromEntries(keys.map(key => [key, preferences[key]])))]
+        );
+        if (!result.rowCount) return res.sendStatus(403);
+        res.sendStatus(204);
+    } catch (error) {
+        logDatabaseError("Admin preferences save failed:", error);
+        res.status(503).json({ message: "Could not save notification preferences." });
+    }
+});
+
+app.get("/api/admin/activity", requireAdmin, async (req, res) => {
+    try {
+        const { rows: [schema] } = await pool.query(
+            `SELECT to_regclass('public.resident_account_activity') IS NOT NULL AS has_resident_activity,
+                    to_regclass('public.dispatcher_activity') IS NOT NULL
+                    AND to_regclass('public.dispatchers') IS NOT NULL AS has_dispatcher_activity`
+        );
+        const { rows } = await pool.query(
+            `SELECT activity.created_at, activity.admin_name, activity.action, activity.record, activity.source
+             FROM (
+                 SELECT e.created_at, e.admin_name, e.action,
+                        concat_ws(' · ', a.full_name, a.login_id) AS record, e.id AS event_id,
+                        'dispatcher' AS source
+                 FROM public.dispatcher_account_activity e
+                 JOIN public.staff_accounts a ON a.id = e.dispatcher_id
+                 WHERE a.role = 'dispatcher'
+                 UNION ALL
+                 SELECT event.created_at, a.full_name, event.action, a.login_id, s.id, 'admin'
+                 FROM public.staff_sessions s
+                 JOIN public.staff_accounts a ON a.id = s.staff_account_id
+                 CROSS JOIN LATERAL (
+                     VALUES (s.created_at, 'Admin signed in'),
+                            (s.revoked_at, 'Admin session ended')
+                 ) event(created_at, action)
+                 WHERE a.role = 'admin' AND event.created_at IS NOT NULL
+                 ${schema.has_resident_activity ? `UNION ALL
+                 SELECT r.created_at, r.admin_name, r.action, 'Resident #' || r.resident_id, r.id, 'resident'
+                 FROM public.resident_account_activity r` : ""}
+                 ${schema.has_dispatcher_activity ? `UNION ALL
+                 SELECT d.created_at, p.name, d.action, p.dispatch_id, d.id, 'dispatcher-log'
+                 FROM public.dispatcher_activity d
+                 JOIN public.dispatchers p ON p.id = d.dispatcher_id` : ""}
+             ) activity
+             ORDER BY activity.created_at DESC, activity.event_id DESC, activity.action
+             LIMIT 100`
+        );
+        res.json(rows);
+    } catch (error) {
+        logDatabaseError("Admin activity failed:", error);
+        res.status(503).json({ message: "Could not load activity." });
+    }
+});
 
 app.get("/api/admin/dispatchers/:id/activity", requireAdmin, async (req, res) => {
     try {
@@ -256,11 +325,18 @@ app.patch("/api/admin/residents/:id/access", requireAdmin, async (req, res) => {
     const restoring = operation === "restore";
     try {
         const { rows: [resident] } = await pool.query(
-            `UPDATE public.users SET account_status = $2, updated_at = now()
+            `WITH changed AS (
+             UPDATE public.users SET account_status = $2, updated_at = now()
              WHERE id::text = $1 AND role = 'resident' AND account_status = $3
                AND lower(regexp_replace(trim(barangay), '^(brgy\\.?|barangay)[[:space:]]+', '', 'i')) = 'yakal'
-             RETURNING account_status`,
-            [id, restoring ? "active" : "deactivated", restoring ? "deactivated" : "active"]
+             RETURNING id, account_status
+             ), logged AS (
+                 INSERT INTO public.resident_account_activity (resident_id, admin_name, action)
+                 SELECT id, $4, $5 FROM changed
+             )
+             SELECT account_status FROM changed`,
+            [id, restoring ? "active" : "deactivated", restoring ? "deactivated" : "active",
+                req.adminName, restoring ? "Resident access restored" : "Resident account deactivated"]
         );
         if (!resident) return res.status(409).json({ message: "The account is unavailable or its status changed. Refresh and try again." });
         res.json(resident);
@@ -270,11 +346,47 @@ app.patch("/api/admin/residents/:id/access", requireAdmin, async (req, res) => {
     }
 });
 
+app.patch("/api/admin/residents/:id/review", requireAdmin, async (req, res) => {
+    const { operation, reason } = req.body || {};
+    const flagging = operation === "flag";
+    if (!/^[1-9][0-9]{0,18}$/.test(req.params.id)
+        || !["flag", "clear"].includes(operation)
+        || (flagging && (typeof reason !== "string" || !reason.trim() || reason.trim().length > 300))) {
+        return res.status(400).json({ message: "Enter a review reason of up to 300 characters when flagging an account." });
+    }
+    try {
+        const { rows: [resident] } = await pool.query(
+            `WITH changed AS (
+             UPDATE public.users
+             SET admin_review_reason = $2, admin_review_by = $3,
+                 admin_flagged_at = CASE WHEN $2::text IS NULL THEN NULL ELSE now() END
+             WHERE id::text = $1 AND role = 'resident'
+               AND lower(regexp_replace(trim(barangay), '^(brgy\\.?|barangay)[[:space:]]+', '', 'i')) = 'yakal'
+             RETURNING id, admin_review_reason, admin_review_by, admin_flagged_at
+             ), logged AS (
+                 INSERT INTO public.resident_account_activity (resident_id, admin_name, action)
+                 SELECT id, $4, $5 FROM changed
+             )
+             SELECT admin_review_reason, admin_review_by, admin_flagged_at FROM changed`,
+            [req.params.id, flagging ? reason.trim() : null, flagging ? req.adminName : null,
+                req.adminName, flagging ? "Resident flagged for review" : "Resident review flag cleared"]
+        );
+        if (!resident) return res.status(404).json({ message: "Resident account not found." });
+        res.json(resident);
+    } catch (error) {
+        logDatabaseError("Resident review update failed:", error);
+        res.status(503).json({ message: "Could not update the review flag." });
+    }
+});
+
 app.get("/api/admin/residents", requireAdmin, async (req, res) => {
     try {
         const { rows } = await pool.query(
             `SELECT u.id::text AS id, concat_ws(' ', u.first_name, u.last_name) AS name,
                     u.mobile_number, u.created_at, u.is_mobile_verified, u.account_status,
+                    to_jsonb(u)->>'admin_review_reason' AS admin_review_reason,
+                    to_jsonb(u)->>'admin_review_by' AS admin_review_by,
+                    to_jsonb(u)->>'admin_flagged_at' AS admin_flagged_at,
                     (SELECT count(*)::integer FROM public.reports r WHERE r.resident_id = u.id
                        AND to_jsonb(r)->>'deleted_at' IS NULL
                        AND lower(regexp_replace(trim(r.barangay), '^(brgy\\.?|barangay)[[:space:]]+', '', 'i')) = 'yakal') AS report_count

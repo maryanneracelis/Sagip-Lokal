@@ -172,51 +172,6 @@ registerView(13349, String.raw`
             </div>
           </div>
         </div>
-        <div class="bg-[#2e2b2b] border-[#4f4a47] border-[1.15px] border-solid content-stretch flex flex-col gap-[16.1px] h-[193.2px] items-start overflow-clip p-[23px] relative rounded-[23px] shrink-0 w-full" data-node-id="3257:13402" data-name="Access roles">
-          <div class="content-stretch flex items-center justify-between overflow-clip relative shrink-0 w-full" data-node-id="3257:13403" data-name="Roles heading">
-            <div class="content-stretch flex flex-[1_0_0] flex-col items-start min-w-px overflow-clip relative" data-node-id="3257:13404" data-name="Roles title">
-              <p class="[word-break:break-word] font-['Google_Sans_Flex:Bold'] font-bold leading-[normal] not-italic relative shrink-0 text-[#f0e8e0] text-[22px] whitespace-nowrap" data-node-id="3257:13405" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">
-                Access roles
-              </p>
-            </div>
-            <p class="[word-break:break-word] font-['Google_Sans_Flex:SemiBold'] font-semibold leading-[normal] not-italic relative shrink-0 text-[#c31a26] text-[14.5px] whitespace-pre" data-node-id="3257:13406" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">Manage users  →</p>
-          </div>
-          <div class="[word-break:break-word] content-stretch flex gap-[13.8px] items-center leading-[normal] not-italic overflow-clip relative shrink-0 text-[#f0e8e0] w-full" data-node-id="3257:13407" data-name="Role cards">
-            <div class="bg-[#363333] border-[#4f4a47] border-[1.15px] border-solid content-stretch flex flex-[1_0_0] flex-col gap-[6.9px] h-[105.8px] items-start min-w-px p-[13.8px] relative rounded-[11.5px]" data-node-id="3257:13408" data-name="Role · Resident">
-              <p class="font-['Google_Sans_Flex:SemiBold'] font-semibold relative shrink-0 text-[14.95px] w-full" data-node-id="I3257:13408;3257:13456" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">
-                Resident
-              </p>
-              <p class="font-['Google_Sans_Flex:Regular'] font-normal relative shrink-0 text-[14.5px] w-full" data-node-id="I3257:13408;3257:13457" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">
-                Submits reports and sees own request status.
-              </p>
-              <p class="font-['Google_Sans_Flex:SemiBold'] font-semibold relative shrink-0 text-[14.5px] w-full" data-node-id="I3257:13408;3257:13458" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">
-                Resident access
-              </p>
-            </div>
-            <div class="bg-[#363333] border-[#4f4a47] border-[1.15px] border-solid content-stretch flex flex-[1_0_0] flex-col gap-[6.9px] h-[105.8px] items-start min-w-px p-[13.8px] relative rounded-[11.5px]" data-node-id="3257:13409" data-name="Role · Dispatcher">
-              <p class="font-['Google_Sans_Flex:SemiBold'] font-semibold relative shrink-0 text-[14.95px] w-full" data-node-id="I3257:13409;3257:13456" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">
-                Dispatcher
-              </p>
-              <p class="font-['Google_Sans_Flex:Regular'] font-normal relative shrink-0 text-[14.5px] w-full" data-node-id="I3257:13409;3257:13457" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">
-                Reviews and updates assigned community reports.
-              </p>
-              <p class="font-['Google_Sans_Flex:SemiBold'] font-semibold relative shrink-0 text-[14.5px] w-full" data-node-id="I3257:13409;3257:13458" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">
-                0 dispatcher accounts
-              </p>
-            </div>
-            <div class="bg-[#363333] border-[#4f4a47] border-[1.15px] border-solid content-stretch flex flex-[1_0_0] flex-col gap-[6.9px] h-[105.8px] items-start min-w-px p-[13.8px] relative rounded-[11.5px]" data-node-id="3257:13410" data-name="Role · Agency">
-              <p class="font-['Google_Sans_Flex:SemiBold'] font-semibold relative shrink-0 text-[14.95px] w-full" data-node-id="I3257:13410;3257:13456" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">
-                Agency
-              </p>
-              <p class="font-['Google_Sans_Flex:Regular'] font-normal relative shrink-0 text-[14.5px] w-full" data-node-id="I3257:13410;3257:13457" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">
-                Shown as a coordination partner on each request.
-              </p>
-              <p class="font-['Google_Sans_Flex:SemiBold'] font-semibold relative shrink-0 text-[14.5px] w-full" data-node-id="I3257:13410;3257:13458" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">
-                Recorded per request.
-              </p>
-            </div>
-          </div>
-        </div>
       </div>
     </div>
 `)

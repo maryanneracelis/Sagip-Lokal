@@ -675,16 +675,23 @@ body {
 [data-name^="Sagip Lokal Sidebar"] {
   z-index: 2;
   color: #f0e8e0;
-}
-[data-name^="Sagip Lokal Sidebar"]:is(:hover,:focus-within) {
   position: absolute;
   inset: 0 auto 0 0;
+  width: 74px;
+  align-items: flex-start;
+  overflow: clip;
+  transition: width 160ms ease-out, box-shadow 160ms ease-out;
+}
+[data-name^="Sagip Lokal Sidebar"]:is(:hover,:focus-within) {
   width: 248px;
   align-items: flex-start;
   box-shadow: 8px 0 20px #0003;
 }
-[data-name^="Sagip Lokal Sidebar"]:is(:hover,:focus-within) + [data-name="Main content"] {
+[data-name^="Sagip Lokal Sidebar"] + [data-name="Main content"] {
   margin-left: 74px;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-name^="Sagip Lokal Sidebar"] { transition: none; }
 }
 [data-name^="Sagip Lokal Sidebar"]:is(:hover,:focus-within) [data-caption] {
   width: 220px;
@@ -692,7 +699,11 @@ body {
 }
 [data-name^="Sagip Lokal Sidebar"]:is(:hover,:focus-within) [data-caption]::after {
   content: attr(data-caption);
-  padding-left: 52px;
+  position: absolute;
+  inset-inline-start: 52px;
+  top: 50%;
+  transform: translateY(-50%);
+  white-space: nowrap;
   font-size: 16px;
 }
 [data-caption]:hover, [role="button"]:hover { filter: brightness(1.09) }
@@ -756,7 +767,9 @@ button[role="switch"][aria-checked="false"] { background: #b7b2ae }
   width:218px;
   justify-content:flex-start;
   gap:9px;
+  padding-inline-start:9px;
 }
+.sidebar-profile > img { flex-shrink: 0; }
 [data-name^="Sagip Lokal Sidebar"]:is(:hover,:focus-within) .sidebar-profile span {
   display:block;
   width:132px;
@@ -771,14 +784,17 @@ button[role="switch"][aria-checked="false"] { background: #b7b2ae }
   border-radius:9px;
 }
 .sidebar-profile button:hover { background:#ffffff16 }
+.sidebar-admin-name {
+  display: block;
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 [data-name^="Sagip Lokal Sidebar"]:is(:hover,:focus-within) [data-name="Collapsed system menu"] {
   width:218px;
-}
-[data-name^="Sagip Lokal Sidebar"]:is(:hover,:focus-within) [data-name="Collapsed system menu"]::before {
-  content:"SYSTEM";
-  color:#c9c0ba;
-  font-size:9px;
-  line-height:11px;
 }
 .password-reveal-field input.editor {
   padding-right: 52px;
@@ -911,7 +927,8 @@ dialog.anchored-action-menu::backdrop {
   color: white;
 }
 .directory-filter[aria-pressed="true"] {
-  background: rgb(128 128 128 / 25%);
+  background: #000;
+  color: #fff;
 }
 .directory-pages {
   display: flex;
@@ -1137,6 +1154,7 @@ dialog.anchored-action-menu::backdrop {
   .request-export-card th:nth-child(5) { width: 16%; }
   .request-export-card th:nth-child(6) { width: 8%; }
   .request-export-card th:nth-child(7) { width: 10%; }
+  .request-export-card .custom-export-columns th { width: auto; }
   .request-export-card tbody td:first-child { color: #a71926; }
   .request-export-card tbody tr:nth-child(even) {
     background: #f3f4f6;
@@ -1182,6 +1200,36 @@ dialog.anchored-action-menu::backdrop {
 .attention-live-tabs button:hover:not(:disabled):not([aria-pressed="true"]) { background: #80808030; }
 .attention-live-list { color: #f0e8e0; }
 .attention-live-list.attention-light { color: #292421; }
+:is(#desktop, #overlay) {
+  --scroll-track: #302b2a;
+  --scroll-edge: #4b4240;
+  --scroll-start: #bc9d8e;
+  --scroll-end: #766259;
+}
+:is(#desktop, #overlay).admin-scroll-light {
+  --scroll-track: #f6f3f0;
+  --scroll-edge: #e4ddd8;
+  --scroll-start: #968a83;
+  --scroll-end: #62564f;
+}
+:is(#desktop, #overlay, #desktop *, #overlay *)::-webkit-scrollbar { width: 10px; }
+:is(#desktop, #overlay, #desktop *, #overlay *)::-webkit-scrollbar-track {
+  background: var(--scroll-track);
+  box-shadow: inset 0 0 0 1px var(--scroll-edge);
+  border-radius: 999px;
+}
+:is(#desktop, #overlay, #desktop *, #overlay *)::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: linear-gradient(var(--scroll-start), var(--scroll-end)) padding-box;
+}
+:is(#desktop, #overlay, #desktop *, #overlay *)::-webkit-scrollbar-thumb:hover { filter: brightness(1.15); }
+@supports not selector(::-webkit-scrollbar) {
+  :is(#desktop, #overlay, #desktop *, #overlay *) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scroll-start) var(--scroll-track);
+  }
+}
 .attention-live-row {
   display: flex;
   align-items: center;
@@ -1250,3 +1298,231 @@ dialog.anchored-action-menu::backdrop {
 }
 .resident-access-menu button:hover:not(:disabled) { background: #8883; }
 .resident-access-menu button:disabled { opacity: .55; cursor: default; }
+.resident-review-reason { display: grid; gap: 6px; }
+.resident-review-reason textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #8888;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+.live-activity-rows {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  color: #f0e8e0;
+}
+.live-activity-rows.light { color: #292421; }
+[data-name="Activity history"] [data-name="Activity columns"],
+.live-activity-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.3fr) minmax(0, 2.2fr) minmax(0, 1.7fr) minmax(0, .7fr);
+  column-gap: clamp(16px, 3vw, 52px);
+  align-items: center;
+}
+.live-activity-rows [data-name="Activity columns"] {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #242121;
+}
+.live-activity-rows.light [data-name="Activity columns"] { background: #fff; }
+.live-activity-body { width: 100%; }
+.live-activity-rows > :is([data-name="Activity columns"], .live-activity-body) {
+  align-self: stretch;
+  width: auto;
+  min-width: 0;
+}
+[data-name="Activity columns"] > div {
+  width: auto;
+  min-width: 0;
+}
+.live-activity-row {
+  align-items: center;
+  flex-shrink: 0;
+  width: 100%;
+  min-height: 64px;
+  border-bottom: 1px solid #8884;
+}
+.live-activity-body > .live-activity-row {
+  width: 100%;
+  box-sizing: border-box;
+}
+@supports (grid-template-columns: subgrid) {
+  .live-activity-rows {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.3fr) minmax(0, 2.2fr) minmax(0, 1.7fr) minmax(0, .7fr);
+    column-gap: clamp(16px, 3vw, 52px);
+    row-gap: 0;
+    align-content: start;
+  }
+  .live-activity-rows > :is([data-name="Activity columns"], .live-activity-body),
+  .live-activity-body > .live-activity-row {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    column-gap: inherit;
+  }
+}
+.live-activity-row > span { padding: 8px 10px 8px 0; overflow-wrap: anywhere; }
+.activity-filters-light .request-filter-select {
+  background: #efebe7;
+  color: #292421;
+}
+.admin-notification-feed {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 1200;
+  display: grid;
+  gap: 8px;
+  max-width: min(360px, calc(100vw - 48px));
+  pointer-events: none;
+}
+.admin-notification-feed > div {
+  padding: 12px 16px;
+  border: 1px solid #685a55;
+  border-inline-start: 4px solid #fe8b43;
+  border-radius: 10px;
+  background: #292421;
+  color: #fff;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.admin-header-controls:has(> .admin-inbox-button) {
+  column-gap: 12px;
+}
+.admin-inbox-button {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+.admin-inbox-button:hover { background: #80808030; }
+.admin-inbox-button img { width: 28px; height: 28px; filter: brightness(0) invert(1); }
+.admin-inbox-button.admin-inbox-light img { filter: brightness(0); }
+.admin-inbox-button.has-unread::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e32232;
+}
+#desktop.wide-admin-viewport {
+  /* Fit a 1482 × 767 viewport at roughly 80% of the original UI size. */
+  width: 1852.5px;
+  height: 958.75px;
+  position: fixed;
+  top: 0;
+  left: 0;
+  overflow: clip;
+}
+#desktop.wide-admin-viewport > [data-name^="SagipLokal ·"] > [data-name^="Sagip Lokal Sidebar"],
+#desktop.wide-admin-viewport > [data-name^="SagipLokal ·"] > [data-name="Main content"] {
+  height: 100%;
+}
+#desktop.wide-admin-viewport > [data-name^="SagipLokal ·"] > [data-name="Main content"] {
+  min-width: 0;
+  overflow: clip;
+  padding-inline-end: 36px;
+}
+#desktop.wide-admin-viewport :is([data-name="Overview metrics"], [data-name="Request and dispatcher panels"]) {
+  right: 36px;
+}
+#desktop.wide-admin-viewport [data-name="Request and dispatcher panels"] {
+  top: 395px;
+  bottom: 30px;
+  height: auto;
+  min-height: 0;
+}
+#desktop.wide-admin-viewport [data-name="Overview metrics"] {
+  top: 245px;
+}
+#desktop.wide-admin-viewport [data-name="Overview metrics"] > [data-name^="Metric ·"] {
+  height: 130px;
+}
+#desktop.wide-admin-viewport [data-name="Request and dispatcher panels"] > div {
+  height: 100%;
+  min-height: 0;
+}
+#desktop.wide-admin-viewport [data-name="Report list"] {
+  flex: 1 1 0;
+  min-height: 0;
+  height: auto;
+  overflow-y: auto;
+}
+#desktop.wide-admin-viewport [data-name="All community reports"] {
+  flex: 1 1 0;
+  min-height: 0;
+  height: auto;
+}
+#desktop.wide-admin-viewport :is([data-name="Directory footer"], [data-name="Requests footer"]) {
+  top: auto;
+  bottom: 18px;
+}
+#desktop.wide-admin-viewport .admin-request-records {
+  bottom: 68px;
+}
+#desktop.wide-admin-viewport .resident-live-row {
+  min-height: 78px;
+}
+.dashboard-greeting-name {
+  background-image: linear-gradient(90deg, #fe8b43, #c31a26);
+  background-clip: text;
+  color: transparent;
+}
+.scroll-month-badge {
+  position: absolute;
+  z-index: 4;
+  inset-inline-end: 32px;
+  bottom: 72px;
+  padding: 5px 10px;
+  border: 1px solid #746762;
+  border-radius: 999px;
+  background: #302b2a;
+  color: #fff;
+  font-size: 12px;
+  pointer-events: none;
+}
+.admin-scroll-light .scroll-month-badge {
+  background: #fff;
+  color: #292421;
+  border-color: #d5c8c0;
+}
+.sidebar-theme-toggle {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  width: 32px;
+  margin-inline-start: 9px;
+  padding: 3px;
+  flex-shrink: 0;
+  border-radius: 18px;
+  background: #35302f;
+  color: #d7cdc6;
+}
+.sidebar-theme-toggle > span {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  min-height: 26px;
+  border-radius: 999px;
+}
+.sidebar-theme-toggle .theme-selected { background: #fff; color: #211e1e; }
+.sidebar-theme-toggle svg { width: 16px; height: 16px; }
+[data-name^="Sagip Lokal Sidebar"]:is(:hover,:focus-within) .sidebar-theme-toggle {
+  flex-direction: row;
+  width: 218px;
+  margin-inline-start: 0;
+}

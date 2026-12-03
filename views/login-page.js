@@ -42,9 +42,6 @@ registerView(13617, String.raw`
                   Remember me
                 </p>
               </div>
-              <a class="[word-break:break-word] block col-1 cursor-pointer font-['Google_Sans_Flex:Regular'] font-normal ml-[260.4px] mt-[2.7px] not-italic relative row-1 text-[13.5px] text-white whitespace-nowrap" data-node-id="3257:13633" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">
-                <p class="[text-underline-position:from-font] decoration-from-font decoration-solid leading-[normal] underline">Forgot password?</p>
-              </a>
             </div>
             <a class="bg-white border-[#9e9e9e] border-[1.35px] border-solid col-1 content-stretch cursor-pointer flex h-[63px] items-center justify-center ml-[1.2px] mt-[36.79px] px-[30.6px] py-[9px] relative rounded-[24.3px] row-1 w-[372.6px]" data-node-id="3257:13634">
               <p class="[word-break:break-word] font-['Google_Sans_Flex:SemiBold'] font-semibold leading-[normal] not-italic relative shrink-0 text-[18px] text-black text-left whitespace-nowrap" data-node-id="3257:13635" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">
