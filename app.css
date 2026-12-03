@@ -209,7 +209,7 @@
     flex: 1;
     min-height: 0;
     align-content: start;
-    row-gap: 11px;
+    row-gap: 0;
     width: calc(100% + 2 * var(--resident-content-gutter));
     margin-left: calc(-1 * var(--resident-content-gutter));
     margin-right: calc(-1 * var(--resident-content-gutter));
@@ -2031,8 +2031,20 @@ body, button, input, select, textarea {
     margin-top: var(--conversation-header-offset);
     box-shadow: 0 4px 40px rgba(95, 95, 95, 0.082);
     z-index: 10;
-    padding: 28px 18px 0 !important;
+    padding: 20px 18px 0 !important;
     grid-template-columns: 36px minmax(0, 1fr) 34px;
+}
+
+
+.conversation-header::before {
+    content: "";
+    position: absolute;
+    bottom: 100%;
+    left: 0;
+    right: 0;
+    height: 100px;
+    background: #ffffff;
+    pointer-events: none;
 }
 
 .icon-button {
@@ -3805,7 +3817,7 @@ body {
     flex: 0 0 auto;
     position: relative;
     z-index: 10;
-    padding-bottom: calc(25px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
 }
 
 /* Hide scrollbar but keep scrolling enabled */
@@ -3973,7 +3985,7 @@ body {
     --conversation-safe-top: env(safe-area-inset-top, 0px);
     --conversation-top-padding: 28px;
     --conversation-header-height: 90px;
-    --conversation-header-offset: -26px;
+    --conversation-header-offset: -34px;
     --conversation-header-padding: 28px;
     --conversation-header-center: calc(
         var(--conversation-top-padding) + var(--conversation-header-offset) +
