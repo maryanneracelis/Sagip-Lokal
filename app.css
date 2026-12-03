@@ -101,6 +101,9 @@
 
 
 .home-nav-item {
+    --nav-icon-width: 23px;
+    --nav-icon-height: 20px;
+    --nav-icon-top: -4px;
     position: relative;
     display: grid;
     justify-items: center;
@@ -120,11 +123,23 @@
 
 
 .home-nav-icon {
-    width: 23px;
-    height: 20px;
+    width: var(--nav-icon-width);
+    height: var(--nav-icon-height);
     object-fit: contain;
     display: block;
-    margin-top: -4px;
+    margin-top: var(--nav-icon-top);
+}
+
+.home-nav-icon-wrap {
+    position: relative;
+    align-self: center;
+    margin-top: var(--nav-icon-top);
+}
+
+.home-nav-icon-wrap .home-nav-icon {
+    width: auto;
+    max-width: var(--nav-icon-width);
+    margin: 0;
 }
 
 /* Normal navigation text */
@@ -831,16 +846,30 @@ hr {
     align-self: first baseline;
 }
 
-/* CN name notification page*/
+/* Notification category and reference */
 .notification-content h3 {
+    display: flex;
     margin: 0 0 3px;
     font-size: 14px;
     font-weight: 500;
     color: #111;
     margin-bottom: 1px;
     white-space: nowrap;
+}
+
+.notification-content h3 > span {
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+.notification-category {
+    flex: none;
+    max-width: 100%;
+}
+
+.notification-reference {
+    min-width: 0;
+    color: #555;
 }
 
 /* Notification description */
@@ -1796,6 +1825,114 @@ body, button, input, select, textarea {
     border: none;
 }
 
+/* Report status notification dialog */
+.report-notification-dialog {
+    position: fixed;
+    inset: 0;
+    width: min(360px, calc(100% - 32px));
+    max-height: calc(100dvh - 48px);
+    border: none;
+    text-align: left;
+    overflow: hidden;
+}
+
+.report-notification-dialog[open] {
+    display: flex;
+    flex-direction: column;
+}
+
+.report-notification-dialog::backdrop {
+    background: rgb(0 0 0 / 55%);
+}
+
+.report-notification-header {
+    flex: none;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    padding-bottom: 14px;
+    position: relative;
+    border-bottom: none;
+}
+
+.report-notification-header::after {
+    content: "";
+    position: absolute;
+    bottom: 0;
+    left: -24px;
+    right: -24px;
+    height: 1.5px;
+    background: #eee;
+}
+
+.report-notification-header h2,
+.report-notification-body h3 {
+    font-size: 17px;
+    font-weight: 700;
+}
+
+.report-notification-header h2 {
+    margin: 0 0 2px;
+}
+
+#report-notification-reference {
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+
+.report-notification-body {
+    min-height: 0;
+    margin-top: 14px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+}
+
+#report-notification-description {
+    margin-top: 6px;
+    white-space: pre-wrap;
+}
+
+#report-notification-time {
+    display: block;
+    margin-top: 12px;
+    font-size: 13px;
+    color: var(--muted);
+}
+
+#report-notification-read-error {
+    margin-top: 8px;
+    color: var(--red);
+}
+
+.report-notification-dialog .dialog-actions {
+    flex: none;
+    margin-top: 16px;
+}
+
+.report-notification-dialog .dialog-actions button {
+    min-width: 0;
+    padding: 6px;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
+.report-notification-dialog .secondary {
+    color: #111;
+}
+
+#report-notification-conversation {
+    border: none;
+    color: #fff;
+    background: linear-gradient(100deg, var(--orange), var(--red));
+}
+
+.report-notification-dialog button:focus-visible {
+    outline: 2px solid #334f9e;
+    outline-offset: 2px;
+}
+
 /*Delete button img !button*/
 .conversation-delete img {
     width: 32px;
@@ -1878,7 +2015,7 @@ body, button, input, select, textarea {
 }
 
 .conversation-page {
-    padding: 14px 0 0;
+    padding: calc(var(--conversation-top-padding) + var(--conversation-safe-top)) 0 0;
 }
 
 /*Header of conversation*/
@@ -1890,12 +2027,11 @@ body, button, input, select, textarea {
     background: #fff;
     position: relative;
     top: 0;
-    min-height: 75px !important;
-    margin-top: -28px !important;
+    min-height: var(--conversation-header-height);
+    margin-top: var(--conversation-header-offset);
     box-shadow: 0 4px 40px rgba(95, 95, 95, 0.082);
     z-index: 10;
-    min-height: 46px;
-    padding: 0 18px !important;
+    padding: 28px 18px 0 !important;
     grid-template-columns: 36px minmax(0, 1fr) 34px;
 }
 
@@ -1966,12 +2102,14 @@ body, button, input, select, textarea {
 }
 
 /*CN text !button*/
-#media-report-reference {
+#media-dispatcher-name {
     font-size: 20px !important;
     font-weight: 700;
     color: #000000;
     letter-spacing: 0.5px;
     text-align: center;
+    max-width: 100%;
+    overflow-wrap: anywhere;
     margin-top: 16px;
 }
 
@@ -2176,6 +2314,10 @@ body, button, input, select, textarea {
     color: #111111;
 }
 
+.chat-status-prefix {
+    color: var(--red);
+}
+
 /* Message text */
 
 .chat-bubble p {
@@ -2195,8 +2337,8 @@ body, button, input, select, textarea {
     align-items: center;
     margin: 0;
     padding: 10px clamp(7px, 3vw, 14px);
+    min-height: 90px;
     background: #ffffff;
-
     box-shadow: 0 4px 40px rgba(95, 95, 95, 0.178);
     position: relative;
     z-index: 10;
@@ -2204,7 +2346,7 @@ body, button, input, select, textarea {
 
 
 .conversation-header > * {
-    transform: translateY(4px);
+    transform: translateY(2px);
 }
 
 /* Move chat messages downward */
@@ -2363,20 +2505,15 @@ body, button, input, select, textarea {
     flex-direction: column;
     align-items: center;
     padding: 0 25px;
-    margin-top: -20px;
     overflow: hidden;
 }
 
 .media-screen-header {
     display: grid;
-    grid-template-columns: 40px 1fr 40px;
+    flex: none;
+    grid-template-columns: 30px minmax(0, 1fr) 30px;
     align-items: center;
-}
-
-
-/*Arrow and Delete button !button*/
-#report-media-screen .media-screen-header {
-    transform: translateY(-30px) !important;
+    padding: calc(var(--conversation-header-center) - 15.5px) 18px 16px;
 }
 
 
@@ -2770,10 +2907,6 @@ body, button, input, select, textarea {
     font-size: 22px;
 }
 
-.conversation-page {
-    padding: 49px 0 0;
-}
-
 .conversation-page > .mobile-status-bar {
     right: 29px;
     left: 29px;
@@ -2810,13 +2943,6 @@ body, button, input, select, textarea {
     margin: auto;
     border-radius: 20px;
     font-family: var(--font-main), sans-serif;
-}
-
-.media-screen-header {
-    grid-template-columns: 30px minmax(0, 1fr) 30px;
-    align-items: end;
-    min-height: 87px;
-    padding: 0 18px 6px;
 }
 
 #report-media-screen .media-screen-content .resident-avatar-large {
@@ -3179,10 +3305,6 @@ body {
 }
 
 
-.conversation-page {
-    padding-top: 28px;
-}
-
 
 
 .resident-avatar-small {
@@ -3525,14 +3647,10 @@ body {
         padding: 0;
     }
 
-    .home-bottom-nav {
-        --home-nav-dot-offset: 9px;
-    }
-
-    .home-nav-icon {
-        width: 30px;
-        height: 26px;
-        margin-top: 0;
+    .home-nav-item {
+        --nav-icon-width: 30px;
+        --nav-icon-height: 26px;
+        --nav-icon-top: 0px;
     }
 
     .home-screen {
@@ -3687,7 +3805,7 @@ body {
     flex: 0 0 auto;
     position: relative;
     z-index: 10;
-    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding-bottom: calc(25px + env(safe-area-inset-bottom, 0px));
 }
 
 /* Hide scrollbar but keep scrolling enabled */
@@ -3852,6 +3970,15 @@ body {
 /* Keep the thread and controls inside the visible viewport. */
 .home-screen:has(> .conversation-page) {
     --message-timestamp-size: 13px;
+    --conversation-safe-top: env(safe-area-inset-top, 0px);
+    --conversation-top-padding: 28px;
+    --conversation-header-height: 90px;
+    --conversation-header-offset: -26px;
+    --conversation-header-padding: 28px;
+    --conversation-header-center: calc(
+        var(--conversation-top-padding) + var(--conversation-header-offset) +
+        (var(--conversation-header-height) + var(--conversation-header-padding)) / 2
+    );
     min-height: var(--chat-viewport-height, 100dvh);
     padding-block: 0;
 }
@@ -3884,7 +4011,7 @@ body.media-screen-open #report-media-screen {
     height: 100dvh !important;
 
     margin: auto !important;
-    padding: 0 !important;
+    padding: var(--conversation-safe-top) 0 0;
 
     border-radius: 0 !important;
     transform: none !important;
@@ -3980,11 +4107,11 @@ body.media-screen-open #report-media-screen {
     margin-top: 200px;
     font-size: 15px !important;
 }
-.home-nav-item.has-unread::after {
+.home-nav-item.has-unread .home-nav-icon-wrap::after {
     content: "";
     position: absolute;
-    top: 2px;
-    left: calc(50% + var(--home-nav-dot-offset, 6px));
+    inset-block-start: 0;
+    inset-inline-end: -4px;
     width: 9px;
     height: 9px;
     border-radius: 50%;

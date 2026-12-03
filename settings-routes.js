@@ -1150,7 +1150,7 @@ module.exports = function registerSettingsRoutes({
     // =========================================
 
     const residentReports = `
-        SELECT r.id, r.reference, r.status, u.notify_report_status, u.notify_messages
+        SELECT r.id, r.reference, r.category, r.status, u.notify_report_status, u.notify_messages
         FROM public.reports r
         JOIN public.users u ON u.id = r.resident_id
         WHERE r.resident_id = $1 AND r.barangay = $2
@@ -1191,7 +1191,7 @@ module.exports = function registerSettingsRoutes({
     app.get("/api/notifications", ...auth, noStore, route(async (req, res) => {
         const { rows } = await pool.query(`
             ${notificationScope}
-            SELECT n.*, nr.user_id IS NOT NULL AS "isRead", r.status AS "reportStatus",
+            SELECT n.*, r.category, nr.user_id IS NOT NULL AS "isRead", r.status AS "reportStatus",
                 lm.message AS "lastMessage", lm."senderRole" AS "lastMessageSenderRole",
                 lm."attachmentType" AS "lastAttachmentType", lm."attachmentName" AS "lastAttachmentName"
             FROM notifications n

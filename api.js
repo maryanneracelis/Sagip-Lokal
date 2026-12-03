@@ -1,5 +1,7 @@
 (function () {
-    const baseUrl = window.SAGIP_API_BASE_URL || "http://192.168.254.102:4000";
+    const baseUrl =
+    window.SAGIP_API_BASE_URL ||
+    "https://sagip-lokal-resident.onrender.com";
     const tokenKey = "sagip_session_token";
 
     async function request(path, options = {}) {

@@ -112,7 +112,7 @@
                 <img src="images/User.png" alt="">
             </span>
 
-            <p id="media-report-reference">Loading report...</p>
+            <p id="media-dispatcher-name">Loading report...</p>
 
             <label class="media-search">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -286,6 +286,11 @@
                 const senderClass = isOwn ? "own" : "staff";
 
                 const text = messageText(item);
+                const escapedText = escapeHtml(text);
+                const messageContent = isOwn ? escapedText : escapedText.replace(
+                    /^(\s*)(Status update)(?=\s*(?::|$))/i,
+                    "$1<strong class=\"chat-status-prefix\">$2</strong>"
+                );
 
                 let attachmentMarkup = "";
 
@@ -366,7 +371,7 @@
                     <article class="chat-message-row ${senderClass}">
                         <div class="chat-bubble ${senderClass} chat-message-content${attachmentOnly ? " attachment-only-bubble" : ""}">
 
-                            ${text ? `<p data-no-translate>${escapeHtml(text)}</p>` : ""}
+                            ${text ? `<p data-no-translate>${messageContent}</p>` : ""}
 
                             ${attachmentMarkup}
 
@@ -764,7 +769,7 @@ thread.innerHTML = `${details}${messageMarkup}`;
                     thread.scrollHeight - thread.clientHeight - scrollTop < 32;
 
                 mediaNeedsRender ||= JSON.stringify(activeAttachments) !== JSON.stringify(report.media || []);
-                setConversationReport(report, messages);
+                setConversationReport(report);
                 conversationMessages = messages;
                 if (messagesChanged) {
                     renderConversation(messages, atBottom);
@@ -789,23 +794,16 @@ thread.innerHTML = `${details}${messageMarkup}`;
             return result.report;
         }
 
-        function setConversationReport(report, messages = []) {
+        function setConversationReport(report) {
             activeReport = report;
             activeAttachments = Array.isArray(report.media) ? report.media : [];
 
-            const latestDispatcherMessage = messages.findLast(
-                item =>
-                    item.senderRole === "dispatch" &&
-                    item.dispatcherName?.trim()
-            );
-
-            const header = document.getElementById("conversation-reference");
-            header.dataset.noTranslate = "";
-            header.textContent = SagipApi.dispatcherName(latestDispatcherMessage?.dispatcherName || report.dispatcherName);
-
-            const mediaReference = document.getElementById("media-report-reference");
-            mediaReference.toggleAttribute("data-no-translate", Boolean(report.reference));
-            mediaReference.textContent = report.reference || "Report media and files";
+            const name = SagipApi.dispatcherName(report.dispatcherName);
+            for (const id of ["conversation-reference", "media-dispatcher-name"]) {
+                const label = document.getElementById(id);
+                label.dataset.noTranslate = "";
+                label.textContent = name;
+            }
         }
 
         // SELECTED FILES
