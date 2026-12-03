@@ -34,4 +34,4 @@ COMMON ERRORS
   and confirm the local .env points to the intended Neon branch and database.
 - After changing .env or server code: stop with Ctrl+C and restart the server.
 
-Run the start command after the install succeeds. Keep .env credentials out of Git and chat.
+
