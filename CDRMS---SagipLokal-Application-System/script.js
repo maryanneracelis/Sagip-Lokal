@@ -1619,7 +1619,12 @@ function closeEscalationModal() {
     if (escalationModal) escalationModal.classList.remove("show");
 }
 
-document.getElementById("closeEscalationBtn")?.addEventListener("click", closeEscalationModal);
+// "Go Back" returns to the Dispatch Control Panel (its choices are kept)
+document.getElementById("backEscalationBtn")?.addEventListener("click", () => {
+    closeEscalationModal();
+    if (selectedComplaintID) dispatchModal?.classList.add("show");
+});
+
 document.getElementById("closeEscalationX")?.addEventListener("click", closeEscalationModal);
 
 if (escalationModal) {
