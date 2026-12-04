@@ -2231,6 +2231,55 @@ button[role="switch"][aria-checked="false"] {
 .directory-action-button:hover {
   background-color: rgb(128 128 128 / 15%);
 }
+.dispatcher-presence-list {
+  width: 100%;
+  min-height: 0;
+  overflow: auto;
+  color: #f0e8e0;
+}
+.dispatcher-presence-row {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+}
+.dispatcher-presence-avatar {
+  flex: none;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #f9ddcd;
+  color: #73351e;
+  font-size: 13px;
+  font-weight: 600;
+}
+.dispatcher-presence-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.dispatcher-directory-identity { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.dispatcher-directory-identity > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+#overlay .dispatcher-photo-form { height: auto; }
+.dispatcher-photo-picker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  width: 100%;
+  font-size: 14px;
+}
+.dispatcher-photo-picker input { min-width: 0; max-width: 100%; }
+.dispatcher-presence-row > div > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dispatcher-presence-row > div > span { font-size: 13px; opacity: .8; }
+.dispatcher-presence-status { color: #6addaa; font-size: 13px; }
+.admin-scroll-light .dispatcher-presence-list { color: #292421; }
+.admin-scroll-light .dispatcher-presence-status { color: #17774f; }
 @media print {
   body:has(dialog[open]) #desktop {
     display: none;
@@ -2497,6 +2546,8 @@ dialog.frame-feedback > div:first-child > div:first-child {
 dialog.anchored-action-menu::backdrop {
   background: transparent;
 }
+.dispatcher-positive-action > p { color: #6addaa; }
+#overlay.admin-scroll-light .dispatcher-positive-action > p { color: #17774f; }
 .dispatcher-review-tabs {
   width: 648px;
 }

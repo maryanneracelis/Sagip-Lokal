@@ -19,6 +19,69 @@ let overlayRevision = 0
 let overlayId
 let opener
 let draft = {}
+const dispatcherPhotos = new Map()
+
+function dispatcherAvatar(id) {
+  const avatar = document.createElement('span')
+  avatar.className = 'dispatcher-presence-avatar'
+  avatar.setAttribute('aria-hidden', 'true')
+  const image = document.createElement('img')
+  image.alt = ''
+  image.src = dispatcherPhotos.get(id) || 'https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/user-circle-fill.svg'
+  avatar.append(image)
+  return avatar
+}
+
+function addDispatcherPhotoPicker() {
+  const field = dialog.querySelector('[data-name="Field · Full name"]')
+  if (!field) return
+  field.parentElement.classList.add('dispatcher-photo-form')
+  dialog.style.height = 'auto'
+  const picker = document.createElement('label')
+  picker.className = 'dispatcher-photo-picker'
+  const avatar = dispatcherAvatar(draft.id)
+  const image = avatar.firstElementChild
+  const input = document.createElement('input')
+  input.type = 'file'
+  input.accept = 'image/png,image/jpeg,image/webp'
+  const label = document.createElement('span')
+  label.textContent = 'Profile photo'
+  picker.append(avatar, label, input)
+  field.before(picker)
+  let preview
+  input.onchange = () => {
+    const file = input.files[0]
+    if (!file) return
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      input.value = ''
+      showAuthMessage(dialog, 'Choose a JPG, PNG, or WebP image up to 5 MB.')
+      return
+    }
+    if (preview) URL.revokeObjectURL(preview)
+    draft.profilePhoto = file
+    preview = URL.createObjectURL(file)
+    image.src = preview
+  }
+  if (draft.profilePhoto) {
+    preview = URL.createObjectURL(draft.profilePhoto)
+    image.src = preview
+  }
+  const cleanup = new MutationObserver(() => {
+    if (picker.isConnected && dialog.open) return
+    cleanup.disconnect()
+    if (preview) URL.revokeObjectURL(preview)
+  })
+  cleanup.observe(dialog, { childList: true, attributes: true, attributeFilter: ['open'] })
+}
+
+function saveDispatcherPhoto(id) {
+  if (!draft.profilePhoto) return
+  const previous = dispatcherPhotos.get(id)
+  if (previous) URL.revokeObjectURL(previous)
+  dispatcherPhotos.set(id, URL.createObjectURL(draft.profilePhoto))
+  delete draft.profilePhoto
+  renderDispatcherPresence()
+}
 let selectedDispatcher
 const dispatchers = []
 let adminProfile
@@ -951,10 +1014,35 @@ async function showDialog(id, trigger) {
     progress.innerHTML = `<span>Step ${step} of 2</span><progress aria-label="Account setup progress" value="${step}" max="2"></progress>`
     card.prepend(progress)
   }
+  if (/^(?:add-dispatcher-overlay|edit-dispatcher)/.test(views[id])) addDispatcherPhotoPicker()
   dialog.style.inset = ''
   dialog.style.margin = ''
   const anchoredMenu = actionMenuView.test(views[id]) && Boolean(opener?.isConnected)
   dialog.classList.toggle('anchored-action-menu', anchoredMenu)
+  if (/^(dispatcher-row-actions|more-dispatcher-actions|dispatcher-account-access-controls)/.test(views[id])) {
+    dialog.style.height = 'auto'
+    const menu = dialog.firstElementChild
+    menu.style.height = 'auto'
+    for (const button of menu.querySelectorAll('button, a')) {
+      const name = button.dataset.name || ''
+      const suspended = selectedDispatcher?.status === 'Suspended'
+      if (/^(Close |Refer for account recovery|Send password reset)/i.test(name)
+          || (name === 'Suspend account action' && suspended)
+          || (name === 'Restore access action' && !suspended)) {
+        button.remove()
+      } else if (name === 'Restore access action') {
+        button.querySelector('p').textContent = 'Unsuspend account'
+        button.classList.add('dispatcher-positive-action')
+      } else if (name === 'Flag for review action' && selectedDispatcher?.flagged_at) {
+        button.querySelector('p').textContent = 'Unflag account'
+        button.classList.add('dispatcher-positive-action')
+        delete button.dataset.nodeId
+        button.onclick = async () => {
+          if (await updateDispatcher({ operation: 'clearFlag' })) dialog.close()
+        }
+      }
+    }
+  }
   const feedback = /(?:added-confirmation|changes-saved|saved-feedback|copied-feedback|export-preview-feedback|password-updated|result-overlay|deactivated-confirmation)/.test(views[id])
   if (feedback && !views[id].includes('added-confirmation')) {
     const [title, detail] = paragraphs(dialog).map(p => p.textContent.trim())
@@ -1249,13 +1337,24 @@ function renderDispatcherPresence() {
   card.querySelector('.dispatcher-presence-list')?.remove()
   const list = document.createElement('div')
   list.className = 'dispatcher-presence-list'
-  list.style.cssText = 'width:100%;overflow:auto;color:inherit'
-  list.style.color = light() ? '#292421' : '#f0e8e0'
   for (const row of online) {
-    const name = document.createElement('p')
-    name.style.padding = '10px 0'
-    name.textContent = row.name + ' · Online'
-    list.append(name)
+    const entry = document.createElement('div')
+    entry.className = 'dispatcher-presence-row'
+    const avatar = dispatcherAvatar(row.id)
+    const identity = document.createElement('div')
+    const name = document.createElement('strong')
+    name.textContent = row.name
+    identity.append(name)
+    if (row.email) {
+      const email = document.createElement('span')
+      email.textContent = row.email
+      identity.append(email)
+    }
+    const status = document.createElement('span')
+    status.className = 'dispatcher-presence-status'
+    status.textContent = 'Online'
+    entry.append(avatar, identity, status)
+    list.append(entry)
   }
   if (!online.length) list.textContent = 'No dispatchers online.'
   card.append(list)
@@ -1296,6 +1395,7 @@ async function createDispatcher() {
     selectedDispatcher = { ...result, role: 'Dispatcher' }
     dispatchers.push(selectedDispatcher)
     draft.id = result.id
+    saveDispatcherPhoto(result.id)
     delete draft['Permanent password']
     renderDispatchers()
     return dialog.open
@@ -1429,6 +1529,7 @@ async function updateDispatcher(payload) {
     Object.assign(dispatcher, result)
     const directoryRecord = dispatchers.find(row => row.id === dispatcher.id)
     if (directoryRecord) Object.assign(directoryRecord, result)
+    if (payload.operation === 'edit' && stamp === overlayRevision) saveDispatcherPhoto(dispatcher.id)
     delete draft['New permanent password']
     renderDispatchers()
     return dialog.open && stamp === overlayRevision
@@ -2432,6 +2533,11 @@ function renderDispatchers() {
     for (const value of [person.name+'\n'+person.email,person.role,load,person.status+(person.flagged_at?' · Flagged':''),lastActive]) {
       const cell = document.createElement('span');cell.textContent=value;row.append(cell)
     }
+    const identity = document.createElement('div')
+    identity.className = 'dispatcher-directory-identity'
+    const nameCell = row.firstElementChild
+    nameCell.replaceWith(identity)
+    identity.append(dispatcherAvatar(person.id), nameCell)
     const more=document.createElement('button')
     more.className = 'directory-action-button'
     more.textContent='⋯'
