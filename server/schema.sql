@@ -1,16 +1,6 @@
 -- =====================================================================
 -- SAGIP LOKAL - DISPATCHER SYSTEM: ALL DATABASE CHANGES
 -- =====================================================================
--- Safe to run more than once (every statement uses IF NOT EXISTS).
--- It only ADDS things: nothing that already exists is changed or deleted.
---
--- Already applied on the branch "dispatcher-test".
--- To go live, run this whole file once on "production" (together with
--- your co-member), then create the real dispatcher accounts with
--- server/create-dispatcher.js.
---
--- Do not put passwords, connection strings or real resident data in this file.
--- =====================================================================
 
 
 -- ---------------------------------------------------------------------
@@ -142,15 +132,6 @@ CREATE TABLE IF NOT EXISTS tanod_log (
 -- SAGIP LOKAL - NEW REPORT STATUS WORDS
 -- =====================================================================
 -- Needed for: Escalate to Lupon, Out of Scope, and Close case.
---
--- WARNING: this CHANGES a rule on tables of the resident app
--- (reports and report_status_history). Run it on "dispatcher-test" freely.
--- On "production" run it ONLY after your co-member has approved it, and
--- check that the resident app can show these three words:
---     Escalated    - referred to the Lupon / Peace & Order Committee
---     Out of Scope - the resident was told to contact PNP, BFP or RHU
---     Closed       - closed by the dispatcher without being resolved
---
 -- The five existing words stay exactly as they are.
 -- Safe to run twice.
 -- =====================================================================
