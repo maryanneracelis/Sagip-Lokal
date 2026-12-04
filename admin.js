@@ -2533,6 +2533,7 @@ function renderDispatchers() {
     for (const value of [person.name+'\n'+person.email,person.role,load,person.status+(person.flagged_at?' · Flagged':''),lastActive]) {
       const cell = document.createElement('span');cell.textContent=value;row.append(cell)
     }
+    row.children[3].dataset.dispatcherStatus = person.status
     const identity = document.createElement('div')
     identity.className = 'dispatcher-directory-identity'
     const nameCell = row.firstElementChild

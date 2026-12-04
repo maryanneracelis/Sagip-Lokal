@@ -2204,6 +2204,15 @@ button[role="switch"][aria-checked="false"] {
   white-space: pre-line;
   font-size: 15px;
 }
+.dispatcher-record > [data-dispatcher-status="Online"] { color: #6addaa; }
+.dispatcher-record > [data-dispatcher-status="Offline"] { color: #ff9fa7; }
+.dispatcher-record > [data-dispatcher-status="Suspended"] { color: #f4ce62; }
+#desktop.admin-scroll-light .dispatcher-record > :is([data-dispatcher-status="Online"], [data-dispatcher-status="Offline"], [data-dispatcher-status="Suspended"]) {
+  font-weight: 700;
+}
+#desktop.admin-scroll-light .dispatcher-record > [data-dispatcher-status="Online"] { color: #008044; }
+#desktop.admin-scroll-light .dispatcher-record > [data-dispatcher-status="Offline"] { color: #d3132a; }
+#desktop.admin-scroll-light .dispatcher-record > [data-dispatcher-status="Suspended"] { color: #8a6800; }
 .dispatcher-record > span:nth-child(5) {
   text-align: center;
   translate: var(--last-active-offset, 0px);
