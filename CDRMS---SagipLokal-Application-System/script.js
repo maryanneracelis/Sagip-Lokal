@@ -753,7 +753,7 @@ if (loginForm) {
             console.error("Login failed:", error);
             messageBox.textContent = error.rateLimited || error.serverRejected
                 ? error.message
-                : "Cannot reach the server. Please check that it is running and try again.";
+                : navigator.onLine ? "Cannot reach the server. Please check that it is running and try again." : "No internet connection.";
             messageBox.className = "message error";
             return;
         }
@@ -1065,6 +1065,18 @@ document.getElementById("tnCloseBtn")?.addEventListener("click", returnToDashboa
 // ==================================================
 
 const messageModal = document.getElementById("messageModal");
+
+function confirmDispatchAction(title, message) {
+    const dialog = document.getElementById("dispatchConfirmDialog");
+    if (dialog.open) return Promise.resolve(false);
+    document.getElementById("dispatchConfirmTitle").textContent = title;
+    document.getElementById("dispatchConfirmText").textContent = message;
+    dialog.returnValue = "";
+    dialog.showModal();
+    return new Promise(resolve => {
+        dialog.addEventListener("close", () => resolve(dialog.returnValue === "confirm"), { once: true });
+    });
+}
 
 function showMessage(title, message) {
 
@@ -2010,7 +2022,7 @@ if (activeDispatchTableBody) {
 
         } else if (button.classList.contains("dispatch-resolve-btn")) {
 
-            if (confirm("Mark " + record.reference + " as resolved?")) {
+            if (await confirmDispatchAction("Resolve dispatch", "Mark " + record.reference + " as resolved?")) {
 
                 button.disabled = true;
 
@@ -2035,7 +2047,7 @@ if (activeDispatchTableBody) {
 
         } else if (button.classList.contains("dispatch-close-btn")) {
 
-            if (confirm("Close " + record.reference + " without resolving it?")) {
+            if (await confirmDispatchAction("Close dispatch", "Close " + record.reference + " without resolving it?")) {
 
                 button.disabled = true;
 
@@ -4063,8 +4075,6 @@ document.getElementById("soConfirmBtn")?.addEventListener("click", async () => {
         return;
 
     }
-
-    logSession("Handover complete" + (to ? " to " + to : "") + " / Signed out");
 
     closeSignOutModal();
     performSignOut();

@@ -3058,6 +3058,25 @@ body:has(.dashboard-page:not(.hidden)) {
     cursor: pointer;
 }
 
+.dispatch-confirm-dialog {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    height: fit-content;
+    max-height: calc(100% - 30px);
+    overflow: auto;
+    border: 0;
+}
+
+.dispatch-confirm-dialog::backdrop {
+    background: rgba(0,0,0,.4);
+}
+
+.dispatch-confirm-dialog button[value="cancel"] {
+    background: #eee;
+    color: #222;
+}
+
 
 /* ==========================================
    23. SIDE PANEL (SLIDE-IN)

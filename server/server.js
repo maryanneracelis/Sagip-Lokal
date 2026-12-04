@@ -144,7 +144,31 @@ setInterval(() => {
 
 // API health check
 app.get("/api/health", (req, res) => {
-  res.json({ ok: true });
+  res.json({
+    ok: true,
+    success: true,
+    message: "Sagip Lokal backend is running!"
+  });
+});
+
+app.get("/api/db-health", async (req, res) => {
+  try {
+    const { rows } = await pool.query({
+      text: "SELECT NOW() AS current_time",
+      query_timeout: 12000
+    });
+    res.json({
+      success: true,
+      message: "PostgreSQL connection successful!",
+      databaseTime: rows[0].current_time
+    });
+  } catch (error) {
+    console.error("Database connection failed:", error.code || error.name);
+    res.status(500).json({
+      success: false,
+      message: "Could not connect to the database. Check the server configuration."
+    });
+  }
 });
 
 // =====================================================
@@ -177,7 +201,7 @@ app.post("/api/login", async (req, res) => {
       try {
         await client.query("BEGIN");
         const { rows: [staff] } = await client.query(
-          "SELECT id, full_name, password_hash FROM public.staff_accounts WHERE login_id = $1 AND role = 'dispatcher' AND account_status = 'active' FOR UPDATE",
+          "SELECT id, full_name, password_hash, account_status FROM public.staff_accounts WHERE login_id = $1 AND role = 'dispatcher' FOR UPDATE",
           [companyId]
         );
         const stored = /^scrypt:([a-f0-9]{32}):([a-f0-9]{128})$/.exec(staff?.password_hash || "");
@@ -189,6 +213,10 @@ app.post("/api/login", async (req, res) => {
           await client.query("ROLLBACK");
           recordLoginFailure(loginKey);
           return res.status(401).json({ ok: false, error: "Invalid dispatcher ID or password." });
+        }
+        if (staff.account_status !== "active") {
+          await client.query("ROLLBACK");
+          return res.status(403).json({ ok: false, error: "Your account is suspended or deactivated. Contact your admin." });
         }
         const { rows: [profile] } = await client.query(
           `INSERT INTO public.dispatchers (dispatch_id, password_hash, name, role, on_duty)
@@ -1350,6 +1378,17 @@ app.post("/api/handover", async (req, res) => {
       [fromId, toId, count(body.resolved), transferred, count(body.unassigned)]
     );
     await client.query("UPDATE public.dispatchers SET on_duty = false WHERE id = $1", [fromId]);
+    await client.query(
+      "INSERT INTO public.dispatcher_activity (dispatcher_id, action) VALUES ($1, $2)",
+      [fromId, toId ? "Handover complete / Signed out" : "Signed out"]
+    );
+    if (req.user.staffSession) {
+      const hash = staffCrypto.createHash("sha256").update(req.user.staffSession).digest("hex");
+      await client.query(
+        "UPDATE public.staff_sessions SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL",
+        [hash]
+      );
+    }
     await client.query("COMMIT");
     res.status(201).json({ ok: true, transferred });
   } catch (e) {
