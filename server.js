@@ -20,7 +20,7 @@ app.use(cors({
         "http://127.0.0.1:5500",
         "http://127.0.0.1:5501"
     ],
-    methods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type"],
     credentials: true
 }));
@@ -522,6 +522,47 @@ app.get("/api/admin/notifications", requireAdmin, async (req, res) => {
         res.status(503).json({ message: "Could not load notifications." });
     }
 });
+
+app.get("/api/admin/dispatchers/:id/photo", requireAdmin, async (req, res) => {
+    try {
+        const { rows: [image] } = await pool.query(
+            `SELECT p.content_type, p.photo FROM public.dispatcher_profile_photos p
+             JOIN public.staff_accounts a ON a.id = p.staff_account_id
+             WHERE a.login_id = $1 AND a.role = 'dispatcher'`, [req.params.id]
+        );
+        if (!image) return res.sendStatus(404);
+        res.set("X-Content-Type-Options", "nosniff").type(image.content_type).send(image.photo);
+    } catch (error) {
+        logDatabaseError("Dispatcher photo read failed:", error);
+        res.sendStatus(503);
+    }
+});
+
+const dispatcherPhotoTypes = ["image/jpeg", "image/png", "image/webp"];
+app.put("/api/admin/dispatchers/:id/photo", requireAdmin,
+    express.raw({ type: dispatcherPhotoTypes, limit: "5mb" }), async (req, res) => {
+        const type = req.is(dispatcherPhotoTypes);
+        const photo = req.body;
+        if (!Buffer.isBuffer(photo) || !(
+            type === "image/jpeg" && photo.subarray(0, 3).equals(Buffer.from([255, 216, 255])) ||
+            type === "image/png" && photo.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex")) ||
+            type === "image/webp" && photo.toString("ascii", 0, 4) === "RIFF" && photo.toString("ascii", 8, 12) === "WEBP"
+        )) return res.sendStatus(400);
+        try {
+            const result = await pool.query(
+                `INSERT INTO public.dispatcher_profile_photos (staff_account_id, content_type, photo)
+                 SELECT id, $2, $3 FROM public.staff_accounts WHERE login_id = $1 AND role = 'dispatcher'
+                 ON CONFLICT (staff_account_id) DO UPDATE
+                 SET content_type = EXCLUDED.content_type, photo = EXCLUDED.photo`,
+                [req.params.id, type, photo]
+            );
+            res.sendStatus(result.rowCount ? 204 : 404);
+        } catch (error) {
+            logDatabaseError("Dispatcher photo save failed:", error);
+            res.sendStatus(503);
+        }
+    }
+);
 
 app.get("/api/admin/dispatchers", requireAdmin, async (req, res) => {
     try {

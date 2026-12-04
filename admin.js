@@ -19,7 +19,14 @@ let overlayRevision = 0
 let overlayId
 let opener
 let draft = {}
-const dispatcherPhotos = new Map()
+const dispatcherPhotoVersions = new Map()
+const dispatcherPhotoPlaceholder = 'https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/user-circle-fill.svg'
+
+function dispatcherPhotoUrl(id) {
+  const path = '/dispatchers/' + encodeURIComponent(id) + '/photo'
+  const version = dispatcherPhotoVersions.get(id)
+  return path + (version ? '?v=' + version : '')
+}
 
 function dispatcherAvatar(id) {
   const avatar = document.createElement('span')
@@ -27,7 +34,10 @@ function dispatcherAvatar(id) {
   avatar.setAttribute('aria-hidden', 'true')
   const image = document.createElement('img')
   image.alt = ''
-  image.src = dispatcherPhotos.get(id) || 'https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/user-circle-fill.svg'
+  if (id) image.addEventListener('error', () => {
+    if (image.src !== dispatcherPhotoPlaceholder) image.src = dispatcherPhotoPlaceholder
+  })
+  image.src = id ? adminApi + dispatcherPhotoUrl(id) : dispatcherPhotoPlaceholder
   avatar.append(image)
   return avatar
 }
@@ -74,13 +84,22 @@ function addDispatcherPhotoPicker() {
   cleanup.observe(dialog, { childList: true, attributes: true, attributeFilter: ['open'] })
 }
 
-function saveDispatcherPhoto(id) {
-  if (!draft.profilePhoto) return
-  const previous = dispatcherPhotos.get(id)
-  if (previous) URL.revokeObjectURL(previous)
-  dispatcherPhotos.set(id, URL.createObjectURL(draft.profilePhoto))
-  delete draft.profilePhoto
-  renderDispatcherPresence()
+async function saveDispatcherPhoto(id) {
+  const photo = draft.profilePhoto
+  if (!photo) return
+  try {
+    const response = await adminRequest(dispatcherPhotoUrl(id), {
+      method: 'PUT',
+      headers: { 'Content-Type': photo.type },
+      body: photo
+    })
+    if (!response.ok) throw new Error('Photo upload failed')
+    delete draft.profilePhoto
+    dispatcherPhotoVersions.set(id, Date.now())
+    renderDispatcherPresence()
+  } catch {
+    showAuthMessage(desktop, 'The account was saved, but the photo upload failed. Open Edit Profile to try again.')
+  }
 }
 let selectedDispatcher
 const dispatchers = []
@@ -183,6 +202,9 @@ function showAuthMessage(root, message) {
 }
 
 function showStatusDialog(kind, title, detail) {
+  const inDispatcherPanel = dialog.querySelector('.dispatcher-profile-panel') ||
+    (dialog.open && opener?.matches('.dispatcher-record') &&
+      /^(?:account-(?:flagged|access-)|dispatcher-changes-saved)/.test(views[overlayId]))
   dialog.classList.remove('centered-feedback', 'frame-feedback', 'viewport-filter-menu', 'anchored-action-menu')
   Object.assign(dialog.style, { width: '420px', height: 'auto', inset: '', margin: '' })
   if (kind === 'success') {
@@ -202,8 +224,20 @@ function showStatusDialog(kind, title, detail) {
     done.textContent = 'Done'
     done.onclick = () => dialog.close()
     card.append(done)
-    styleConfirmation(card, 'success')
+    if (inDispatcherPanel) {
+      card.classList.add('dispatcher-inline-success')
+      const badge = document.createElement('span')
+      badge.className = 'dispatcher-inline-success-check'
+      badge.setAttribute('aria-hidden', 'true')
+      const check = document.createElement('img')
+      check.alt = ''
+      check.src = 'assets/055c253d-e613-4ff0-a5c9-759ebf3d1e09.png'
+      badge.append(check)
+      card.prepend(badge)
+    }
+    else styleConfirmation(card, 'success')
     dialog.replaceChildren(card)
+    if (inDispatcherPanel) wrapDispatcherPanelAction()
     done.focus()
     return
   }
@@ -406,6 +440,8 @@ function confirmSettingsExit() {
   })
 }
 
+const successCheckMarkup = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#197344" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m7.5 12 3 3 6-6"/></svg>'
+
 function styleConfirmation(card, tone = 'warning') {
   card.classList.add('admin-confirmation-card')
   card.classList.toggle('light', light())
@@ -425,7 +461,7 @@ function styleConfirmation(card, tone = 'warning') {
   const existingCheck = card.querySelector('[data-name="Success-check"]')
   if (tone === 'success' && existingCheck) {
     existingCheck.remove()
-    badge.innerHTML = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#197344" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m7.5 12 3 3 6-6"/></svg>'
+    badge.innerHTML = successCheckMarkup
   } else {
     const symbol = { warning: 'warning-circle', neutral: 'question', success: 'check-circle' }[tone]
     icon.src = 'https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/' + symbol + '-fill.svg'
@@ -1076,6 +1112,28 @@ async function showDialog(id, trigger) {
     const card = dialog.firstElementChild?.firstElementChild
     if (card) styleConfirmation(card, !views[id].startsWith('restore-access'))
   }
+  if (opener?.matches('.dispatcher-record') &&
+      /^(?:edit-dispatcher|(?:flag-account|suspend-account|restore-access)-confirmation)/.test(views[id])) {
+    if (views[id].startsWith('edit-dispatcher')) {
+      const form = dialog.querySelector('.dispatcher-photo-form')
+      if (form) {
+        form.querySelector('[data-name="Close dialog"]')?.remove()
+        form.classList.add('dispatcher-inline-reason-form', 'dispatcher-inline-edit-form')
+        dialog.replaceChildren(form)
+      }
+    } else {
+      const card = dialog.querySelector('.admin-confirmation-card')
+      if (card) {
+        card.querySelector('.settings-exit-icon')?.remove()
+        card.querySelector('.settings-exit-close')?.remove()
+        card.classList.remove('admin-confirmation-card')
+        card.classList.add('dispatcher-inline-reason-form')
+        dialog.replaceChildren(card)
+      }
+    }
+    wrapDispatcherPanelAction()
+    return
+  }
   const anchoredFilter = !feedback && !anchoredMenu && opener?.isConnected
     && /filter|date-range|activity-date/.test(views[id])
   dialog.classList.toggle('viewport-filter-menu', Boolean(anchoredFilter))
@@ -1398,7 +1456,7 @@ async function createDispatcher() {
     selectedDispatcher = { ...result, role: 'Dispatcher' }
     dispatchers.push(selectedDispatcher)
     draft.id = result.id
-    saveDispatcherPhoto(result.id)
+    await saveDispatcherPhoto(result.id)
     delete draft['Permanent password']
     renderDispatchers()
     return dialog.open
@@ -1482,28 +1540,58 @@ async function showDispatcherActivity() {
   card.className = 'dispatcher-activity-card'
   card.classList.toggle('light', light())
   const title = document.createElement('h2')
-  title.textContent = 'Dispatcher account activity'
+  title.textContent = 'Activity'
+  card.classList.add('dispatcher-profile-activity')
   const subject = document.createElement('p')
   subject.textContent = dispatcher.name + ' · ' + dispatcher.id
   const entries = document.createElement('ul')
   entries.setAttribute('aria-live', 'polite')
   const close = document.createElement('button')
   close.type = 'button'
-  close.textContent = 'Close'
+  close.textContent = '×'
+  close.setAttribute('aria-label', 'Close activity')
   close.onclick = () => dialog.close()
-  card.append(title, subject, entries, close)
+  const heading = document.createElement('header')
+  heading.append(title, close)
+  card.append(heading, subject, entries)
   dialog.replaceChildren(card)
+  if (opener?.matches('.dispatcher-record')) wrapDispatcherPanelAction()
   try {
     const response = await adminRequest('/dispatchers/' + encodeURIComponent(dispatcher.id) + '/activity')
     if (!response.ok) throw new Error('Activity request failed')
     const events = await response.json()
     if (!dialog.open || stamp !== overlayRevision) return
-    for (const event of events) {
+    const now = Date.now()
+    const manilaDate = new Intl.DateTimeFormat('en-PH', {
+      dateStyle: 'short', timeZone: 'Asia/Manila'
+    })
+    const today = manilaDate.format(now)
+    const recentEvents = events.filter(event => {
+      const recordedAt = Date.parse(event.created_at)
+      return recordedAt <= now && manilaDate.format(recordedAt) === today
+    })
+    for (const event of recentEvents) {
       const entry = document.createElement('li')
-      entry.textContent = `${event.action} · ${event.admin_name} · ${new Date(event.created_at).toLocaleString()}`
+      const icon = document.createElement('span')
+      icon.className = 'dispatcher-timeline-icon'
+      icon.setAttribute('aria-hidden', 'true')
+      const picture = document.createElement('img')
+      picture.alt = ''
+      const action = event.action.split(' · Reason: ')[0]
+      const symbol = /flag/i.test(action) ? 'flag' : /access|suspend|password/i.test(action) ? 'lock' : 'pencil-simple'
+      icon.dataset.symbol = symbol
+      picture.src = 'https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/' + symbol + '-fill.svg'
+      icon.append(picture)
+      const content = document.createElement('div')
+      const actor = document.createElement('strong')
+      actor.textContent = event.admin_name || 'System'
+      const timestamp = document.createElement('time')
+      timestamp.textContent = new Date(event.created_at).toLocaleString('en-PH', { timeZone: 'Asia/Manila' })
+      content.append(actor, ' · ' + event.action, timestamp)
+      entry.append(icon, content)
       entries.append(entry)
     }
-    if (!events.length) entries.textContent = 'No account activity recorded yet.'
+    if (!recentEvents.length) entries.textContent = 'No activity today.'
   } catch {
     if (dialog.open && stamp === overlayRevision) entries.textContent = 'Could not load activity. Close and try again.'
   }
@@ -1539,7 +1627,7 @@ async function updateDispatcher(payload) {
     Object.assign(dispatcher, result)
     const directoryRecord = dispatchers.find(row => row.id === dispatcher.id)
     if (directoryRecord) Object.assign(directoryRecord, result)
-    if (payload.operation === 'edit' && stamp === overlayRevision) saveDispatcherPhoto(dispatcher.id)
+    if (payload.operation === 'edit' && stamp === overlayRevision) await saveDispatcherPhoto(dispatcher.id)
     delete draft['New permanent password']
     renderDispatchers()
     return dialog.open && stamp === overlayRevision
@@ -1812,21 +1900,22 @@ async function loadResidentDirectory(panel) {
 }
 
 function renderDirectoryPager(footer, page, pages, ariaLabel, goToPage) {
-  footer?.replaceChildren()
+  footer?.querySelector('.directory-pages')?.remove()
   if (!footer || pages < 2) return
   const nav = document.createElement('nav')
   nav.className = 'directory-pages'
   nav.setAttribute('aria-label', ariaLabel)
-  for (const [label, target, title] of [['‹', page - 1, 'Previous page'], [page + ' / ' + pages, page, 'Current page'], ['›', page + 1, 'Next page']]) {
+  for (const [label, target, title] of [['‹', page - 1, 'Previous page'], ...Array.from({ length: pages }, (_, index) => index + 1)
+      .map(target => [String(target), target, 'Page ' + target]), ['›', page + 1, 'Next page']]) {
     const button = document.createElement('button')
     button.type = 'button'
     button.textContent = label
     button.setAttribute('aria-label', title)
-    button.disabled = target < 1 || target > pages || target === page
+    button.disabled = target < 1 || target > pages
     if (target === page) button.setAttribute('aria-current', 'page')
     button.onclick = () => {
       goToPage(target)
-      footer.querySelector('button:not(:disabled)')?.focus()
+      footer.querySelector('[aria-current="page"]')?.focus()
     }
     nav.append(button)
   }
@@ -2245,24 +2334,8 @@ async function loadAdminRequests(panel) {
       for (const button of tabs?.children || []) button.setAttribute('aria-pressed', String(button.dataset.filter === active))
       list.replaceChildren()
       if (!matches.length) list.textContent = 'No matching reports.'
-      footer?.replaceChildren()
       const totalPages = Math.ceil(matches.length / 5)
-      if (footer && totalPages > 1) {
-        const nav = document.createElement('nav')
-        nav.className = 'directory-pages'
-        nav.setAttribute('aria-label', 'Request pages')
-        for (const [label, target, title] of [['‹', page - 1, 'Previous page'], [page + ' / ' + totalPages, page, 'Current page'], ['›', page + 1, 'Next page']]) {
-          const button = document.createElement('button')
-          button.type = 'button'
-          button.textContent = label
-          button.setAttribute('aria-label', title)
-          button.disabled = target < 1 || target > totalPages || target === page
-          if (target === page) button.setAttribute('aria-current', 'page')
-          button.onclick = () => { page = target; draw() }
-          nav.append(button)
-        }
-        footer.append(nav)
-      }
+      renderDirectoryPager(footer, page, totalPages, 'Request pages', next => { page = next; draw() })
       for (const report of matches.slice((page - 1) * 5, page * 5)) appendReport(report)
     }
     draw()
@@ -2497,32 +2570,10 @@ function renderDispatchers() {
     oldPages.hidden = true
     oldPages.style.display = 'none'
   }
-  footer?.querySelector('.directory-pages')?.remove()
-  if (footer && pageCount > 1) {
-    const pages = document.createElement('nav')
-    pages.className = 'directory-pages'
-    pages.setAttribute('aria-label', 'Dispatcher pages')
-    for (const [label, page, title] of [
-      ['‹', dispatcherPage - 1, 'Previous page'],
-      ...Array.from({ length: pageCount }, (_, i) => [String(i + 1), i + 1, 'Page ' + (i + 1)])
-        .filter(([, page]) => page === 1 || page === pageCount || Math.abs(page - dispatcherPage) <= 1),
-      ['›', dispatcherPage + 1, 'Next page']
-    ]) {
-      const button = document.createElement('button')
-      button.type = 'button'
-      button.textContent = label
-      button.setAttribute('aria-label', title)
-      button.disabled = page < 1 || page > pageCount
-      if (label === String(dispatcherPage)) button.setAttribute('aria-current', 'page')
-      button.onclick = () => {
-        dispatcherPage = page
-        renderDispatchers()
-        footer.querySelector('[aria-current="page"]')?.focus()
-      }
-      pages.append(button)
-    }
-    footer.append(pages)
-  }
+  renderDirectoryPager(footer, dispatcherPage, pageCount, 'Dispatcher pages', next => {
+    dispatcherPage = next
+    renderDispatchers()
+  })
   for (const p of paragraphs(panel)) {
     if (/^\d+ shown$/.test(p.textContent.trim())) p.textContent = records.length + ' shown'
   }
@@ -2551,16 +2602,104 @@ function renderDispatchers() {
     const nameCell = row.firstElementChild
     nameCell.replaceWith(identity)
     identity.append(dispatcherAvatar(person.id), nameCell)
-    const more=document.createElement('button')
-    more.className = 'directory-action-button'
-    more.textContent='⋯'
-    more.setAttribute('aria-label','Actions for '+person.name)
-    more.onclick=()=>{selectedDispatcher=person;draft={id:person.id,'Full name':person.name,'Official email':person.email};showDialog(light()?14690:17725,more)}
-    row.append(more);list.append(row)
+    row.tabIndex = 0
+    row.setAttribute('role', 'button')
+    row.setAttribute('aria-label', 'View profile for ' + person.name)
+    row.onclick = () => showDispatcherProfile(person, row)
+    list.append(row)
   }
   panel.append(list)
   alignDispatcherColumns()
 }
+function wrapDispatcherPanelAction() {
+  const panel = document.createElement('section')
+  panel.className = 'dispatcher-profile-panel dispatcher-profile-action-view'
+  const back = document.createElement('button')
+  back.type = 'button'
+  back.setAttribute('aria-label', 'Back to profile')
+  back.innerHTML = '<img alt="" src="https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/bold/arrow-left-bold.svg">'
+  back.className = 'dispatcher-profile-back'
+  back.onclick = () => showDispatcherProfile(selectedDispatcher, opener)
+  const content = document.createElement('div')
+  content.className = 'dispatcher-profile-action-content'
+  content.append(...dialog.children)
+  panel.append(back, content)
+  dialog.classList.remove('anchored-action-menu', 'viewport-filter-menu', 'centered-feedback', 'frame-feedback')
+  Object.assign(dialog.style, { width: '', height: '', inset: '', margin: '' })
+  dialog.replaceChildren(panel)
+  dialog.scrollTop = 0
+  back.focus()
+}
+
+function showDispatcherProfile(dispatcher, trigger) {
+  ++overlayRevision
+  overlayId = undefined
+  opener = trigger
+  selectedDispatcher = dispatcher
+  dispatcherManaging = true
+  draft = { id: dispatcher.id, 'Full name': dispatcher.name, 'Official email': dispatcher.email }
+  dialog.classList.remove('anchored-action-menu', 'viewport-filter-menu', 'centered-feedback', 'frame-feedback')
+  Object.assign(dialog.style, { width: '', height: '', inset: '', margin: '' })
+  const panel = document.createElement('section')
+  panel.className = 'dispatcher-profile-panel'
+  panel.innerHTML = `
+    <header><button type="button" aria-label="Back to Dispatcher Directory"><img alt="" src="https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/bold/arrow-left-bold.svg"></button><h2>Profile</h2></header>
+    <div class="dispatcher-profile-summary"><h3></h3><p></p><p></p><button type="button"><img alt="" src="https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/pencil-simple-fill.svg">Edit Profile</button></div>
+    <dl></dl>
+    <div class="dispatcher-profile-actions"></div>`
+  const summary = panel.querySelector('.dispatcher-profile-summary')
+  summary.prepend(dispatcherAvatar(dispatcher.id))
+  summary.querySelector('h3').textContent = dispatcher.name
+  const [email, id] = summary.querySelectorAll('p')
+  email.textContent = dispatcher.email || '—'
+  id.textContent = dispatcher.id
+  panel.querySelector('header button').onclick = () => dialog.close()
+  summary.querySelector('button').onclick = () => showDialog(light() ? 17076 : 17755, trigger)
+  const details = panel.querySelector('dl')
+  for (const [label, value] of [
+    ['Status', dispatcher.status],
+    ['Last active', dispatcher.last_seen_at ? new Date(dispatcher.last_seen_at).toLocaleString() : '—'],
+    ['Current load', dispatcher.current_load ?? '—'],
+    ...(dispatcher.flagged_at ? [['Review reason', dispatcher.review_reason || '—']] : [])
+  ]) {
+    const term = document.createElement('dt')
+    const description = document.createElement('dd')
+    term.textContent = label
+    description.textContent = value
+    if (label === 'Status') description.dataset.dispatcherStatus = value
+    details.append(term, description)
+  }
+  const actions = panel.querySelector('.dispatcher-profile-actions')
+  function addAction(label, handler, symbol, tone) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    const icon = document.createElement('img')
+    icon.alt = ''
+    icon.src = 'https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/' + symbol + '-fill.svg'
+    const text = document.createElement('span')
+    text.textContent = label
+    const chevron = document.createElement('span')
+    chevron.setAttribute('aria-hidden', 'true')
+    chevron.textContent = '›'
+    button.append(icon, text, chevron)
+    if (tone) button.dataset.tone = tone
+    button.onclick = handler
+    actions.append(button)
+  }
+  addAction('View Recent Logs', showDispatcherActivity, 'clock-counter-clockwise')
+  if (dispatcher.flagged_at) addAction('Unflag account', unflagDispatcher, 'flag', 'positive')
+  else addAction('Flag for review', () => showDialog(light() ? 16942 : 17887, trigger), 'flag', 'warning')
+  if (dispatcher.status === 'Suspended') {
+    addAction('Unsuspend account', () => showDialog(light() ? 16968 : 17913, trigger), 'lock-open', 'positive')
+  } else {
+    addAction('Suspend account', () => showDialog(light() ? 16955 : 17900, trigger), 'lock', 'danger')
+  }
+  dialog.replaceChildren(panel)
+  if (!dialog.open) dialog.showModal()
+  dialog.scrollTop = 0
+  panel.querySelector('header button').focus()
+}
+
 function alignDispatcherColumns() {
   const panel = desktop.querySelector('[data-name="Dispatcher directory"]')
   const list = panel?.querySelector('.directory-records')
@@ -2579,8 +2718,7 @@ function alignDispatcherColumns() {
   }
 
   for (const [heading, selector, property] of [
-    ['LAST ACTIVE', 'span:nth-child(5)', '--last-active-offset'],
-    ['ACTIONS', '.directory-action-button', '--actions-offset']
+    ['LAST ACTIVE', 'span:nth-child(5)', '--last-active-offset']
   ]) {
     const header = panel.querySelector(`[data-name="Column · ${heading}"]`)
     const cell = firstRow.querySelector(selector)

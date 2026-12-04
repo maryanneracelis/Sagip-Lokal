@@ -5,7 +5,7 @@ registerView(16942, String.raw`
           Flag account for review?
         </p>
         <p class="[word-break:break-word] font-['Google_Sans_Flex:Regular'] font-normal leading-[normal] not-italic relative shrink-0 text-[#7d736b] text-[14px] w-[292px]" data-node-id="3257:16945" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">
-          Reason required; action logged in Activity Log.
+          The dispatcher can still sign in while under review.
         </p>
         <div class="content-stretch flex flex-col gap-[6px] items-start overflow-clip relative shrink-0 w-[292px]" data-node-id="3257:16946" data-name="Reason for account action">
           <p class="[word-break:break-word] font-['Google_Sans_Flex:SemiBold'] font-semibold leading-[normal] not-italic relative shrink-0 text-[#292421] text-[13px] whitespace-nowrap" data-node-id="3257:16947" style="font-variation-settings:&quot;GRAD&quot; 0, &quot;ROND&quot; 0, &quot;wdth&quot; 100">
