@@ -2556,6 +2556,15 @@ function alignDispatcherColumns() {
   if (!firstRow) return
   const scale = desktop.getBoundingClientRect().width / desktop.offsetWidth
   if (!scale) return
+  const columns = ['DISPATCHER', 'ROLE', 'CURRENT LOAD', 'STATUS', 'LAST ACTIVE', 'ACTIONS']
+    .map(heading => panel.querySelector(`[data-name="Column · ${heading}"]`))
+  if (columns.every(Boolean)) {
+    const rowLeft = firstRow.getBoundingClientRect().left
+    const starts = columns.map(column => (column.getBoundingClientRect().left - rowLeft) / scale)
+    const tracks = starts.slice(1).map((left, index) => `${left - starts[index]}px`)
+    list.style.setProperty('--dispatcher-tracks', [...tracks, 'minmax(0, 1fr)'].join(' '))
+    list.style.setProperty('--dispatcher-row-inset', `${starts[0]}px`)
+  }
 
   for (const [heading, selector, property] of [
     ['LAST ACTIVE', 'span:nth-child(5)', '--last-active-offset'],

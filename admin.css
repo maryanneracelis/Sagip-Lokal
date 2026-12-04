@@ -2197,13 +2197,15 @@ button[role="switch"][aria-checked="false"] {
 }
 .dispatcher-record {
   display: grid;
-  grid-template-columns: 1.5fr repeat(5, 1fr);
+  grid-template-columns: var(--dispatcher-tracks, 1.5fr repeat(5, 1fr));
+  padding-inline-start: var(--dispatcher-row-inset, 0px);
   align-items: center;
   min-height: 64px;
   border-bottom: 1px solid #8884;
   white-space: pre-line;
   font-size: 15px;
 }
+.dispatcher-record > span { min-width: 0; overflow-wrap: anywhere; }
 .dispatcher-record > [data-dispatcher-status="Online"] { color: #6addaa; }
 .dispatcher-record > [data-dispatcher-status="Offline"] { color: #ff9fa7; }
 .dispatcher-record > [data-dispatcher-status="Suspended"] { color: #f4ce62; }
