@@ -712,8 +712,6 @@ function renderTanodDirectory() {
   const panel = desktop.querySelector('[data-name="Dispatcher directory"]')
   const heading = panel.querySelector('[data-name="Directory heading"]')
   heading.querySelector('[data-name="Directory title"] p').textContent = 'Tanod directory'
-  const available = tanodRoster.filter(row => row.status === 'Available').length
-  heading.querySelector('[data-name="Pill"] p').textContent = `${available} available / ${tanodRoster.length} total`
   const toolbar = panel.querySelector('[data-name="Directory filters"]')
   const searchHost = toolbar.querySelector('[data-name^="Search · "]')
   const tabs = toolbar.querySelector('[data-name="Dispatcher status tabs"]')
@@ -738,6 +736,12 @@ function renderTanodDirectory() {
   let selectedStatus = 'All'
   let page = 1
   function updateRows() {
+    const available = tanodRoster.filter(row => row.status === 'Available').length
+    heading.querySelector('[data-name="Pill"] p').textContent = `${available} available / ${tanodRoster.length} total`
+    for (const tab of tabs.children) {
+      const status = tab.dataset.status
+      tab.textContent = status + ' ' + tanodRoster.filter(row => status === 'All' || row.status === status).length
+    }
     const term = search.value.trim().toLowerCase()
     const matches = tanodRoster.filter(tanod =>
       (selectedStatus === 'All' || tanod.status === selectedStatus) && tanod.name.toLowerCase().includes(term))
@@ -746,7 +750,12 @@ function renderTanodDirectory() {
     body.replaceChildren()
     for (const tanod of matches.slice((page - 1) * directoryPageSize, page * directoryPageSize)) {
       const row = body.insertRow()
-      row.insertCell().textContent = tanod.name
+      row.className = 'tanod-profile-row'
+      const name = document.createElement('button')
+      name.type = 'button'
+      name.textContent = tanod.name
+      row.insertCell().append(name)
+      row.onclick = () => showTanodProfile(tanod, updateRows)
       row.insertCell().textContent = 'Brgy. Yakal'
       const status = row.insertCell()
       status.textContent = tanod.status
@@ -763,7 +772,7 @@ function renderTanodDirectory() {
     const button = document.createElement('button')
     button.type = 'button'
     button.className = 'dispatcher-flag-tab directory-filter'
-    button.textContent = status + ' ' + tanodRoster.filter(row => status === 'All' || row.status === status).length
+    button.dataset.status = status
     button.setAttribute('aria-pressed', String(status === selectedStatus))
     button.onclick = () => {
       selectedStatus = status
@@ -775,6 +784,53 @@ function renderTanodDirectory() {
   }
   search.addEventListener('input', () => { page = 1; updateRows() })
   updateRows()
+}
+
+function showTanodProfile(tanod, refreshRows) {
+  ++overlayRevision
+  overlayId = undefined
+  dialog.classList.remove('anchored-action-menu', 'viewport-filter-menu', 'centered-feedback', 'frame-feedback')
+  Object.assign(dialog.style, { width: '', height: '', inset: '', margin: '' })
+  const panel = document.createElement('section')
+  panel.className = 'dispatcher-profile-panel'
+  panel.innerHTML = `
+    <header><button type="button" aria-label="Back to Tanod Directory"><img alt="" src="https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/bold/arrow-left-bold.svg"></button><h2>Profile</h2></header>
+    <div class="dispatcher-profile-summary"><h3></h3><p>Brgy. Yakal</p></div>
+    <form class="tanod-profile-form">
+      <label>Full name<input name="name" required maxlength="160"></label>
+      <label>Duty status<select name="status"><option>Available</option><option>On-Patrol</option><option>Off-Duty</option></select></label>
+      <button type="submit">Save changes</button>
+      <p role="status"></p>
+    </form>`
+  const summary = panel.querySelector('.dispatcher-profile-summary')
+  summary.prepend(dispatcherAvatar())
+  const heading = summary.querySelector('h3')
+  heading.textContent = tanod.name
+  const back = panel.querySelector('header button')
+  back.onclick = () => dialog.close()
+  const form = panel.querySelector('form')
+  const name = form.elements.namedItem('name')
+  const status = form.elements.namedItem('status')
+  name.value = tanod.name
+  status.value = tanod.status
+  name.addEventListener('input', () => name.setCustomValidity(''))
+  form.addEventListener('submit', event => {
+    event.preventDefault()
+    const value = name.value.trim()
+    if (!value) {
+      name.setCustomValidity('Enter a name.')
+      name.reportValidity()
+      return
+    }
+    tanod.name = heading.textContent = value
+    tanod.status = status.value
+    refreshRows()
+    form.querySelector('[role="status"]').textContent = 'Changes saved for this session.'
+  })
+  dialog.replaceChildren(panel)
+  if (!dialog.open) dialog.showModal()
+  dialog.scrollTop = 0
+  back.focus()
 }
 
 function readNotificationInbox() {

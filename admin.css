@@ -2377,6 +2377,21 @@ button[role="switch"][aria-checked="false"] {
 .dispatcher-profile-actions [data-tone="positive"] { color: var(--profile-positive); }
 .dispatcher-profile-actions [data-tone="warning"] { color: var(--profile-warning); }
 .dispatcher-profile-actions [data-tone="danger"] { color: var(--profile-danger); }
+.tanod-profile-row { cursor: pointer; }
+.tanod-profile-row:hover, .tanod-profile-row:focus-within { background: rgb(128 128 128 / 14%); }
+.tanod-profile-form { display: grid; gap: 14px; font-size: 20px; }
+.tanod-profile-form label { display: grid; gap: 6px; }
+.tanod-profile-form :is(input, select, button) {
+  min-height: 52px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid #8886;
+  border-radius: 10px;
+  background: var(--profile-card);
+  color: inherit;
+  font: inherit;
+}
+.tanod-profile-form button { background: #c31a26; color: white; }
 .dispatcher-profile-back {
   align-self: flex-start;
   margin-bottom: 18px;
