@@ -2456,6 +2456,8 @@ async function showRequestDetails(reference) {
 function renderDispatchers() {
   const panel = desktop.querySelector('[data-name="Dispatcher directory"]')
   if (!panel) return
+  const idHeading = panel.querySelector('[data-name="Column · ROLE"] p')
+  if (idHeading) idHeading.textContent = 'DISPATCH ID'
   panel.querySelector('.directory-records')?.remove()
   const term = desktop.querySelector('input[type=search]')?.value.trim().toLowerCase() || ''
   const filters = {
@@ -2540,7 +2542,7 @@ function renderDispatchers() {
     const load = Number.isInteger(person.current_load)
       ? person.current_load + (person.current_load === 1 ? ' request' : ' requests')
       : '—'
-    for (const value of [person.name+'\n'+person.email,person.role,load,person.status+(person.flagged_at?' · Flagged':''),lastActive]) {
+    for (const value of [person.name+'\n'+person.email,person.id,load,person.status+(person.flagged_at?' · Flagged':''),lastActive]) {
       const cell = document.createElement('span');cell.textContent=value;row.append(cell)
     }
     row.children[3].dataset.dispatcherStatus = person.status
