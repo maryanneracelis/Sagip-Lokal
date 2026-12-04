@@ -760,6 +760,19 @@ button[role="switch"][aria-checked="false"] { background: #b7b2ae }
 }
 .search-results { position:absolute;z-index:3;display:grid;padding:10px;gap:6px;border:1px solid #8886;border-radius:12px;background:#fff;color:#282424;box-shadow:0 6px 18px #0002 }
 .search-results[hidden] { display:none }
+#overlay[aria-busy="true"]::backdrop {
+  background: rgb(20 18 18 / 85%) url('assets/admin-loading.png') center / min(65vw, 320px) auto no-repeat;
+  backdrop-filter: blur(.65px);
+}
+#overlay[aria-busy="true"]::after {
+  position: fixed;
+  background-color: transparent;
+  background-image: none;
+  backdrop-filter: none;
+  pointer-events: none;
+}
+#overlay[aria-busy="true"] > * { opacity: 0; pointer-events: none; }
+.dispatcher-password-dialog > div:first-child { height: auto; }
 .search-results > * { padding:7px 10px;text-align:left }
 .search-results button { color:#c31a26 }
 .sidebar-profile > :is(span,button) { display:none }

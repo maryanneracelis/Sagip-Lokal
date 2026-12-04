@@ -7,6 +7,7 @@ const { Pool } = require("pg");
 const axios = require("axios");
 const crypto = require("crypto");
 const multer = require("multer");
+const path = require("node:path");
 
 const app = express();
 const PORT = 4000;
@@ -26,6 +27,14 @@ app.use(cors({
 
 // Read JSON request bodies.
 app.use(express.json({ strict: false }));
+
+// Serve the Admin frontend alongside its API so sign-in can use one origin.
+for (const file of ["index.html", "admin.js", "admin.css", "screens.js"]) {
+    app.get("/" + file, (req, res) => res.sendFile(path.join(__dirname, file)));
+}
+app.get("/", (req, res) => res.sendFile(path.join(__dirname, "index.html")));
+app.use("/assets", express.static(path.join(__dirname, "assets"), { dotfiles: "deny" }));
+app.use("/views", express.static(path.join(__dirname, "views"), { dotfiles: "deny" }));
 
 const adminCookie = "sagip_admin_session";
 const adminCookieOptions = {
@@ -162,19 +171,20 @@ app.get("/api/admin/activity", requireAdmin, async (req, res) => {
     try {
         const { rows: [schema] } = await pool.query(
             `SELECT to_regclass('public.resident_account_activity') IS NOT NULL AS has_resident_activity,
+                    to_regclass('public.dispatcher_account_activity') IS NOT NULL AS has_dispatcher_account_activity,
                     to_regclass('public.dispatcher_activity') IS NOT NULL
                     AND to_regclass('public.dispatchers') IS NOT NULL AS has_dispatcher_activity`
         );
         const { rows } = await pool.query(
             `SELECT activity.created_at, activity.admin_name, activity.action, activity.record, activity.source
              FROM (
-                 SELECT e.created_at, e.admin_name, e.action,
+                 ${schema.has_dispatcher_account_activity ? `SELECT e.created_at, e.admin_name, e.action,
                         concat_ws(' · ', a.full_name, a.login_id) AS record, e.id AS event_id,
                         'dispatcher' AS source
                  FROM public.dispatcher_account_activity e
                  JOIN public.staff_accounts a ON a.id = e.dispatcher_id
                  WHERE a.role = 'dispatcher'
-                 UNION ALL
+                 UNION ALL` : ""}
                  SELECT event.created_at, a.full_name, event.action, a.login_id, s.id, 'admin'
                  FROM public.staff_sessions s
                  JOIN public.staff_accounts a ON a.id = s.staff_account_id
@@ -637,8 +647,10 @@ async function sendOtpSms(mobileNumber, otp) {
 
 // Connect to the Sagip Lokal PostgreSQL database.
 const pool = new Pool({
-    connectionString: process.env.DATABASE_URL
+    connectionString: process.env.DATABASE_URL,
+    connectionTimeoutMillis: 8000
 });
+pool.on("error", error => logDatabaseError("Idle database connection failed:", error));
 
 function logDatabaseError(context, error) {
     console.error(context, {
@@ -751,7 +763,10 @@ app.get("/api/health", (req, res) => {
 // Check that PostgreSQL is reachable.
 app.get("/api/db-health", async (req, res) => {
     try {
-        const result = await pool.query("SELECT NOW() AS current_time");
+        const result = await pool.query({
+            text: "SELECT NOW() AS current_time",
+            query_timeout: 12000
+        });
 
         res.json({
             success: true,
@@ -1735,7 +1750,12 @@ app.use((err, req, res, next) => {
 });
 
 // Start the server.
-app.listen(PORT, () => {
+app.listen(PORT, error => {
+    if (error) {
+        console.error(`Admin API failed to listen on port ${PORT}: ${error.code || error.message}`);
+        process.exitCode = 1;
+        return;
+    }
     console.log(`Sagip Lokal backend running at http://localhost:${PORT}`);
 });
 

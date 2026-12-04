@@ -101,10 +101,13 @@ async function signInAdmin() {
     passwordField.value = ''
     navigate(13943)
   } catch {
-    if (screenRevision === revision) showAuthMessage(desktop, 'Could not reach the login server. Check that the API is running.')
+    if (screenRevision === revision) showAuthMessage(desktop, connectionMessage())
   } finally {
     signingIn = false
   }
+}
+function connectionMessage() {
+  return navigator.onLine ? 'Cannot reach the server. Check that the backend is running and try again.' : 'No internet connection.'
 }
 function registerView(id, markup) { templates.set(Number(id), markup) }
 function loadView(id) {
@@ -303,6 +306,13 @@ async function render() {
     const profile = session?.ok ? await session.json().catch(() => null) : null
     if (stamp !== revision) return
     if (!session?.ok) {
+      if (session?.status !== 401 && adminProfile && current !== 13617 && views[current]) {
+        history.replaceState(null, '', '#' + views[current])
+        showAuthMessage(desktop, navigator.onLine
+          ? 'Could not verify your session. Try again when the server is back.'
+          : 'No internet connection.')
+        return
+      }
       history.replaceState(null, '', '#' + views[13617])
       await render()
       if (current === 13617) showAuthMessage(desktop, session?.status === 401
@@ -589,6 +599,7 @@ async function showDialog(id, trigger) {
   }
   if (stamp !== overlayRevision) return
   overlayId = id
+  dialog.classList.remove('dispatcher-password-dialog')
   const [width,height] = frameSizes[id]
   dialog.style.width = width + 'px'
   dialog.style.height = height + 'px'
@@ -675,13 +686,37 @@ function attachBehaviors(root) {
       host.closest('[data-name="Field · Mobile number"]')?.remove()
       continue
     }
-    if (field === 'Role') continue
+    if (field === 'Role') {
+      if (root === dialog && /^add-dispatcher-overlay/.test(views[overlayId])) host.closest('[data-name="Field · Role"]')?.remove()
+      else if (root === dialog && /edit-dispatcher/.test(views[overlayId])) host.textContent = 'Dispatcher'
+      continue
+    }
     const input = makeInput(host,/password/i.test(field)?'password':/email/i.test(field)?'email':'text',field)
     input.dataset.field = field
     input.required = field !== 'Mobile number'
     if (field === 'Review reason') input.maxLength = 300
     input.value = draft[field] || ''
-    input.oninput = () => { draft[field] = input.value }
+    if (!/password/i.test(field)) input.oninput = () => { draft[field] = input.value }
+    if (field === 'Permanent password') {
+      input.autocomplete = 'new-password'
+      input.minLength = 10
+      input.maxLength = 1024
+      const group = input.parentElement.closest('[data-name="Field · Permanent password"]')
+      const confirmation = group.cloneNode(true)
+      confirmation.removeAttribute('data-node-id')
+      confirmation.removeAttribute('data-name')
+      confirmation.querySelector('p').textContent = 'Confirm password'
+      const confirmInput = confirmation.querySelector('input')
+      confirmInput.value = ''
+      confirmInput.dataset.field = 'Confirm dispatcher password'
+      confirmInput.placeholder = 'Confirm password'
+      confirmInput.setAttribute('aria-label', 'Confirm password')
+      group.after(confirmation)
+      dialog.style.height = 'auto'
+      dialog.classList.add('dispatcher-password-dialog')
+      addPasswordReveal(input)
+      addPasswordReveal(confirmInput)
+    }
   }
   if (root === dialog) {
     const profile = root.querySelector('[data-name="Selected dispatcher profile"]')
@@ -707,7 +742,7 @@ function attachBehaviors(root) {
     for (const field of root.querySelectorAll('[data-name^="Profile field · "]')) {
       const prop = field.dataset.name.split(' · ')[1]
       const labels = paragraphs(field)
-      if (labels.length > 1) labels.at(-1).textContent = selectedDispatcher?.[prop] || ''
+      if (labels.length > 1) labels.at(-1).textContent = prop === 'role' ? 'Dispatcher' : selectedDispatcher?.[prop] || ''
     }
     for (const button of root.querySelectorAll('[data-name="Print button"],[data-name="Download PDF button"],[data-name="Download CSV button"]')) {
       button.onclick = event => {
@@ -840,6 +875,11 @@ setInterval(() => {
 
 async function createDispatcher() {
   if (creatingDispatcher) return false
+  const password = dialog.querySelector('input[data-field="Permanent password"]')?.value
+  if (password !== dialog.querySelector('input[data-field="Confirm dispatcher password"]')?.value) {
+    showAuthMessage(dialog, 'Passwords do not match.')
+    return false
+  }
   creatingDispatcher = true
   dialog.inert = true
   showAuthMessage(dialog, '')
@@ -850,7 +890,7 @@ async function createDispatcher() {
       body: JSON.stringify({
         name: draft['Full name'],
         email: draft['Official email'],
-        password: dialog.querySelector('input[data-field="Permanent password"]')?.value
+        password
       })
     })
     const result = await response.json().catch(() => ({}))
@@ -865,7 +905,7 @@ async function createDispatcher() {
     renderDispatchers()
     return dialog.open
   } catch {
-    showAuthMessage(dialog, 'Could not reach the server. Check the directory before trying again.')
+    showAuthMessage(dialog, connectionMessage() + ' Check the directory before retrying the save.')
     return false
   } finally {
     dialog.inert = false
@@ -1014,7 +1054,7 @@ async function updateDispatcher(payload) {
     renderDispatchers()
     return dialog.open && stamp === overlayRevision
   } catch {
-    if (dialog.open && stamp === overlayRevision) showAuthMessage(dialog, 'Could not reach the server.')
+    if (dialog.open && stamp === overlayRevision) showAuthMessage(dialog, connectionMessage())
     return false
   } finally {
     updatingDispatcher = false
@@ -1023,7 +1063,7 @@ async function updateDispatcher(payload) {
 }
 async function loadAdminActivity(panel) {
   const columns = panel.querySelector('[data-name="Activity columns"]')
-  const list = panel.querySelector('[data-name="Activity rows · auto layout"]')
+  const list = panel.querySelector('[data-name^="Activity rows · auto layout"]')
   if (!columns || !list) return
   const filters = panel.querySelector('[data-name="Activity filters"]')
   const search = filters?.querySelector('input[type="search"]')
@@ -1238,6 +1278,8 @@ async function loadResidentDirectory(panel) {
       }
       for (const button of tabs?.children || []) {
         button.setAttribute('aria-pressed', String(button.dataset.filter === active))
+        const label = button.dataset.filter
+        button.textContent = label + ' ' + residents.filter(filters[label]).length
       }
       for (const label of paragraphs(panel.querySelector('[data-name="Directory heading"]') || panel)) {
         if (/^\d+ shown$/.test(label.textContent.trim())) label.textContent = visible.length + ' shown'
