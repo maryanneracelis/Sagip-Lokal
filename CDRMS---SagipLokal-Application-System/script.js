@@ -2533,7 +2533,9 @@ async function renderAnalytics(period = chartPeriod) {
 
     chartPeriod = period;
     const request = ++chartRequest;
-
+    const periodSelect = document.getElementById("periodSelect");
+    if (periodSelect) periodSelect.value = period;
+    
     document.querySelectorAll(".period-btn").forEach(btn => {
         btn.classList.toggle("active", btn.dataset.period === period);
     });
@@ -2599,8 +2601,8 @@ async function renderAnalytics(period = chartPeriod) {
 // C. BUTTONS
 // --------------------------------------------------
 
-document.querySelectorAll(".period-btn").forEach(button => {
-    button.addEventListener("click", () => renderAnalytics(button.dataset.period));
+document.getElementById("periodSelect")?.addEventListener("change", event => {
+    renderAnalytics(event.target.value);
 });
 
 // co-member: call SagipCharts.refresh() whenever a new complaint arrives
