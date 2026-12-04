@@ -173,7 +173,9 @@ app.get("/api/admin/activity", requireAdmin, async (req, res) => {
             `SELECT to_regclass('public.resident_account_activity') IS NOT NULL AS has_resident_activity,
                     to_regclass('public.dispatcher_account_activity') IS NOT NULL AS has_dispatcher_account_activity,
                     to_regclass('public.dispatcher_activity') IS NOT NULL
-                    AND to_regclass('public.dispatchers') IS NOT NULL AS has_dispatcher_activity`
+                    AND to_regclass('public.dispatchers') IS NOT NULL AS has_dispatcher_activity,
+                    to_regclass('public.dispatcher_handovers') IS NOT NULL
+                    AND to_regclass('public.dispatchers') IS NOT NULL AS has_dispatcher_handovers`
         );
         const { rows } = await pool.query(
             `SELECT activity.created_at, activity.admin_name, activity.action, activity.record, activity.source
@@ -200,6 +202,16 @@ app.get("/api/admin/activity", requireAdmin, async (req, res) => {
                  SELECT d.created_at, p.name, d.action, p.dispatch_id, d.id, 'dispatcher-log'
                  FROM public.dispatcher_activity d
                  JOIN public.dispatchers p ON p.id = d.dispatcher_id` : ""}
+                 ${schema.has_dispatcher_handovers ? `UNION ALL
+                 SELECT h.created_at, p.name, 'Signed out', p.dispatch_id, h.id, 'dispatcher-log'
+                 FROM public.dispatcher_handovers h
+                 JOIN public.dispatchers p ON p.id = h.from_dispatcher
+                 ${schema.has_dispatcher_activity ? `WHERE NOT EXISTS (
+                     SELECT 1 FROM public.dispatcher_activity d
+                     WHERE d.dispatcher_id = h.from_dispatcher
+                       AND lower(d.action) LIKE '%signed out'
+                       AND d.created_at BETWEEN h.created_at AND h.created_at + interval '10 seconds'
+                 )` : ""}` : ""}
              ) activity
              ORDER BY activity.created_at DESC, activity.event_id DESC, activity.action
              LIMIT 100`
@@ -454,6 +466,58 @@ app.get(["/api/admin/requests", "/api/admin/requests/:reference"], requireAdmin,
     } catch (error) {
         logDatabaseError("Admin requests failed:", error);
         res.status(503).json({ message: "Could not load requests." });
+    }
+});
+
+app.get("/api/admin/notifications", requireAdmin, async (req, res) => {
+    const preferences = req.adminAccount.notification_preferences || {};
+    try {
+        const { rows: [schema] } = await pool.query(
+            `SELECT to_regclass('public.dispatcher_activity') IS NOT NULL
+                AND to_regclass('public.dispatchers') IS NOT NULL AS has_dispatcher_activity`
+        );
+        const { rows } = await pool.query(
+            `WITH yakal_reports AS (
+                SELECT id, reference, created_at, to_jsonb(reports)->>'urgency' AS urgency
+                FROM public.reports
+                WHERE to_jsonb(reports)->>'deleted_at' IS NULL
+                  AND lower(regexp_replace(trim(barangay), '^(brgy\\.?|barangay)[[:space:]]+', '', 'i')) = 'yakal'
+             ), presence_windows AS (
+                SELECT a.id, a.full_name,
+                       max(least(s.last_seen_at + interval '90 seconds', s.expires_at, s.revoked_at)) AS offline_at
+                FROM public.staff_accounts a
+                JOIN public.staff_sessions s ON s.staff_account_id = a.id
+                WHERE a.role = 'dispatcher' AND a.account_status = 'active' AND s.last_seen_at IS NOT NULL
+                GROUP BY a.id
+             ), events AS (
+                SELECT 'request:' || id AS id,
+                       'New request submitted · ' || reference AS message, created_at AS at
+                FROM yakal_reports WHERE $1
+                UNION ALL
+                SELECT 'history:' || h.id, 'Urgent request updated · ' || r.reference, h.created_at
+                FROM yakal_reports r JOIN public.report_status_history h ON h.report_id = r.id
+                WHERE $2 AND trim(r.urgency) ~* '^(urgent|critical|high|high priority|very urgent)$'
+                  AND lower(trim(h.status)) NOT IN ('submitted', 'received')
+                UNION ALL
+                SELECT 'offline:' || id || ':' || extract(epoch FROM offline_at),
+                       full_name || ' went offline', offline_at
+                FROM presence_windows WHERE $3 AND offline_at <= now()
+                ${schema.has_dispatcher_activity ? `UNION ALL
+                SELECT 'online:activity:' || d.id, p.name || ' signed in', d.created_at
+                FROM public.dispatcher_activity d
+                JOIN public.dispatchers p ON p.id = d.dispatcher_id
+                WHERE lower(trim(d.action)) = 'signed in'` : ""}
+             )
+             SELECT id, message, at FROM events
+             WHERE at >= now() - interval '7 days'
+             ORDER BY at DESC, id DESC LIMIT 50`,
+            ["New request submitted", "Urgent request update", "Dispatcher goes offline"]
+                .map(key => preferences["Notification · " + key] !== false)
+        );
+        res.json(rows);
+    } catch (error) {
+        logDatabaseError("Admin notifications failed:", error);
+        res.status(503).json({ message: "Could not load notifications." });
     }
 });
 

@@ -1,4 +1,6 @@
 const views = {
+  "20001": "tanods",
+  "20002": "tanods-light",
   "13076": "dispatchers",
   "13140": "requests",
   "13208": "activity-log",

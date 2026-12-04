@@ -3,6 +3,16 @@ const dialog = document.querySelector('#overlay')
 const templates = new Map()
 const loading = new Map()
 const sections = {'Dashboard':[13943,14429],'Dispatchers':[13076,14699],'Requests':[13140,14860],'Resident Accounts':[13543,14928],'Activity Log':[13208,14987],'Settings':[13349,15127]}
+const tanodViews = [20001, 20002]
+const directoryPageSize = 8
+sections.Tanods = tanodViews
+const tanodRoster = [
+  { name: 'Sample Tanod 1', status: 'Available' },
+  { name: 'Sample Tanod 2', status: 'Available' },
+  { name: 'Sample Tanod 3', status: 'Available' },
+  { name: 'Sample Tanod 4', status: 'On-Patrol' },
+  { name: 'Sample Tanod 5', status: 'Off-Duty' }
+]
 let current
 let revision = 0
 let overlayRevision = 0
@@ -14,8 +24,10 @@ const dispatchers = []
 let adminProfile
 const adminDisplayName = () => adminProfile?.name?.trim().split(/\s+/).slice(0, 2).join(' ') || ''
 let preferences = {}
+let savedPreferences = {}
 let savingPreferences = false
-let notificationSnapshots = null
+let pendingSettingsConfirmation
+let notificationFeed = null
 let checkingNotifications = false
 const filterValues = new Map()
 const light = () => views[current]?.includes('light')
@@ -58,17 +70,84 @@ function adminRequest(path, options) {
   )
 }
 
-function showAuthMessage(root, message) {
-  let alert = root.querySelector('.admin-auth-message')
-  if (!alert) {
-    alert = document.createElement('div')
-    alert.className = 'admin-auth-message'
-    alert.setAttribute('role', 'alert')
-    alert.style.cssText = 'position:absolute;bottom:16px;left:50%;transform:translateX(-50%);background:#31151a;color:white;padding:10px 16px;border-radius:8px;z-index:1000'
-    root.append(alert)
+function statusBanner(kind, title, detail, dismiss) {
+  const banner = document.createElement('div')
+  banner.className = 'admin-status-banner'
+  banner.dataset.kind = kind
+  const icon = document.createElement('img')
+  icon.alt = ''
+  const symbol = { success: 'check', error: 'x', info: 'info', alert: 'warning-circle' }[kind]
+  icon.src = 'https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/bold/' + symbol + '-bold.svg'
+  const strip = document.createElement('span')
+  strip.className = 'status-banner-icon'
+  strip.append(icon)
+  const copy = document.createElement('div')
+  const heading = document.createElement('strong')
+  heading.textContent = title
+  copy.append(heading)
+  if (detail) {
+    const description = document.createElement('p')
+    description.textContent = detail
+    copy.append(description)
   }
-  alert.textContent = message
-  alert.hidden = !message
+  const close = document.createElement('button')
+  close.type = 'button'
+  close.setAttribute('aria-label', 'Dismiss message')
+  close.textContent = '×'
+  const timer = setTimeout(hide, 5000)
+  function hide() {
+    clearTimeout(timer)
+    if (!banner.isConnected || banner.classList.contains('is-dismissing')) return
+    banner.classList.add('is-dismissing')
+    setTimeout(() => {
+      if (!banner.isConnected) return
+      if (dismiss) dismiss()
+      else banner.remove()
+    }, 220)
+  }
+  close.onclick = hide
+  banner.append(strip, copy, close)
+  return banner
+}
+
+function showAuthMessage(root, message) {
+  root.querySelector('.admin-auth-message')?.remove()
+  if (!message) return
+  const alert = statusBanner('error', message)
+  alert.classList.add('admin-auth-message')
+  alert.setAttribute('role', 'alert')
+  root.append(alert)
+}
+
+function showStatusDialog(kind, title, detail) {
+  dialog.classList.remove('centered-feedback', 'frame-feedback', 'viewport-filter-menu', 'anchored-action-menu')
+  Object.assign(dialog.style, { width: '420px', height: 'auto', inset: '', margin: '' })
+  if (kind === 'success') {
+    const card = document.createElement('div')
+    card.className = 'dispatcher-activity-card admin-success-card'
+    card.setAttribute('role', 'status')
+    const heading = document.createElement('h2')
+    heading.textContent = title
+    card.append(heading)
+    if (detail) {
+      const description = document.createElement('p')
+      description.textContent = detail
+      card.append(description)
+    }
+    const done = document.createElement('button')
+    done.type = 'button'
+    done.textContent = 'Done'
+    done.onclick = () => dialog.close()
+    card.append(done)
+    styleConfirmation(card, 'success')
+    dialog.replaceChildren(card)
+    done.focus()
+    return
+  }
+  const banner = statusBanner(kind, title, detail, () => dialog.close())
+  banner.setAttribute('role', 'status')
+  dialog.replaceChildren(banner)
+  banner.querySelector('button').focus()
 }
 
 async function signInAdmin() {
@@ -111,6 +190,7 @@ function connectionMessage() {
 }
 function registerView(id, markup) { templates.set(Number(id), markup) }
 function loadView(id) {
+  if (tanodViews.includes(id)) return loadView(sections.Dispatchers[tanodViews.indexOf(id)])
   if (templates.has(id)) return Promise.resolve()
   if (!loading.has(id)) loading.set(id, withLoading(dialog.open ? dialog : desktop, () => new Promise((resolve,reject)=>{
     const script = document.createElement('script')
@@ -139,8 +219,12 @@ function resize() {
   desktop.style.transform = 'scale(' + scale + ')'
   desktop.style.marginLeft = Math.max(0, (width - frameWidth * scale) / 2) + 'px'
   desktop.style.marginTop = Math.max(0, (height - frameHeight * scale) / 2) + 'px'
-  dialog.style.zoom = Math.min(width / 1440, height / 1024)
+  const dialogScale = Math.min(width / 1440, height / 1024)
+  dialog.style.zoom = dialogScale
+  dialog.style.setProperty('--dialog-center-x', width / (2 * dialogScale) + 'px')
+  dialog.style.setProperty('--dialog-center-y', height / (2 * dialogScale) + 'px')
   alignDispatcherColumns()
+  document.querySelector('#admin-notification-panel:popover-open')?.dispatchEvent(new Event('resizeanchor'))
   if (!dialog.open) return
   if (dialog.classList.contains('centered-feedback')) positionFeedbackDialog()
   else if (dialog.classList.contains('anchored-action-menu')) positionActionMenu()
@@ -181,7 +265,114 @@ function positionFeedbackDialog() {
   dialog.style.margin = '0'
   dialog.style.inset = `${top}px auto auto ${left}px`
 }
-function navigate(id) {
+function settingsChanged() {
+  return sections.Settings.includes(current) && [...desktop.querySelectorAll('[data-name^="Notification · "]')]
+    .some(({ dataset: { name } }) => (preferences[name] !== false) !== (savedPreferences[name] !== false))
+}
+
+async function saveAdminPreferences() {
+  if (savingPreferences) return false
+  savingPreferences = true
+  try {
+    const values = Object.fromEntries([...desktop.querySelectorAll('[data-name^="Notification · "]')]
+      .map(row => [row.dataset.name, preferences[row.dataset.name] !== false]))
+    const response = await adminRequest('/preferences', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(values)
+    })
+    if (!response.ok) throw new Error('Preferences unavailable')
+    savedPreferences = values
+    return true
+  } catch {
+    showAuthMessage(dialog.open ? dialog : desktop, 'Could not save notification preferences. Please try again.')
+    return false
+  } finally {
+    savingPreferences = false
+  }
+}
+
+function confirmSettingsExit() {
+  if (savingPreferences || pendingSettingsConfirmation) return false
+  if (!settingsChanged()) return true
+  overlayRevision++
+  dialog.classList.remove('anchored-action-menu', 'centered-feedback', 'frame-feedback', 'viewport-filter-menu')
+  Object.assign(dialog.style, { width: '500px', height: 'auto', inset: '', margin: '' })
+  const card = document.createElement('div')
+  card.className = 'dispatcher-activity-card settings-exit-card'
+  card.classList.toggle('light', light())
+  card.innerHTML = `
+    <button type="button" class="settings-exit-close" data-choice="cancel" aria-label="Cancel" autofocus>×</button>
+    <span class="settings-exit-icon" aria-hidden="true">
+      <img src="https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/warning-circle-fill.svg" alt="">
+    </span>
+    <h2>Save your changes?</h2>
+    <p>You have unsaved notification settings.</p>
+    <div class="settings-exit-actions">
+      <button type="button" data-choice="discard">Discard</button>
+      <button type="button" data-choice="save">Save changes</button>
+    </div>`
+  dialog.replaceChildren(card)
+  if (!dialog.open) dialog.showModal()
+  card.querySelector('[data-choice="cancel"]').focus()
+  return new Promise(resolve => {
+    pendingSettingsConfirmation = true
+    let proceed = false
+    dialog.addEventListener('close', () => {
+      pendingSettingsConfirmation = false
+      resolve(proceed)
+    }, { once: true })
+    card.onclick = async event => {
+      const choice = event.target.dataset.choice
+      if (!choice || savingPreferences) return
+      if (choice === 'save' && !await saveAdminPreferences()) return
+      if (!dialog.open || !card.isConnected) return
+      if (choice === 'discard') {
+        preferences = { ...savedPreferences }
+        for (const row of desktop.querySelectorAll('[data-name^="Notification · "]')) {
+          const button = row.querySelector('button')
+          if (!button) continue
+          const enabled = preferences[row.dataset.name] !== false
+          button.setAttribute('aria-checked', String(enabled))
+          button.querySelector('p').textContent = enabled ? 'ON' : 'OFF'
+        }
+      }
+      proceed = choice !== 'cancel'
+      dialog.close()
+    }
+  })
+}
+
+function styleConfirmation(card, tone = 'warning') {
+  card.classList.add('admin-confirmation-card')
+  card.classList.toggle('light', light())
+  const close = document.createElement('button')
+  close.type = 'button'
+  close.className = 'settings-exit-close'
+  close.setAttribute('aria-label', 'Cancel')
+  close.textContent = '×'
+  close.onclick = () => dialog.close()
+  const badge = document.createElement('span')
+  badge.className = 'settings-exit-icon'
+  tone = tone === false ? 'neutral' : tone === true ? 'warning' : tone
+  badge.classList.add(tone)
+  badge.setAttribute('aria-hidden', 'true')
+  const icon = document.createElement('img')
+  icon.alt = ''
+  const existingCheck = card.querySelector('[data-name="Success-check"]')
+  if (tone === 'success' && existingCheck) {
+    existingCheck.remove()
+    badge.innerHTML = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#197344" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m7.5 12 3 3 6-6"/></svg>'
+  } else {
+    const symbol = { warning: 'warning-circle', neutral: 'question', success: 'check-circle' }[tone]
+    icon.src = 'https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/' + symbol + '-fill.svg'
+    badge.append(icon)
+  }
+  card.prepend(close, badge)
+}
+
+async function navigate(id) {
+  if (id === current || !await confirmSettingsExit()) return
   if (!desktop.querySelector('[data-name="Dispatcher directory"]') || !/dispatcher/.test(views[id])) {
     dispatcherFilter = 'All'
     dispatcherPage = 1
@@ -322,9 +513,10 @@ async function render() {
     }
     adminProfile = profile
     preferences = { ...profile?.preferences }
+    savedPreferences = { ...preferences }
   } else {
     adminProfile = null
-    notificationSnapshots = null
+    notificationFeed = null
     document.querySelector('.admin-notification-feed')?.remove()
   }
   try {
@@ -338,9 +530,21 @@ async function render() {
   current = id
   desktop.classList.toggle('admin-scroll-light', light())
   dialog.classList.toggle('admin-scroll-light', light())
-  desktop.innerHTML = templates.get(id)
+  const tanodView = tanodViews.includes(id)
+  document.querySelector('#admin-notification-panel')?.remove()
+  desktop.innerHTML = templates.get(tanodView ? sections.Dispatchers[tanodViews.indexOf(id)] : id)
+  addTanodNavigation(tanodView)
+  if (tanodView) renderTanodDirectory()
   prepare(desktop)
   attachBehaviors(desktop)
+  const settingsCards = desktop.querySelector('[data-name="Profile and notifications"]')
+  if (settingsCards) {
+    const saveButton = [...desktop.querySelectorAll('button')].find(button => button.textContent.trim() === 'Save settings')
+    if (saveButton) {
+      saveButton.classList.add('settings-save-button')
+      settingsCards.append(saveButton)
+    }
+  }
   if (views[id].startsWith('admin-dashboard')) {
     const greeting = paragraphs(desktop.querySelector('[data-name="Page title"]') || desktop)
       .find(label => label.textContent.trim() === 'Good morning')
@@ -377,26 +581,120 @@ async function render() {
   if (hasDispatcherPresence()) {
     loadDispatchers(stamp)
   }
-  document.title = (desktop.firstElementChild.dataset.name || 'Admin') + ' | SagipLokal'
+  document.title = (tanodView ? 'Tanods' : desktop.firstElementChild.dataset.name || 'Admin') + ' | SagipLokal'
   addNotificationInbox()
   moveThemeToggleToSidebar()
-  if (adminProfile && !notificationSnapshots) pollAdminNotifications()
+  if (adminProfile) pollAdminNotifications()
+}
+
+function addTanodNavigation(selected) {
+  const dispatcher = desktop.querySelector('[data-name="Nav item · Dispatchers"]')
+  if (!dispatcher) return
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = 'tanod-nav block h-[44px] relative rounded-[12px] shrink-0 w-[50px]'
+  button.dataset.name = 'Nav item · Tanods'
+  button.setAttribute('aria-label', 'Tanods')
+  button.innerHTML = '<img class="tanod-nav-icon" src="https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/bold/police-car-bold.svg" alt="">'
+  if (selected) {
+    button.setAttribute('aria-current', 'page')
+    dispatcher.classList.remove('bg-[#c31a26]')
+    dispatcher.classList.add('tanod-nav-inactive')
+  }
+  dispatcher.after(button)
+}
+
+function renderTanodDirectory() {
+  const header = desktop.querySelector('[data-name="Page header"]')
+  header.querySelector('[data-name="Title"] p').textContent = 'Tanods'
+  header.querySelector('[data-name="Button"]')?.remove()
+  header.querySelector('[data-name^="Light mode toggle"]').dataset.destination = tanodViews[Number(!light())]
+
+  const panel = desktop.querySelector('[data-name="Dispatcher directory"]')
+  const heading = panel.querySelector('[data-name="Directory heading"]')
+  heading.querySelector('[data-name="Directory title"] p').textContent = 'Tanod directory'
+  const available = tanodRoster.filter(row => row.status === 'Available').length
+  heading.querySelector('[data-name="Pill"] p').textContent = `${available} available / ${tanodRoster.length} total`
+  const toolbar = panel.querySelector('[data-name="Directory filters"]')
+  const searchHost = toolbar.querySelector('[data-name^="Search · "]')
+  const tabs = toolbar.querySelector('[data-name="Dispatcher status tabs"]')
+  panel.dataset.name = 'Tanod directory'
+  panel.classList.add('tanod-directory')
+  panel.innerHTML = `
+    <div class="tanod-table-scroll">
+      <table>
+        <thead><tr><th scope="col">Tanod</th><th scope="col">Area</th><th scope="col">Duty status</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>`
+  panel.prepend(heading, toolbar)
+  const search = makeInput(searchHost, 'search', 'Search tanod name')
+  tabs.setAttribute('role', 'group')
+  tabs.setAttribute('aria-label', 'Duty status')
+  tabs.replaceChildren()
+  const body = panel.querySelector('tbody')
+  const footer = document.createElement('div')
+  footer.className = 'tanod-directory-footer'
+  panel.append(footer)
+  let selectedStatus = 'All'
+  let page = 1
+  function updateRows() {
+    const term = search.value.trim().toLowerCase()
+    const matches = tanodRoster.filter(tanod =>
+      (selectedStatus === 'All' || tanod.status === selectedStatus) && tanod.name.toLowerCase().includes(term))
+    const pages = Math.ceil(matches.length / directoryPageSize)
+    page = Math.min(page, Math.max(1, pages))
+    body.replaceChildren()
+    for (const tanod of matches.slice((page - 1) * directoryPageSize, page * directoryPageSize)) {
+      const row = body.insertRow()
+      row.insertCell().textContent = tanod.name
+      row.insertCell().textContent = 'Brgy. Yakal'
+      const status = row.insertCell()
+      status.textContent = tanod.status
+      status.dataset.status = tanod.status
+    }
+    if (!body.rows.length) {
+      const cell = body.insertRow().insertCell()
+      cell.colSpan = 3
+      cell.textContent = 'No tanods match these filters.'
+    }
+    renderDirectoryPager(footer, page, pages, 'Tanod pages', next => { page = next; updateRows() })
+  }
+  for (const status of ['All', 'Available', 'On-Patrol', 'Off-Duty']) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'dispatcher-flag-tab directory-filter'
+    button.textContent = status + ' ' + tanodRoster.filter(row => status === 'All' || row.status === status).length
+    button.setAttribute('aria-pressed', String(status === selectedStatus))
+    button.onclick = () => {
+      selectedStatus = status
+      page = 1
+      for (const tab of tabs.children) tab.setAttribute('aria-pressed', String(tab === button))
+      updateRows()
+    }
+    tabs.append(button)
+  }
+  search.addEventListener('input', () => { page = 1; updateRows() })
+  updateRows()
 }
 
 function readNotificationInbox() {
-  const key = 'sagip-admin-inbox:' + adminProfile.loginId
+  const key = 'sagip-admin-inbox-read:' + adminProfile.loginId
+  let readIds = []
   try {
-    const items = JSON.parse(localStorage.getItem(key) || '[]')
-    return { key, items: Array.isArray(items) ? items : [] }
-  } catch {
-    return { key, items: [] }
-  }
+    const stored = JSON.parse(localStorage.getItem(key) || '[]')
+    if (Array.isArray(stored)) readIds = stored
+  } catch {}
+  const read = new Set(readIds)
+  const events = notificationFeed?.loginId === adminProfile.loginId ? notificationFeed.events : []
+  return { key, readIds, items: events.map(item => ({ ...item, read: read.has(item.id) })) }
 }
 
 function updateNotificationBadge(items) {
   const button = desktop.querySelector('.admin-inbox-button')
   const unread = items.filter(item => !item.read).length
   if (!button) return
+  document.querySelector('#admin-notification-panel:popover-open')?.dispatchEvent(new Event('inboxchange'))
   button.classList.toggle('has-unread', unread > 0)
   button.setAttribute('aria-label', unread ? `Notifications (${unread} unread)` : 'Notifications')
 }
@@ -435,51 +733,109 @@ function addNotificationInbox() {
   else if (themeToggle) themeToggle.before(button)
   else actions.append(button)
   updateNotificationBadge(readNotificationInbox().items)
-  button.onclick = () => {
-    const { key, items } = readNotificationInbox()
-    ++overlayRevision
-    dialog.classList.remove('anchored-action-menu', 'centered-feedback', 'frame-feedback', 'viewport-filter-menu')
-    Object.assign(dialog.style, { width: '460px', height: 'auto', inset: '', margin: '' })
-    const card = document.createElement('div')
-    card.className = 'dispatcher-activity-card'
-    card.classList.toggle('light', light())
-    const title = document.createElement('h2')
-    title.textContent = 'Notifications'
-    const list = document.createElement('ul')
-    const date = new Intl.DateTimeFormat('en-PH', {
-      dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila'
-    })
-    for (const item of items) {
-      const entry = document.createElement('li')
-      entry.textContent = item.message + ' | ' + date.format(item.at)
-      list.append(entry)
+  const panel = document.createElement('section')
+  panel.id = 'admin-notification-panel'
+  panel.className = 'admin-notification-panel'
+  panel.classList.toggle('light', light())
+  panel.setAttribute('popover', 'auto')
+  panel.setAttribute('aria-labelledby', 'admin-notification-title')
+  panel.innerHTML = `<header><h2 id="admin-notification-title">Notifications</h2><button type="button" class="inbox-mark-read">Mark all as read</button></header>
+    <div class="inbox-tabs" role="group" aria-label="Filter notifications">
+      <button type="button" aria-pressed="true">All Notifications</button>
+      <button type="button" aria-pressed="false">Unread (0)</button>
+    </div>
+    <ul class="inbox-list"></ul>`
+  document.body.append(panel)
+  button.setAttribute('popovertarget', panel.id)
+
+  const [allTab, unreadTab] = panel.querySelector('.inbox-tabs').children
+  const markRead = panel.querySelector('.inbox-mark-read')
+  const list = panel.querySelector('.inbox-list')
+  const date = new Intl.DateTimeFormat('en-PH', {
+    dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila'
+  })
+  let unreadOnly = false
+  function markItemsRead(ids) {
+    const { key, readIds } = readNotificationInbox()
+    const marked = new Set([...ids, ...readIds])
+    try {
+      localStorage.setItem(key, JSON.stringify([...marked].slice(0, 500)))
+    } catch { return }
+    updateNotificationBadge(readNotificationInbox().items)
+  }
+  function refresh() {
+    const { items } = readNotificationInbox()
+    const unread = items.filter(item => !item.read)
+    unreadTab.textContent = 'Unread (' + unread.length + ')'
+    markRead.disabled = unread.length === 0
+    allTab.setAttribute('aria-pressed', String(!unreadOnly))
+    unreadTab.setAttribute('aria-pressed', String(unreadOnly))
+    const scrollTop = list.scrollTop
+    const focusedId = list.contains(document.activeElement) ? document.activeElement.dataset.notificationId : null
+    list.replaceChildren()
+    for (const item of unreadOnly ? unread : items) {
+      const row = document.createElement('li')
+      row.className = item.read ? '' : 'inbox-unread'
+      const entry = document.createElement('button')
+      entry.type = 'button'
+      entry.className = 'inbox-entry'
+      entry.dataset.notificationId = item.id
+      entry.onclick = () => {
+        if (!item.read) markItemsRead([item.id])
+        panel.hidePopover()
+        const section = /^(online|offline):/.test(item.id) ? sections.Dispatchers : sections.Requests
+        navigateWithLoading(section[Number(light())])
+      }
+      const icon = document.createElement('span')
+      icon.className = 'inbox-row-icon'
+      icon.setAttribute('aria-hidden', 'true')
+      const avatar = document.createElement('img')
+      avatar.src = 'https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/user-circle-fill.svg'
+      avatar.alt = ''
+      icon.append(avatar)
+      const message = document.createElement('span')
+      message.textContent = item.message
+      const timestamp = document.createElement('time')
+      const recordedAt = new Date(item.at)
+      if (!Number.isNaN(recordedAt.getTime())) {
+        timestamp.dateTime = recordedAt.toISOString()
+        timestamp.textContent = date.format(recordedAt)
+      }
+      entry.append(icon, message, timestamp)
+      row.append(entry)
+      list.append(row)
     }
-    if (!items.length) {
+    if (!list.children.length) {
       const empty = document.createElement('li')
-      empty.textContent = 'No notifications yet.'
+      empty.className = 'inbox-empty'
+      empty.textContent = unreadOnly ? 'No unread notifications.' : 'No notifications yet.'
       list.append(empty)
     }
-    const close = document.createElement('button')
-    close.type = 'button'
-    close.textContent = 'Close'
-    close.onclick = () => dialog.close()
-    card.append(title, list, close)
-    dialog.replaceChildren(card)
-    if (!dialog.open) dialog.showModal()
-    for (const item of items) item.read = true
-    try { localStorage.setItem(key, JSON.stringify(items)) } catch {}
-    updateNotificationBadge(items)
+    if (focusedId) {
+      const focusedEntry = [...list.querySelectorAll('button')].find(entry => entry.dataset.notificationId === focusedId)
+      ;(focusedEntry || unreadTab).focus({ preventScroll: true })
+    }
+    list.scrollTop = scrollTop
   }
+  function position() {
+    const bounds = button.getBoundingClientRect()
+    const { clientWidth, clientHeight } = document.documentElement
+    const panelWidth = Math.min(390, clientWidth - 24)
+    panel.style.top = bounds.bottom + 8 + 'px'
+    panel.style.right = Math.max(12, Math.min(clientWidth - bounds.right, clientWidth - panelWidth - 12)) + 'px'
+    panel.style.maxHeight = Math.max(0, Math.min(350, clientHeight - bounds.bottom - 20)) + 'px'
+  }
+  allTab.onclick = () => { unreadOnly = false; refresh() }
+  unreadTab.onclick = () => { unreadOnly = true; refresh() }
+  markRead.onclick = () => markItemsRead(readNotificationInbox().items.map(item => item.id))
+  panel.addEventListener('inboxchange', refresh)
+  panel.addEventListener('resizeanchor', position)
+  panel.addEventListener('beforetoggle', event => {
+    if (event.newState === 'open') { position(); refresh(); pollAdminNotifications() }
+  })
 }
 
-function showAdminNotification(message) {
-  if (adminProfile?.loginId) {
-    const { key, items } = readNotificationInbox()
-    items.unshift({ message, at: Date.now(), read: false })
-    items.length = Math.min(items.length, 50)
-    try { localStorage.setItem(key, JSON.stringify(items)) } catch {}
-    updateNotificationBadge(items)
-  }
+function showAdminNotification(notification) {
   let feed = document.querySelector('.admin-notification-feed')
   if (!feed) {
     feed = document.createElement('div')
@@ -487,11 +843,11 @@ function showAdminNotification(message) {
     feed.setAttribute('role', 'status')
     document.body.append(feed)
   }
-  const item = document.createElement('div')
-  item.textContent = message
+  const type = notification.id.split(':')[0]
+  const kind = type === 'online' ? 'success' : ['offline', 'history'].includes(type) ? 'alert' : 'info'
+  const item = statusBanner(kind, notification.message)
   feed.append(item)
   while (feed.childElementCount > 4) feed.firstElementChild.remove()
-  setTimeout(() => item.remove(), 12000)
 }
 
 async function pollAdminNotifications() {
@@ -499,49 +855,24 @@ async function pollAdminNotifications() {
   const loginId = adminProfile.loginId
   checkingNotifications = true
   try {
-    const snapshots = notificationSnapshots || {
-      loginId, reports: null, dispatchers: null
-    }
-    const current = snapshots.loginId === loginId
-      ? snapshots : { loginId, reports: null, dispatchers: null }
-    const read = async resource => {
-      const response = await fetch(adminApi + resource, {
-        credentials: 'include', signal: AbortSignal.timeout(10000)
-      })
-      if (!response.ok) throw new Error('Feed unavailable')
-      return response.json()
-    }
-    const [reports, dispatchers] = await Promise.allSettled([read('/requests'), read('/dispatchers')])
-    if (adminProfile?.loginId !== loginId) return
-    const notify = (key, message) => {
-      if (preferences['Notification · ' + key] !== false) showAdminNotification(message)
-    }
-    if (reports.status === 'fulfilled') {
-      const next = new Map(reports.value.map(report => [report.reference, report]))
-      if (current.reports) {
-        for (const [reference, report] of next) {
-          const previous = current.reports.get(reference)
-          if (!previous) notify('New request submitted', 'New request submitted · ' + reference)
-          else if (/^(urgent|critical|high|high priority|very urgent)$/i.test(report.urgency?.trim() || '')
-              && ['status', 'urgency', 'assignee'].some(key => report[key] !== previous[key])) {
-            notify('Urgent request update', 'Urgent request updated · ' + reference)
-          }
-        }
+    const response = await fetch(adminApi + '/notifications', {
+      credentials: 'include', signal: AbortSignal.timeout(12000)
+    })
+    if (!response.ok) return
+    const events = await response.json()
+    if (adminProfile?.loginId !== loginId || !Array.isArray(events)) return
+    const previous = notificationFeed?.loginId === loginId ? notificationFeed : null
+    notificationFeed = { loginId, events }
+    const { items } = readNotificationInbox()
+    updateNotificationBadge(items)
+    if (previous) {
+      const known = new Set(previous.events.map(item => item.id))
+      for (const item of items.filter(item => !item.read && !known.has(item.id)).slice(0, 4).reverse()) {
+        showAdminNotification(item)
       }
-      current.reports = next
     }
-    if (dispatchers.status === 'fulfilled') {
-      const next = new Map(dispatchers.value.map(row => [row.id, row]))
-      if (current.dispatchers) {
-        for (const [id, row] of next) {
-          if (current.dispatchers.get(id)?.status === 'Online' && row.status === 'Offline') {
-            notify('Dispatcher goes offline', row.name + ' went offline')
-          }
-        }
-      }
-      current.dispatchers = next
-    }
-    notificationSnapshots = current
+  } catch {
+    // Keep the last successful feed during a temporary connection failure.
   } finally {
     checkingNotifications = false
   }
@@ -563,6 +894,7 @@ document.addEventListener('click', async event=>{
       return
     }
     if (el.dataset.nodeId === '3257:17426') {
+      if (!await confirmSettingsExit()) return
       const response = await adminRequest('/logout', { method: 'POST' }).catch(() => null)
       if (response?.ok) navigate(13617)
       else showAuthMessage(dialog, 'Could not sign out. Please try again.')
@@ -607,13 +939,55 @@ async function showDialog(id, trigger) {
   if(!dialog.open) dialog.showModal()
   prepare(dialog)
   attachBehaviors(dialog)
+  if (/^add-dispatcher-(?:overlay|step-2-login-details)/.test(views[id])) {
+    const step = views[id].includes('step-2') ? 2 : 1
+    dialog.style.width = '560px'
+    dialog.style.height = 'auto'
+    const card = dialog.firstElementChild
+    card.classList.add('dispatcher-setup-card')
+    card.classList.toggle('light', light())
+    const progress = document.createElement('div')
+    progress.className = 'dispatcher-setup-progress'
+    progress.innerHTML = `<span>Step ${step} of 2</span><progress aria-label="Account setup progress" value="${step}" max="2"></progress>`
+    card.prepend(progress)
+  }
   dialog.style.inset = ''
   dialog.style.margin = ''
   const anchoredMenu = actionMenuView.test(views[id]) && Boolean(opener?.isConnected)
   dialog.classList.toggle('anchored-action-menu', anchoredMenu)
   const feedback = /(?:added-confirmation|changes-saved|saved-feedback|copied-feedback|export-preview-feedback|password-updated|result-overlay|deactivated-confirmation)/.test(views[id])
+  if (feedback && !views[id].includes('added-confirmation')) {
+    const [title, detail] = paragraphs(dialog).map(p => p.textContent.trim())
+      .filter(text => text && !/^(?:view\b|done$|close$|ok$)/i.test(text))
+    if (title) {
+      if (views[id].includes('settings-saved')) {
+        dialog.classList.remove('centered-feedback', 'frame-feedback', 'viewport-filter-menu')
+        Object.assign(dialog.style, { width: '420px', height: 'auto' })
+        const banner = statusBanner('success', title, detail, () => dialog.close())
+        banner.setAttribute('role', 'status')
+        dialog.replaceChildren(banner)
+        banner.querySelector('button').focus()
+      } else showStatusDialog(views[id].includes('export-preview') ? 'info' : 'success', title, detail)
+      return
+    }
+  }
   dialog.classList.toggle('centered-feedback', feedback)
   dialog.classList.toggle('frame-feedback', feedback && width === 1440 && height === 1024)
+  if (views[id].includes('added-confirmation')) {
+    const card = dialog.firstElementChild?.firstElementChild
+    if (card) {
+      card.classList.add('admin-credentials-success')
+      dialog.replaceChildren(card)
+      dialog.classList.remove('centered-feedback', 'frame-feedback')
+      Object.assign(dialog.style, { width: '460px', height: 'auto' })
+      styleConfirmation(card, 'success')
+      return
+    }
+  }
+  if (/^(?:log-out|deactivate-resident-account|flag-account|suspend-account|restore-access)-confirmation-overlay/.test(views[id])) {
+    const card = dialog.firstElementChild?.firstElementChild
+    if (card) styleConfirmation(card, !views[id].startsWith('restore-access'))
+  }
   const anchoredFilter = !feedback && !anchoredMenu && opener?.isConnected
     && /filter|date-range|activity-date/.test(views[id])
   dialog.classList.toggle('viewport-filter-menu', Boolean(anchoredFilter))
@@ -672,6 +1046,7 @@ function attachBehaviors(root) {
       button.querySelector('p').textContent = enabled ? 'ON' : 'OFF'
     }
     button.setAttribute('role','switch')
+    button.classList.add('settings-notification-switch')
     button.setAttribute('aria-label',key.slice(15))
     display(preferences[key] !== false)
     button.onclick = () => {
@@ -705,12 +1080,28 @@ function attachBehaviors(root) {
       const confirmation = group.cloneNode(true)
       confirmation.removeAttribute('data-node-id')
       confirmation.removeAttribute('data-name')
+      confirmation.classList.remove('h-[64px]', 'overflow-clip')
       confirmation.querySelector('p').textContent = 'Confirm password'
       const confirmInput = confirmation.querySelector('input')
       confirmInput.value = ''
       confirmInput.dataset.field = 'Confirm dispatcher password'
       confirmInput.placeholder = 'Confirm password'
       confirmInput.setAttribute('aria-label', 'Confirm password')
+      const mismatch = document.createElement('p')
+      mismatch.id = 'dispatcher-password-mismatch'
+      mismatch.className = 'dispatcher-password-mismatch'
+      mismatch.setAttribute('role', 'alert')
+      mismatch.hidden = true
+      mismatch.textContent = 'Passwords do not match.'
+      confirmation.append(mismatch)
+      confirmInput.setAttribute('aria-describedby', mismatch.id)
+      for (const field of [input, confirmInput]) {
+        field.addEventListener('input', () => {
+          if (input.value !== confirmInput.value) return
+          mismatch.hidden = true
+          confirmInput.removeAttribute('aria-invalid')
+        })
+      }
       group.after(confirmation)
       dialog.style.height = 'auto'
       dialog.classList.add('dispatcher-password-dialog')
@@ -773,6 +1164,7 @@ function attachBehaviors(root) {
   const search = root.querySelector('input[type=search]')
   if (root === desktop && search?.closest('[data-name="Activity history"]')) return
   if (root === desktop && search?.closest('[data-name="All community reports"], [data-name="Resident account directory"]')) return
+  if (root === desktop && search?.closest('[data-name="Tanod directory"]')) return
   if (root === desktop && search && root.querySelector('[data-name="Dispatcher directory"]')) {
     search.placeholder = 'Search name, email, or Company ID'
     search.setAttribute('aria-label', search.placeholder)
@@ -871,13 +1263,16 @@ function renderDispatcherPresence() {
 
 setInterval(() => {
   if (!document.hidden && !dialog.open && hasDispatcherPresence()) loadDispatchers(revision, true)
-}, 15000)
+}, 5000)
 
 async function createDispatcher() {
   if (creatingDispatcher) return false
   const password = dialog.querySelector('input[data-field="Permanent password"]')?.value
-  if (password !== dialog.querySelector('input[data-field="Confirm dispatcher password"]')?.value) {
-    showAuthMessage(dialog, 'Passwords do not match.')
+  const confirmation = dialog.querySelector('input[data-field="Confirm dispatcher password"]')
+  if (password !== confirmation?.value) {
+    dialog.querySelector('#dispatcher-password-mismatch').hidden = false
+    confirmation.setAttribute('aria-invalid', 'true')
+    confirmation.focus()
     return false
   }
   creatingDispatcher = true
@@ -969,23 +1364,7 @@ async function handleFormAction(el, target) {
     if (!password.reportValidity() || !confirm.reportValidity()) return false
   }
   if ([15983,17648].includes(Number(target))) {
-    if (savingPreferences) return false
-    savingPreferences = true
-    try {
-      const values = Object.fromEntries([...desktop.querySelectorAll('[data-name^="Notification · "]')]
-        .map(row => [row.dataset.name, preferences[row.dataset.name] !== false]))
-      const response = await adminRequest('/preferences', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(values)
-      })
-      if (!response.ok) throw new Error('Preferences unavailable')
-    } catch {
-      showAuthMessage(desktop, 'Could not save notification preferences. Please try again.')
-      return false
-    } finally {
-      savingPreferences = false
-    }
+    if (!await saveAdminPreferences()) return false
   }
   if (/Copy.*(?:Company ID|password)/i.test(name) && draft.id) navigator.clipboard?.writeText(draft.id).catch(()=>{})
   return true
@@ -1102,6 +1481,9 @@ async function loadAdminActivity(panel) {
   }
   filters?.classList.toggle('activity-filters-light', light())
   list.classList.add('live-activity-rows')
+  const activityHeadings = paragraphs(columns)
+  activityHeadings[0].textContent = 'Date'
+  activityHeadings[4].textContent = 'Time recorded'
   const activityBody = document.createElement('div')
   activityBody.className = 'live-activity-body'
   list.replaceChildren(columns, activityBody)
@@ -1111,7 +1493,10 @@ async function loadAdminActivity(panel) {
   list.setAttribute('aria-label', 'Admin, dispatcher, and resident account activity')
   activityBody.textContent = 'Loading activity…'
   const date = new Intl.DateTimeFormat('en-PH', {
-    dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila'
+    dateStyle: 'medium', timeZone: 'Asia/Manila'
+  })
+  const recordedTime = new Intl.DateTimeFormat('en-PH', {
+    timeStyle: 'short', timeZone: 'Asia/Manila'
   })
   try {
     const response = await adminRequest('/activity')
@@ -1145,7 +1530,7 @@ async function loadAdminActivity(panel) {
               reportType: 'Account activity',
               totalLabel: 'Total events',
               statusOf: event => activityTypes[event.source],
-              columns: ['Time (PHT)', 'User', 'Activity', 'Change / Record', 'Result']
+              columns: ['Date (PHT)', 'User', 'Activity', 'Change / Record', 'Time recorded (PHT)']
             })
           } catch {
             if (panel.isConnected) showAuthMessage(desktop, 'Could not generate the activity report. Please try again.')
@@ -1170,7 +1555,7 @@ async function loadAdminActivity(panel) {
         event.admin_name,
         event.action,
         event.record,
-        'Recorded'
+        event.created_at ? recordedTime.format(new Date(event.created_at)) : '—'
       ]
     }
     function appendEvent(event) {
@@ -1238,7 +1623,9 @@ async function loadResidentDirectory(panel) {
       const query = search?.value.trim().toLowerCase() || ''
       const matches = residents.filter(row => filters[active](row)
         && [row.name, row.mobile_number].join(' ').toLowerCase().includes(query))
-      const visible = matches.slice((page - 1) * 5, page * 5)
+      const pages = Math.ceil(matches.length / directoryPageSize)
+      page = Math.min(page, Math.max(1, pages))
+      const visible = matches.slice((page - 1) * directoryPageSize, page * directoryPageSize)
       if (exportButton) {
         exportButton.setAttribute('aria-disabled', 'false')
         exportButton.onclick = async event => {
@@ -1305,28 +1692,34 @@ async function loadResidentDirectory(panel) {
         row.append(view)
         list.append(row)
       }
-      footer?.replaceChildren()
-      const pages = Math.ceil(matches.length / 5)
-      if (!footer || pages < 2) return
-      const nav = document.createElement('nav')
-      nav.className = 'directory-pages'
-      nav.setAttribute('aria-label', 'Resident account pages')
-      for (const [label, target, title] of [['‹', page - 1, 'Previous page'], [page + ' / ' + pages, page, 'Current page'], ['›', page + 1, 'Next page']]) {
-        const button = document.createElement('button')
-        button.type = 'button'
-        button.textContent = label
-        button.setAttribute('aria-label', title)
-        button.disabled = target < 1 || target > pages || target === page
-        if (target === page) button.setAttribute('aria-current', 'page')
-        button.onclick = () => { page = target; draw(); footer.querySelector('button:not(:disabled)')?.focus() }
-        nav.append(button)
-      }
-      footer.append(nav)
+      renderDirectoryPager(footer, page, pages, 'Resident account pages', next => { page = next; draw() })
     }
     draw()
   } catch {
     list.textContent = 'Could not load resident accounts. Reopen Resident Accounts to try again.'
   }
+}
+
+function renderDirectoryPager(footer, page, pages, ariaLabel, goToPage) {
+  footer?.replaceChildren()
+  if (!footer || pages < 2) return
+  const nav = document.createElement('nav')
+  nav.className = 'directory-pages'
+  nav.setAttribute('aria-label', ariaLabel)
+  for (const [label, target, title] of [['‹', page - 1, 'Previous page'], [page + ' / ' + pages, page, 'Current page'], ['›', page + 1, 'Next page']]) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.textContent = label
+    button.setAttribute('aria-label', title)
+    button.disabled = target < 1 || target > pages || target === page
+    if (target === page) button.setAttribute('aria-current', 'page')
+    button.onclick = () => {
+      goToPage(target)
+      footer.querySelector('button:not(:disabled)')?.focus()
+    }
+    nav.append(button)
+  }
+  footer.append(nav)
 }
 
 function showResidentActions(resident, formatDate, trigger, refreshRows) {
@@ -1409,6 +1802,7 @@ function confirmResidentReview(resident, refreshRows) {
   save.textContent = clearing ? 'Clear flag' : 'Flag account'
   actions.append(cancel, save)
   form.append(message, actions)
+  styleConfirmation(form, !clearing)
   form.onsubmit = async event => {
     event.preventDefault()
     if (save.disabled) return
@@ -1424,12 +1818,7 @@ function confirmResidentReview(resident, refreshRows) {
       Object.assign(resident, result)
       refreshRows()
       if (!dialog.open || stamp !== overlayRevision) return
-      title.textContent = clearing ? 'Flag cleared' : 'Account flagged'
-      form.querySelector('label')?.remove()
-      message.textContent = ''
-      save.remove()
-      cancel.textContent = 'Done'
-      cancel.focus()
+      showStatusDialog('success', clearing ? 'Flag cleared' : 'Account flagged', resident.name)
     } catch (error) {
       message.textContent = error.message
     } finally {
@@ -1477,10 +1866,7 @@ function confirmResidentAccess(resident, restoring, refreshRows) {
       resident.account_status = result.account_status
       refreshRows()
       if (!dialog.open || stamp !== overlayRevision) return
-      title.textContent = restoring ? 'Access restored' : 'Account deactivated'
-      message.textContent = resident.name
-      cancel.textContent = 'Done'
-      confirm.remove()
+      showStatusDialog('success', restoring ? 'Access restored' : 'Account deactivated', resident.name)
     } catch (error) {
       if (dialog.open && stamp === overlayRevision) message.textContent = error.message
     } finally {
@@ -1489,6 +1875,7 @@ function confirmResidentAccess(resident, restoring, refreshRows) {
   }
   actions.append(cancel, confirm)
   card.append(title, message, actions)
+  styleConfirmation(card, !restoring)
   dialog.replaceChildren(card)
 }
 
@@ -1969,7 +2356,7 @@ function renderDispatchers() {
   const matches = dispatchers.filter(row =>
     filters[dispatcherFilter](row)
     && [row.name, row.email, row.id].join(' ').toLowerCase().includes(term))
-  const pageSize = 5
+  const pageSize = directoryPageSize
   const pageCount = Math.ceil(matches.length / pageSize)
   dispatcherPage = Math.min(dispatcherPage, Math.max(1, pageCount))
   const start = (dispatcherPage - 1) * pageSize
@@ -2078,7 +2465,18 @@ function alignDispatcherColumns() {
     list.style.setProperty(property, `${offset}px`)
   }
 }
-addEventListener('hashchange',render)
+addEventListener('hashchange', () => {
+  if (!settingsChanged()) { render(); return }
+  const next = Number(Object.keys(views).find(key => views[key] === location.hash.slice(1)) || 13617)
+  if (next === current) return
+  history.replaceState(null, '', '#' + views[current])
+  navigate(next)
+})
+addEventListener('beforeunload', event => {
+  if (!settingsChanged()) return
+  event.preventDefault()
+  event.returnValue = ''
+})
 addEventListener('resize',resize)
 resize()
 render()
