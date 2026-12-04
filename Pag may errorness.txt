@@ -1,0 +1,37 @@
+SAGIPLOKAL TERMINAL GUIDE
+Windows PowerShell
+
+CHECK YOUR FOLDER AND BRANCH
+Get-Location
+git branch --show-current
+
+ADMIN (hanah)
+From the folder containing admin.js and server.js:
+npm.cmd install --no-save --no-package-lock dotenv express cors pg axios multer
+node server.js
+
+Check the API: http://localhost:4000/api/health
+Check Neon: http://localhost:4000/api/db-health
+
+DISPATCHER (mya)
+From the Dispatcher repo root:
+npm.cmd ci --prefix server
+node server/server.js
+
+If you are already inside the server folder:
+npm.cmd ci
+node server.js
+
+Open the Dispatcher app: http://localhost:3000/
+
+COMMON ERRORS
+- npm.ps1 cannot be loaded: use npm.cmd.
+- Cannot find module 'dotenv' on Admin: run the Admin install command.
+- Cannot find module 'bcryptjs' on Dispatcher: run the Dispatcher install command.
+- Cannot find ...server\server\server.js: run node server.js inside server.
+- localhost refused to connect: start the correct server and leave its terminal open.
+- API health works but database health fails: check the server terminal error
+  and confirm the local .env points to the intended Neon branch and database.
+- After changing .env or server code: stop with Ctrl+C and restart the server.
+
+
