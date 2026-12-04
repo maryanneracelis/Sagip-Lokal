@@ -1038,7 +1038,7 @@ async function showDialog(id, trigger) {
         button.classList.add('dispatcher-positive-action')
         delete button.dataset.nodeId
         button.onclick = async () => {
-          if (await updateDispatcher({ operation: 'clearFlag' })) dialog.close()
+          await unflagDispatcher()
         }
       }
     }
@@ -1143,7 +1143,7 @@ function attachBehaviors(root) {
     }
   }
   for (const host of root.querySelectorAll('[data-name^="Input · "]')) {
-    const field = root === dialog && dispatcherManaging && [16942,17887].includes(overlayId)
+    const field = root === dialog && host.closest('[data-name="Reason for account action"]')
       ? 'Review reason' : host.dataset.name.slice(8)
     if (field === 'Mobile number' && root === dialog && /edit-dispatcher/.test(views[overlayId])) {
       host.closest('[data-name="Field · Mobile number"]')?.remove()
@@ -1157,9 +1157,12 @@ function attachBehaviors(root) {
     const input = makeInput(host,/password/i.test(field)?'password':/email/i.test(field)?'email':'text',field)
     input.dataset.field = field
     input.required = field !== 'Mobile number'
-    if (field === 'Review reason') input.maxLength = 300
-    input.value = draft[field] || ''
-    if (!/password/i.test(field)) input.oninput = () => { draft[field] = input.value }
+    if (field === 'Review reason') {
+      input.maxLength = 300
+      input.addEventListener('input', () => input.setCustomValidity(''))
+    }
+    input.value = field === 'Review reason' ? '' : draft[field] || ''
+    if (field !== 'Review reason' && !/password/i.test(field)) input.oninput = () => { draft[field] = input.value }
     if (field === 'Permanent password') {
       input.autocomplete = 'new-password'
       input.minLength = 10
@@ -1208,7 +1211,7 @@ function attachBehaviors(root) {
       clear.type = 'button'
       clear.textContent = 'Clear flag'
       clear.onclick = async () => {
-        if (await updateDispatcher({ operation: 'clearFlag' })) dialog.close()
+        await unflagDispatcher()
       }
       review.append(details, clear)
       profile.append(review)
@@ -1438,12 +1441,12 @@ async function handleFormAction(el, target) {
     }
   }
   if ([16942,16955,16968,17887,17900,17913].includes(overlayId) && dispatcherManaging) {
-    const operation = {16988:'suspend',17933:'suspend',16995:'restore',17940:'restore'}[target]
-    if (operation) return updateDispatcher({ operation })
-    if ([16981,17926].includes(Number(target))) {
+    const operation = {16988:'suspend',17933:'suspend',16995:'restore',17940:'restore',16981:'flag',17926:'flag'}[target]
+    if (operation) {
       const reason = dialog.querySelector('input[data-field="Review reason"]')
+      reason?.setCustomValidity(reason.value.trim() ? '' : 'Enter a reason.')
       if (!reason?.reportValidity()) return false
-      return updateDispatcher({ operation: 'flag', reason: reason.value })
+      return updateDispatcher({ operation, reason: reason.value.trim() })
     }
   }
   if (current === 13639 && Number(target) === 13657) {
@@ -1503,6 +1506,13 @@ async function showDispatcherActivity() {
     if (!events.length) entries.textContent = 'No account activity recorded yet.'
   } catch {
     if (dialog.open && stamp === overlayRevision) entries.textContent = 'Could not load activity. Close and try again.'
+  }
+}
+
+async function unflagDispatcher() {
+  const name = selectedDispatcher?.name
+  if (await updateDispatcher({ operation: 'clearFlag' })) {
+    showStatusDialog('success', 'Account unflagged', name)
   }
 }
 

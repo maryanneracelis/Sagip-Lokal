@@ -325,7 +325,9 @@ app.patch("/api/admin/dispatchers/:id", requireAdmin, async (req, res) => {
         };
         await client.query(
             "INSERT INTO public.dispatcher_account_activity (dispatcher_id, action, admin_name) VALUES ($1, $2, $3)",
-            [staff_id, activityLabels[operation], req.adminName]
+            [staff_id, ['flag', 'suspend', 'restore'].includes(operation) && typeof reason === 'string' && reason.trim()
+                ? activityLabels[operation] + ' · Reason: ' + reason.trim().slice(0, 300)
+                : activityLabels[operation], req.adminName]
         );
         await client.query("COMMIT");
         res.json(profile);
