@@ -395,11 +395,15 @@ module.exports = function registerSettingsRoutes({
                 );
             }
 
-            const street = field(
-                body.streetNumber,
-                150,
-                "street address"
-            );
+            let street;
+            if (body.blockNumber !== undefined || body.lotNumber !== undefined) {
+                const block = field(body.blockNumber, 12, "Block Number");
+                const lot = field(body.lotNumber, 12, "Lot Number");
+                if (!/^\d+$/.test(block) || !/^\d+$/.test(lot)) fail(400, "Please enter a valid location.");
+                street = `Block ${block} Lot ${lot}`;
+            } else {
+                street = field(body.streetNumber, 150, "street address");
+            }
 
             const updated = await transaction(async db => {
 
@@ -1150,13 +1154,13 @@ module.exports = function registerSettingsRoutes({
     // =========================================
 
     const residentReports = `
-        SELECT r.id, r.reference, r.category, r.status, u.notify_report_status, u.notify_messages
+        SELECT r.id, r.reference, r.category, r.status, u.notify_report_status, u.notify_messages,
+            r.resident_archived_at, r.resident_removed_at, r.resident_conversation_archived_at,
+            r.resident_conversation_removed_at, r.resident_messages_hidden_through
         FROM public.reports r
         JOIN public.users u ON u.id = r.resident_id
         WHERE r.resident_id = $1 AND r.barangay = $2
             AND r.deleted_at IS NULL
-            AND r.resident_archived_at IS NULL
-            AND r.resident_removed_at IS NULL
     `;
 
     const notificationEvents = `
@@ -1164,7 +1168,7 @@ module.exports = function registerSettingsRoutes({
             r.id AS "reportId", r.reference, 'status' AS type
         FROM resident_reports r
         JOIN public.report_status_history h ON h.report_id = r.id
-        WHERE r.notify_report_status
+        WHERE r.notify_report_status AND r.resident_archived_at IS NULL AND r.resident_removed_at IS NULL
 
         UNION ALL
 
@@ -1174,6 +1178,8 @@ module.exports = function registerSettingsRoutes({
         FROM resident_reports r
         JOIN public.report_messages m ON m.report_id = r.id
         WHERE r.notify_messages AND m.sender_role = 'dispatch'
+            AND r.resident_conversation_archived_at IS NULL AND r.resident_conversation_removed_at IS NULL
+            AND (r.resident_messages_hidden_through IS NULL OR m.created_at > r.resident_messages_hidden_through)
     `;
 
     const notificationReads = `
@@ -1204,6 +1210,24 @@ module.exports = function registerSettingsRoutes({
         ok(res, { notifications: rows });
     }));
 
+    app.post("/api/notifications/read-all", ...auth, noStore, route(async (req, res) => {
+        const { items } = req.body || {};
+        if (!Array.isArray(items) || items.length > 10000 || items.some(item =>
+            !item || !["message", "status"].includes(item.type) ||
+            typeof item.id !== "string" || !/^(?:message-)?\d{1,20}$/.test(item.id))) {
+            throw new SettingsError(400, "Invalid notification selection.");
+        }
+        await pool.query(`
+            ${notificationScope}
+            INSERT INTO public.resident_notification_reads (user_id, notification_type, notification_id)
+            SELECT $1, n.type, n.id FROM notifications n
+            JOIN jsonb_to_recordset($3::jsonb) AS requested(type text, id text)
+                ON requested.type = n.type AND requested.id = n.id
+            ON CONFLICT DO NOTHING
+        `, [...residentScope(req), JSON.stringify(items)]);
+        ok(res);
+    }));
+
     app.get("/api/resident/unread", ...auth, noStore, route(async (req, res) => {
         const { rows: [status] } = await pool.query(`
             ${notificationScope}
@@ -1212,6 +1236,8 @@ module.exports = function registerSettingsRoutes({
                 FROM resident_reports r
                 JOIN public.report_messages m ON m.report_id = r.id
                 WHERE r.notify_messages AND m.sender_role = 'dispatch'
+                    AND r.resident_conversation_archived_at IS NULL AND r.resident_conversation_removed_at IS NULL
+                    AND (r.resident_messages_hidden_through IS NULL OR m.created_at > r.resident_messages_hidden_through)
                     AND NOT EXISTS (
                         SELECT 1 FROM public.report_message_reads mr
                         WHERE mr.user_id = $1 AND mr.message_id = m.id

@@ -10,6 +10,22 @@ const path = require("path");
 
 const { LOCATION_SETTINGS } = require("./config");
 const { createSmsDelivery } = require("./sms-delivery");
+const normalizeRegistrationMobile = require("./registration-mobile");
+const { validateBirthday } = require("./registration-birthday");
+const { version: registrationTermsVersion } = require("./registration-terms");
+const { startReportFollowupWorker } = require("./report-followup");
+const { registerPushDeviceRoutes, startResidentPush } = require("./resident-push");
+const { sendEmail } = require("./email-delivery");
+const registrationAgeMessage = "You must be at least 18 years old to create a SAGIP LOKAL account.";
+
+function requireRegistrationTerms(req, res, next) {
+    if (req.body?.termsVersion === registrationTermsVersion) return next();
+    return res.status(400).json({
+        success: false,
+        code: "TERMS_REQUIRED",
+        message: "Please accept the current Terms and Conditions before registering."
+    });
+}
 
 const REPORT_STATUSES = new Set([
     "Submitted", "Reviewed", "Dispatched", "On-Site", "Resolved",
@@ -64,7 +80,8 @@ const latestReportMessage = (residentOnly = true) => `
     LEFT JOIN public.report_attachments a
         ON a.id = m.attachment_id AND a.report_id = m.report_id
     WHERE m.report_id = r.id
-        ${residentOnly ? "AND m.sender_role IN ('resident', 'dispatch')" : ""}
+        ${residentOnly ? `AND m.sender_role IN ('resident', 'dispatch')
+            AND (r.resident_messages_hidden_through IS NULL OR m.created_at > r.resident_messages_hidden_through)` : ""}
     ORDER BY m.created_at DESC, m.id DESC
     LIMIT 1
 `;
@@ -77,7 +94,7 @@ const messageSeen = (id, role) => `
         ) OR EXISTS (
             SELECT 1 FROM public.report_message_reads mr
             JOIN public.users reader ON reader.id = mr.user_id
-            WHERE mr.message_id = ${id} AND reader.role IN ('dispatch', 'admin', 'system_admin')
+            WHERE mr.message_id = ${id} AND reader.role = 'dispatch'
         )
     ELSE
         EXISTS (
@@ -113,6 +130,7 @@ app.use(cors({
     methods: [
         "GET",
         "POST",
+        "PUT",
         "PATCH",
         "DELETE",
         "OPTIONS"
@@ -159,6 +177,18 @@ const localMockOtpCaptureRequested =
     process.env.DATABASE_URL ===
         process.env.SAGIP_TEST_DATABASE_URL;
 
+async function sendUniSms(mobileNumber, content, senderId = process.env.UNISMS_SENDER_ID) {
+    const response = await axios.post("https://unismsapi.com/api/sms", {
+        recipient: `+63${mobileNumber.slice(1)}`,
+        content,
+        sender_id: senderId
+    }, {
+        auth: { username: process.env.UNISMS_API_KEY, password: "" },
+        timeout: 10000
+    });
+    return response.data;
+}
+
 const smsDelivery = createSmsDelivery({
 
     mode: smsMode,
@@ -167,36 +197,10 @@ const smsDelivery = createSmsDelivery({
 
     captureMockOtp: localMockOtpCaptureRequested,
 
-    sendProvider: async (mobileNumber, otp) => {
-
-        const response = await axios.post(
-
-            "https://unismsapi.com/api/sms",
-
-            {
-                recipient: `+63${mobileNumber.slice(1)}`,
-
-                content:
-                    `Your Sagip Lokal verification code is ${otp}. ` +
-                    `It expires in 60 seconds. Do not share this code.`,
-
-                sender_id: process.env.UNISMS_SENDER_ID
-            },
-
-            {
-                auth: {
-                    username: process.env.UNISMS_API_KEY,
-                    password: ""
-                },
-
-                timeout: 10000
-            }
-
-        );
-
-        return response.data;
-
-    }
+    sendProvider: (mobileNumber, otp) => sendUniSms(
+        mobileNumber,
+        `Your Sagip Lokal verification code is ${otp}. It expires in 60 seconds. Do not share this code.`
+    )
 
 });
 
@@ -433,11 +437,7 @@ const otpRequestMobileRateLimit = rateLimit({
     max: 3,
 
     keyForRequest: req =>
-        `otp:mobile:${
-            /^09\d{9}$/.test(req.body?.mobileNumber || "")
-                ? req.body.mobileNumber
-                : "invalid"
-        }`,
+        `otp:mobile:${normalizeRegistrationMobile(req.body?.mobileNumber) ?? "invalid"}`,
 
     message:
         "Too many verification requests for this number. Please try again later."
@@ -468,11 +468,7 @@ const otpVerifyMobileRateLimit = rateLimit({
     max: 10,
 
     keyForRequest: req =>
-        `otp-verify:mobile:${
-            /^09\d{9}$/.test(req.body?.mobileNumber || "")
-                ? req.body.mobileNumber
-                : "invalid"
-        }`,
+        `otp-verify:mobile:${normalizeRegistrationMobile(req.body?.mobileNumber) ?? "invalid"}`,
 
     message:
         "Too many code verification attempts for this number. Please try again later."
@@ -950,6 +946,7 @@ app.post(
     otpRequestIpRateLimit,
 
     otpRequestMobileRateLimit,
+    requireRegistrationTerms,
 
     async (req, res) => {
 
@@ -957,12 +954,19 @@ app.post(
             firstName,
             lastName,
             birthday,
-            mobileNumber,
             barangay,
             phase,
             streetNumber
         } = req.body || {};
 
+        const mobileNumber = normalizeRegistrationMobile(req.body?.mobileNumber);
+
+        if (!mobileNumber) {
+            return res.status(400).json({
+                success: false,
+                message: "Please enter a valid mobile number."
+            });
+        }
 
         // =========================================
         // VALIDATE REGISTRATION INFORMATION
@@ -977,19 +981,12 @@ app.post(
             !lastName.trim() ||
             lastName.trim().length > 150 ||
 
-            typeof birthday !== "string" ||
-            !/^\d{4}-\d{2}-\d{2}$/.test(birthday) ||
-
-            typeof mobileNumber !== "string" ||
-            !/^09\d{9}$/.test(mobileNumber) ||
-
             typeof phase !== "string" ||
             !phase.trim() ||
             phase.trim().length > 100 ||
 
             typeof streetNumber !== "string" ||
-            !streetNumber.trim() ||
-            streetNumber.trim().length > 150 ||
+            !/^Block \d{1,12} Lot \d{1,12}$/.test(streetNumber.trim()) ||
 
             typeof barangay !== "string" ||
             barangay.trim().toLocaleLowerCase("en-PH") !==
@@ -1036,6 +1033,15 @@ app.post(
 
         }
 
+
+        const birthdayStatus = validateBirthday(birthday);
+        if (birthdayStatus !== "eligible") {
+            return res.status(400).json({
+                success: false,
+                ...(birthdayStatus === "underage" ? { code: "AGE_REQUIREMENT" } : {}),
+                message: birthdayStatus === "underage" ? registrationAgeMessage : "Please enter a valid birthdate."
+            });
+        }
 
         try {
 
@@ -1270,17 +1276,23 @@ app.post(
     otpVerifyIpRateLimit,
 
     otpVerifyMobileRateLimit,
+    requireRegistrationTerms,
 
     async (req, res) => {
 
         const {
-            mobileNumber,
             otp,
+            confirmOnly,
+            registrationProof,
             passcode,
             emailEnrollmentToken,
             language = "en"
         } = req.body || {};
 
+        const mobileNumber = normalizeRegistrationMobile(req.body?.mobileNumber);
+        const confirmation = confirmOnly === true;
+        const completing = !confirmation && typeof registrationProof === "string" &&
+            /^[A-Za-z0-9_-]{43}$/.test(registrationProof);
         if (language !== "en" && language !== "tl") {
             return res.status(400).json({
                 success: false,
@@ -1294,11 +1306,9 @@ app.post(
         // =========================================
 
         if (
-            typeof mobileNumber !== "string" ||
-            !/^09\d{9}$/.test(mobileNumber) ||
+            !mobileNumber ||
 
-            typeof otp !== "string" ||
-            !/^\d{5}$/.test(otp)
+            (!completing && (typeof otp !== "string" || !/^\d{5}$/.test(otp)))
         ) {
 
             return res.status(400).json({
@@ -1318,8 +1328,7 @@ app.post(
         // =========================================
 
         if (
-            typeof passcode !== "string" ||
-            !/^\d{5}$/.test(passcode)
+            !confirmation && (typeof passcode !== "string" || !/^\d{5}$/.test(passcode))
         ) {
 
             return res.status(400).json({
@@ -1339,11 +1348,11 @@ app.post(
         // =========================================
 
         const recoveryEmail =
-            getVerifiedRegistrationEmail(
+            !confirmation && getVerifiedRegistrationEmail(
                 emailEnrollmentToken
             );
 
-        if (!recoveryEmail) {
+        if (!confirmation && !recoveryEmail) {
 
             return res.status(400).json({
 
@@ -1377,7 +1386,7 @@ app.post(
 
                     first_name,
                     last_name,
-                    birthday,
+                    birthday::text AS birthday,
                     barangay,
                     phase,
                     street_number,
@@ -1416,6 +1425,15 @@ app.post(
 
             const pending = result.rows[0];
 
+            const birthdayStatus = validateBirthday(pending.birthday);
+            if (birthdayStatus !== "eligible") {
+                await client.query("ROLLBACK");
+                return res.status(400).json({
+                    success: false,
+                    ...(birthdayStatus === "underage" ? { code: "AGE_REQUIREMENT" } : {}),
+                    message: birthdayStatus === "underage" ? registrationAgeMessage : "Please enter a valid birthdate."
+                });
+            }
 
             // =========================================
             // VALIDATE REGISTRATION BARANGAY
@@ -1547,7 +1565,7 @@ app.post(
 
             const submittedHash = Buffer.from(
 
-                hashOtp(mobileNumber, otp),
+                hashOtp(mobileNumber, completing ? registrationProof + "." + registrationTermsVersion : otp),
 
                 "hex"
 
@@ -1611,6 +1629,18 @@ app.post(
 
             }
 
+            if (confirmation) {
+                const proof = crypto.randomBytes(32).toString("base64url");
+                await client.query(`
+                    UPDATE public.registration_otps
+                    SET otp_hash = $2, expires_at = NOW() + interval '15 minutes', attempts = 0
+                    WHERE mobile_number = $1
+                `, [mobileNumber, hashOtp(mobileNumber, proof + "." + registrationTermsVersion)]);
+                await client.query("COMMIT");
+                res.set("Cache-Control", "no-store");
+                return res.json({ success: true, registrationProof: proof });
+            }
+
 
             // =========================================
             // HASH RESIDENT PASSCODE
@@ -1641,7 +1671,9 @@ app.post(
                         is_recovery_email_verified,
                         phase,
                         street_number,
-                        settings_language
+                        settings_language,
+                        terms_version,
+                        terms_accepted_at
                     )
 
                  VALUES (
@@ -1658,7 +1690,9 @@ app.post(
                     TRUE,
                     $8,
                     $9,
-                    $10
+                    $10,
+                    $11,
+                    NOW()
 
                  )
 
@@ -1683,7 +1717,8 @@ app.post(
                     pending.phase,
 
                     pending.street_number,
-                    language
+                    language,
+                    registrationTermsVersion
 
                 ]
 
@@ -1849,7 +1884,8 @@ app.post(
 
                  WHERE mobile_number = $1
                     AND is_mobile_verified = TRUE
-                    AND account_status = 'active'
+                    AND (account_status = 'active'
+                         OR (role = 'resident' AND account_status = 'deactivated'))
 
                  LIMIT 1`,
 
@@ -1906,23 +1942,38 @@ app.post(
 
             );
 
-            await pool.query(
-
-                `INSERT INTO public.account_sessions
-                    (
-                        token_hash,
-                        user_id,
-                        expires_at
-                    )
-                 VALUES ($1, $2, $3)`,
-
-                [
-                    hashSessionToken(token),
-                    user.id,
-                    expiresAt
-                ]
-
+            // Lock the account row so admin access changes and session creation serialize.
+            const { rows: [account] } = await pool.query(
+                `WITH account AS (
+                    SELECT id, role, account_status
+                    FROM public.users
+                    WHERE id = $2 AND is_mobile_verified = TRUE AND passcode_hash = $4
+                    FOR UPDATE
+                ), created AS (
+                    INSERT INTO public.account_sessions (token_hash, user_id, expires_at)
+                    SELECT $1, id, $3 FROM account WHERE account_status = 'active'
+                    RETURNING user_id
+                )
+                SELECT account.role, account.account_status, created.user_id IS NOT NULL AS session_created
+                FROM account LEFT JOIN created ON created.user_id = account.id`,
+                [hashSessionToken(token), user.id, expiresAt, user.passcode_hash]
             );
+
+            if (account?.role === "resident" && account.account_status === "deactivated") {
+                res.set("Cache-Control", "no-store");
+                return res.status(403).json({
+                    success: false,
+                    code: "ACCOUNT_RESTRICTED",
+                    message: "Your account has been restricted by the barangay administrator. Please contact the Barangay Yakal office for assistance."
+                });
+            }
+
+            if (!account?.session_created) {
+                return res.status(401).json({
+                    success: false,
+                    message: "Invalid mobile number or passcode."
+                });
+            }
 
 
             // =========================================
@@ -1984,6 +2035,8 @@ app.post(
 // =========================================
 // CHECK AUTHENTICATED USER
 // =========================================
+
+registerPushDeviceRoutes(app, pool, requireAuth, requireResident);
 
 app.get("/api/auth/me", requireAuth, (req, res) => {
 
@@ -2104,7 +2157,8 @@ app.post(
             "Road and Infrastructure",
             "Water and Drainage",
             "Public Safety",
-            "Environmental Concern"
+            "Environmental Concern",
+            "Others"
         ]);
 
 
@@ -2186,8 +2240,6 @@ app.post(
             ["name", name, 150],
 
             ["contact", contact, 30],
-
-            ["followup", followup, 30],
 
             ["categoryOther", categoryOther, 150],
 
@@ -2312,6 +2364,26 @@ app.post(
             // GENERATE COMPLAINT REFERENCE
             // =========================================
 
+            const followupMethod = typeof followup === "string" ? followup.trim() : "";
+            if (!["SMS", "Email"].includes(followupMethod)) {
+                await client.query("ROLLBACK");
+                return res.status(400).json({ success: false, message: "Select SMS or Email for report follow-up." });
+            }
+            if (followupMethod === "Email") {
+                const { rows } = await client.query(
+                    `SELECT 1 FROM public.users
+                     WHERE id = $1 AND is_recovery_email_verified AND recovery_email IS NOT NULL`,
+                    [req.auth.userId]
+                );
+                if (!rows.length) {
+                    await client.query("ROLLBACK");
+                    return res.status(400).json({
+                        success: false,
+                        message: "Add and verify a recovery email before selecting Email follow-up."
+                    });
+                }
+            }
+
             const year = new Date().getFullYear();
 
             const reference =
@@ -2375,7 +2447,7 @@ app.post(
 
                     req.auth.mobileNumber,
 
-                    followup?.trim() || null,
+                    followupMethod,
 
                     category.trim(),
 
@@ -2543,14 +2615,17 @@ app.get("/api/reports", requireAuth, async (req, res) => {
 
         const isResident =
             req.auth.role === "resident";
+        const conversation = req.query.view === "conversation";
+        const visibility = conversation
+            ? "r.resident_conversation_archived_at IS NULL AND r.resident_conversation_removed_at IS NULL"
+            : "r.resident_archived_at IS NULL AND r.resident_removed_at IS NULL";
 
         const scope = isResident
 
             ? `WHERE r.resident_id = $1
                 AND r.barangay = $2
                 AND r.deleted_at IS NULL
-                AND r.resident_archived_at IS NULL
-                AND r.resident_removed_at IS NULL`
+                AND ${visibility}`
 
             : `WHERE r.barangay = $1
                 AND r.deleted_at IS NULL`;
@@ -2610,6 +2685,7 @@ app.get("/api/reports", requireAuth, async (req, res) => {
                     SELECT COUNT(*)::int
                     FROM public.report_messages m
                     WHERE m.report_id = r.id
+                    ${isResident ? "AND (r.resident_messages_hidden_through IS NULL OR m.created_at > r.resident_messages_hidden_through)" : ""}
 
                     AND (
                         CASE WHEN $${residentParam}::boolean
@@ -2689,7 +2765,7 @@ app.get("/api/reports", requireAuth, async (req, res) => {
                 lm."attachmentType",
                 lm."attachmentName"
 
-            ORDER BY r.created_at DESC
+            ORDER BY ${conversation ? "COALESCE(lm.timestamp, r.created_at)" : "r.created_at"} DESC, r.id DESC
 
         `, values);
 
@@ -2741,12 +2817,15 @@ app.get("/api/reports/:id", requireAuth, async (req, res) => {
 
         const isResident =
             req.auth.role === "resident";
+        const conversation = req.query.view === "conversation";
+        const visibility = conversation
+            ? "r.resident_conversation_archived_at IS NULL AND r.resident_conversation_removed_at IS NULL"
+            : "r.resident_archived_at IS NULL AND r.resident_removed_at IS NULL";
 
         const ownerScope = isResident
 
             ? `AND r.resident_id = $3
-            AND r.resident_archived_at IS NULL
-            AND r.resident_removed_at IS NULL`
+            AND ${visibility}`
 
             : "";
 
@@ -2799,6 +2878,8 @@ app.get("/api/reports/:id", requireAuth, async (req, res) => {
 
             LEFT JOIN public.report_attachments a
                 ON a.report_id = r.id
+                ${isResident && conversation ? "AND (r.resident_messages_hidden_through IS NULL OR a.created_at > r.resident_messages_hidden_through)" : ""}
+                ${isResident && !conversation ? "AND NOT EXISTS (SELECT 1 FROM public.report_messages m WHERE m.attachment_id = a.id)" : ""}
 
             WHERE r.id = $1
                 AND r.barangay = $2
@@ -2968,8 +3049,8 @@ app.get(
             const residentOnly = isResident
 
                 ? `AND r.resident_id = $3
-                AND r.resident_archived_at IS NULL
-                AND r.resident_removed_at IS NULL`
+                AND r.resident_conversation_archived_at IS NULL
+                AND r.resident_conversation_removed_at IS NULL`
 
                 : "";
 
@@ -3001,7 +3082,7 @@ app.get(
 
             }
 
-            await client.query(`
+            if (!isResident) await client.query(`
 
                 INSERT INTO public.report_message_reads
                     (
@@ -3051,7 +3132,8 @@ app.get(
 
                     m.created_at AS timestamp,
 
-                    ${messageSeen("m.id", "m.sender_role")} AS "isRead"
+                    ${messageSeen("m.id", "m.sender_role")} AS "isRead",
+                    EXISTS (SELECT 1 FROM public.report_message_deliveries d WHERE d.message_id = m.id) AS "isDelivered"
 
                 FROM public.report_messages m
 
@@ -3070,7 +3152,8 @@ app.get(
                     AND r.deleted_at IS NULL
 
                 ${residentOnly}
-                ${isResident ? "AND m.sender_role IN ('resident', 'dispatch')" : ""}
+                ${isResident ? `AND m.sender_role IN ('resident', 'dispatch')
+                    AND (r.resident_messages_hidden_through IS NULL OR m.created_at > r.resident_messages_hidden_through)` : ""}
 
                 ORDER BY m.created_at ASC, m.id ASC
 
@@ -3109,6 +3192,35 @@ app.get(
 
 );
 
+app.post("/api/reports/:id/messages/:receipt", requireAuth, requireResident, async (req, res) => {
+    const { id, receipt } = req.params;
+    const ids = req.body?.ids;
+    if (!["delivered", "seen"].includes(receipt) ||
+        !/^\d{1,18}$/.test(id) || !Array.isArray(ids) || ids.length > 100 ||
+        ids.some(value => typeof value !== "string" || !/^\d{1,18}$/.test(value))) {
+        return res.status(400).json({ success: false, message: "Invalid message selection." });
+    }
+
+    try {
+        const insert = receipt === "seen"
+            ? "INSERT INTO public.report_message_reads (message_id, user_id) SELECT m.id, r.resident_id"
+            : "INSERT INTO public.report_message_deliveries (message_id) SELECT m.id";
+        await pool.query(`
+            ${insert}
+            FROM public.report_messages m JOIN public.reports r ON r.id = m.report_id
+            WHERE r.id = $1 AND r.resident_id = $2 AND r.barangay = $3 AND r.deleted_at IS NULL
+                AND r.resident_conversation_archived_at IS NULL AND r.resident_conversation_removed_at IS NULL
+                AND (r.resident_messages_hidden_through IS NULL OR m.created_at > r.resident_messages_hidden_through)
+                AND m.sender_role = 'dispatch' AND m.id = ANY($4::bigint[])
+            ON CONFLICT DO NOTHING
+        `, [id, req.auth.userId, LOCATION_SETTINGS.barangay, ids]);
+        return res.status(204).end();
+    } catch (error) {
+        console.error("Acknowledge messages:", error.code || "database error");
+        return res.status(503).json({ success: false, message: "Unable to update message acknowledgments." });
+    }
+});
+
 
 // =========================================
 // SEND REPORT MESSAGE
@@ -3138,12 +3250,15 @@ app.post(
         }
 
         const message = typeof body.message === "string" ? body.message.trim() : "";
+        const requestId = body.requestId;
 
         const files = req.files || [];
 
         if (
             !Number.isInteger(reportId) ||
             reportId <= 0 ||
+            (requestId !== undefined && (typeof requestId !== "string" ||
+                !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(requestId))) ||
             (!message && files.length === 0) ||
             message.length > 2000
         ) {
@@ -3217,8 +3332,8 @@ app.post(
                     AND deleted_at IS NULL
 
                     AND resident_id = $3
-                    AND resident_archived_at IS NULL
-                    AND resident_removed_at IS NULL
+                    AND resident_conversation_archived_at IS NULL
+                    AND resident_conversation_removed_at IS NULL
 
                 FOR UPDATE
 
@@ -3235,6 +3350,18 @@ app.post(
                     message: "Report not found."
                 });
 
+            }
+
+            if (requestId) {
+                const { rows: [prior] } = await client.query(
+                    "SELECT messages FROM public.resident_message_submissions WHERE report_id = $1 AND request_id = $2",
+                    [reportId, requestId]
+                );
+                if (prior) {
+                    await client.query("COMMIT");
+                    transactionOpen = false;
+                    return res.status(201).json({ success: true, messages: prior.messages });
+                }
             }
 
             const savedMessages = [];
@@ -3380,6 +3507,12 @@ app.post(
 
             }
 
+            if (requestId) {
+                await client.query(
+                    "INSERT INTO public.resident_message_submissions (report_id, request_id, messages) VALUES ($1, $2, $3)",
+                    [reportId, requestId, JSON.stringify(savedMessages)]
+                );
+            }
             await client.query("COMMIT");
 
             transactionOpen = false;
@@ -3424,7 +3557,7 @@ app.post(
 
 const registerSettingsRoutes = require("./settings-routes");
 
-const { notifyResident } = registerSettingsRoutes({
+registerSettingsRoutes({
 
     app,
     pool,
@@ -3435,29 +3568,7 @@ const { notifyResident } = registerSettingsRoutes({
     verifyPasscode,
     smsDelivery,
     LOCATION_SETTINGS,
-    latestReportMessage,
-
-    sendUpdateSms: async (mobileNumber, message) => {
-
-        if (smsMode === "mock") return;
-
-        await axios.post(
-            "https://unismsapi.com/api/sms",
-            {
-                recipient: "+63" + mobileNumber.slice(1),
-                content: message,
-                sender_id: process.env.UNISMS_SENDER_ID
-            },
-            {
-                auth: {
-                    username: process.env.UNISMS_API_KEY,
-                    password: ""
-                },
-
-                timeout: 10000
-            }
-        );
-    }
+    latestReportMessage
 });
 
 
@@ -3501,8 +3612,13 @@ app.get(
                 req.auth.role === "resident"
 
                     ? `AND r.resident_id = $4
-                    AND r.resident_archived_at IS NULL
-                    AND r.resident_removed_at IS NULL`
+                    AND (
+                        ($5::boolean AND r.resident_conversation_archived_at IS NULL
+                            AND r.resident_conversation_removed_at IS NULL
+                            AND (r.resident_messages_hidden_through IS NULL OR a.created_at > r.resident_messages_hidden_through))
+                        OR (NOT $5::boolean AND r.resident_archived_at IS NULL AND r.resident_removed_at IS NULL
+                            AND NOT EXISTS (SELECT 1 FROM public.report_messages m WHERE m.attachment_id = a.id))
+                    )`
 
                     : "";
 
@@ -3513,7 +3629,8 @@ app.get(
                         attachmentId,
                         reportId,
                         LOCATION_SETTINGS.barangay,
-                        req.auth.userId
+                        req.auth.userId,
+                        req.query.view === "conversation"
                     ]
 
                     : [
@@ -4008,6 +4125,19 @@ app.use((err, req, res, next) => {
 // =========================================
 
 if (require.main === module) {
+    if (process.env.NODE_ENV === "production" && process.env.RESIDENT_PUSH_ENABLED === "1") {
+        const { initializeApp, applicationDefault } = require("firebase-admin/app");
+        const { getMessaging } = require("firebase-admin/messaging");
+        const firebase = initializeApp({ credential: applicationDefault(), projectId: process.env.FIREBASE_PROJECT_ID });
+        startResidentPush(pool, message => getMessaging(firebase).send(message));
+    }
+
+    if (process.env.NODE_ENV === "production" && smsMode === "live" && process.env.REPORT_FOLLOWUP_ENABLED === "1") {
+        startReportFollowupWorker(pool, {
+            sendSms: (mobile, text) => sendUniSms(mobile, text, process.env.UNISMS_REPORT_SENDER_ID || undefined),
+            sendEmail
+        });
+    }
 
     app.listen(PORT, "0.0.0.0", () => {
 
