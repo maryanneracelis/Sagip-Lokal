@@ -3009,6 +3009,18 @@ dialog.anchored-action-menu::backdrop {
   overflow-wrap: anywhere;
   text-overflow: clip;
 }
+.admin-request-row {
+  --severity-accent: #9d8170;
+  background: #8080801c;
+  box-shadow: inset 3px 0 var(--severity-accent);
+}
+.admin-request-row.attention-urgent {
+  --severity-accent: #c31a26;
+  background: #c31a2614;
+}
+.admin-request-row.attention-urgent:hover { background: #c31a2626; }
+.admin-request-row > span:first-child { padding-inline-start: 10px; }
+[data-name="All community reports"] [data-name="Column · REQUEST"] { padding-inline-start: 10px; }
 .live-request-tabs {
   display: flex;
   align-items: center;

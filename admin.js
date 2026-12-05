@@ -2409,7 +2409,7 @@ async function loadNeedsAttention(tabs) {
     tabs.append(button)
     return button
   })
-  const urgent = report => /^(urgent|critical|high|high priority|very urgent)$/i.test(report.urgency?.trim() || '')
+  const urgent = isUrgentRequest
   try {
     const response = await adminRequest('/requests')
     if (!response.ok) throw new Error('Requests unavailable')
@@ -2466,6 +2466,10 @@ async function loadNeedsAttention(tabs) {
     list.textContent = 'Could not load reports. Reopen Dashboard to try again.'
     for (const label of Object.keys(reportMetrics)) setMetric(label, '—', 'Reports unavailable')
   }
+}
+
+function isUrgentRequest(report) {
+  return /^(urgent|critical|high|high priority|very urgent)$/i.test(report.urgency?.trim() || '')
 }
 
 function pendingRequestStatus(report) {
@@ -2594,6 +2598,7 @@ async function loadAdminRequests(panel) {
       row.type = 'button'
       row.onclick = () => showRequestDetails(report.reference)
       row.className = 'admin-request-row'
+      row.classList.toggle('attention-urgent', isUrgentRequest(report))
       if (report.created_at) row.dataset.reportedAt = report.created_at
       for (const value of reportValues(report)) {
         const cell = document.createElement('span')
