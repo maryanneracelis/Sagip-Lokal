@@ -3551,10 +3551,37 @@ html.keyboard-lock .screen::-webkit-scrollbar {
 }
 
 
-/* =========================================
-   CURRENT ADDRESS PAGE POSITION
-========================================= */
 
-#register-barangay-page .register-form-content {
-    margin-top: 23px !important;
+/* HOME ADDRESS POSITION */
+
+#register-barangay-page .home-address-group {
+    margin-top: -20px !important;
+}
+
+
+/* HOME ADDRESS LABEL FONT SIZE */
+#register-barangay-page .home-address-group label {
+    font-size: 15px !important;
+    transform: none !important;
+    font-weight: 300;
+    top: -20px;
+}
+
+
+/* BLOCK AND LOT NUMBER FONT SIZE */
+#register-barangay-page #resident-block-number,
+#register-barangay-page #resident-lot-number {
+    font-size: 15px !important;
+}
+
+
+/* PLACEHOLDER FONT SIZE */
+#resident-block-number::placeholder,
+#resident-lot-number::placeholder {
+    font-size: 15px;
+}
+
+#home-address-label {
+    font-size: 16px !important;
+    font-weight: 500 !important;
 }
