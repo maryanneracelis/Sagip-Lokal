@@ -383,27 +383,74 @@
                         `;
                     }
                 }
+const attachmentOnly =
+    item.attachmentId && !text.trim();
 
-                const attachmentOnly = item.attachmentId && !text.trim();
+const isImage =
+    item.attachmentId &&
+    (item.attachmentType || "").startsWith("image/");
 
-                return `
-                    <article class="chat-message-row ${senderClass}" data-message-id="${escapeHtml(item.id)}">
-                        <div class="chat-bubble ${senderClass} chat-message-content${attachmentOnly ? " attachment-only-bubble" : ""}">
+const hasText = Boolean(text.trim());
 
-                            ${text ? `<p data-no-translate>${messageContent}</p>` : ""}
+return `
+    <article
+        class="chat-message-row ${senderClass}"
+        data-message-id="${escapeHtml(item.id)}"
+    >
 
-                            ${attachmentMarkup}
+        ${isImage ? `
 
-                        </div>
+            ${hasText ? `
+                <div class="chat-bubble ${senderClass} chat-message-content">
 
-                        <small class="chat-message-timestamp">
-                            ${escapeHtml(formatTime(item.timestamp))}
-                        </small>
-                        ${item === latestOutgoing && (item.isRead || item.isDelivered) ? `<small class="message-delivery-state">${item.isRead ? "Seen" : "Delivered"}</small>` : ""}
+                    <p data-no-translate>
+                        ${messageContent}
+                    </p>
 
-                    </article>
-                `;
+                </div>
+            ` : ""}
 
+            <div class="chat-bubble ${senderClass} chat-message-content attachment-only-bubble standalone-image">
+
+                ${attachmentMarkup}
+
+            </div>
+
+        ` : `
+
+            <div class="chat-bubble ${senderClass} chat-message-content${attachmentOnly ? " attachment-only-bubble" : ""}">
+
+                ${text ? `
+                    <p data-no-translate>
+                        ${messageContent}
+                    </p>
+                ` : ""}
+
+                ${attachmentMarkup}
+
+            </div>
+
+        `}
+
+        <small class="chat-message-timestamp">
+
+            ${escapeHtml(formatTime(item.timestamp))}
+
+        </small>
+
+        ${item === latestOutgoing &&
+          (item.isRead || item.isDelivered) ? `
+
+            <small class="message-delivery-state">
+
+                ${item.isRead ? "Seen" : "Delivered"}
+
+            </small>
+
+        ` : ""}
+
+    </article>
+`;
             }).join("");
 
             const details = `

@@ -3990,18 +3990,124 @@ body {
 /* Attachment-only messages use the attachment itself as the bubble. */
 /* Remove outer bubble for resident and dispatcher attachments */
 
+/* Remove outer chat bubble for attachments */
+
+/* =========================================
+   ATTACHMENT-ONLY CHAT BUBBLES
+========================================= */
+
 .chat-bubble.own.attachment-only-bubble,
 .chat-bubble.staff.attachment-only-bubble {
     display: block;
     width: fit-content;
     min-width: 0;
     max-width: min(260px, 88%);
-    padding: 0;
+
+    padding: 0 !important;
     margin: 0;
-    background: transparent;
-    border: none;
+
+    background: transparent !important;
+    border: none !important;
     border-radius: 0;
-    box-shadow: none;
+    box-shadow: none !important;
+}
+
+
+/* =========================================
+   STANDALONE IMAGE ATTACHMENTS
+========================================= */
+
+.chat-bubble.own.standalone-image,
+.chat-bubble.staff.standalone-image {
+    display: block;
+
+    width: fit-content;
+    min-width: 0;
+    max-width: min(260px, 88%);
+
+    padding: 0 !important;
+
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+}
+
+
+/* Attachment button */
+
+.attachment-only-bubble .chat-attachment-button {
+    margin: 0;
+}
+
+
+/* Image button */
+
+.standalone-image .chat-image-button {
+    display: block;
+
+    width: fit-content;
+    max-width: 100%;
+
+    padding: 0 !important;
+    margin: 0;
+
+    background: transparent !important;
+    border: none !important;
+    border-radius: 12px;
+    box-shadow: none !important;
+
+    overflow: hidden;
+}
+
+
+/* Image preview */
+
+.standalone-image .chat-image-preview {
+    display: block;
+
+    max-width: 100%;
+    height: auto;
+
+    margin: 0;
+
+    border: none;
+    border-radius: 12px;
+}
+
+
+/* Space between text message and image */
+
+.chat-message-content + .standalone-image {
+    margin-top: 6px !important;
+}
+
+
+/* Resident image alignment */
+
+.chat-message-row.own .standalone-image {
+    align-self: flex-end;
+}
+
+
+/* Dispatcher image alignment */
+
+.chat-message-row.staff .standalone-image {
+    align-self: flex-start;
+}
+
+/* Remove extra spacing around attachments */
+
+.attachment-only-bubble .chat-attachment-button {
+    margin: 0;
+}
+
+/* Remove the background surrounding images */
+
+.attachment-only-bubble .chat-image-button {
+    padding: 0 !important;
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
 }
 
 .attachment-only-bubble .chat-attachment-button {
@@ -4449,4 +4555,12 @@ body.media-screen-open #report-media-screen {
     .home-page.menu-page {
         height: 93dvh;
     }
+}
+
+/* =========================================
+   CURRENT ADDRESS PAGE POSITION
+========================================= */
+
+#register-barangay-page .register-form-content {
+    margin-top: 23px !important;
 }
