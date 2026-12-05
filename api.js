@@ -286,7 +286,7 @@
         if (route === "/api/resident/profile-picture") {
             return method === "DELETE" ? "Removing profile picture..." : "Updating profile picture...";
         }
-        if (method === "DELETE") return "Removing report...";
+        if (method === "DELETE") return "Deleting report...";
         if (route === "/api/settings/passcode") return "Updating your passcode...";
         if (route.endsWith("/preferences")) return "Saving changes...";
         if (route === "/api/reports") return "Submitting your report...";

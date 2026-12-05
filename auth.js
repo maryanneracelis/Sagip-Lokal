@@ -11,6 +11,8 @@ let registeredStreetNumber = "";
 let registeredMobileNumber = "";
 let registeredPasscode = "";
 let registeredEmailToken = "";
+let registrationEmailAddress = "";
+let registrationMobileDetails = "";
 let registrationProof = "";
 let acceptedTermsVersion = "";
 
@@ -351,7 +353,19 @@ if (!directViews.includes(requestedView)) {
     button.addEventListener("click", function () {
       const destination = button.dataset.back;
 
-      if (destination && pages[destination]) {
+      if (destination === "registrationTerms") {
+        showPage("getStarted");
+        registerButton.click();
+      } else if (button.id === "register-email-back" &&
+                 emailEnrollmentOrigin === "registration" &&
+                 !enrollmentVerifyButton.classList.contains("hidden")) {
+        resetEmailForm(enrollmentEmailInput.value);
+      } else if (destination === "registerEmail") {
+        showEnrollmentOtp(Boolean(registeredEmailToken));
+        showPage("registerEmail");
+      } else if (destination === "registerOtp") {
+        showRegistrationMobileOtp();
+      } else if (destination && pages[destination]) {
         showPage(destination);
       }
     });
@@ -514,7 +528,10 @@ if (!directViews.includes(requestedView)) {
       registeredPhase = phase;
       registeredStreetNumber = `Block ${block} Lot ${lot}`;
 
-      showPage("registerMobile");
+      openEmailEnrollment(
+        emailEnrollmentOrigin === "registration" ? emailEnrollmentToken : registeredEmailToken,
+        "registration"
+      );
     });
   } else {
     console.warn(
@@ -522,7 +539,7 @@ if (!directViews.includes(requestedView)) {
     );
   }
 
-  // Step 4: Create passcode
+  // Create passcode
   const createPasscodeInput =
     document.getElementById("create-passcode-input");
   const createPasscodeNext =
@@ -551,19 +568,17 @@ if (!directViews.includes(requestedView)) {
         return;
       }
 
+      if (passcode !== registeredPasscode && confirmPasscodeInput) {
+        confirmPasscodeInput.value = "";
+      }
       registeredPasscode = passcode;
-
-      const confirmInput =
-        document.getElementById("confirm-passcode-input");
-
-      if (confirmInput) confirmInput.value = "";
 
       setMessage("confirm-passcode-message", "");
       showPage("registerConfirmPasscode");
     });
   }
 
-  // Step 5: Confirm passcode
+  // Confirm passcode and complete registration
   const confirmPasscodeInput =
     document.getElementById("confirm-passcode-input");
   const confirmPasscodeNext =
@@ -580,7 +595,9 @@ if (!directViews.includes(requestedView)) {
   );
 
   if (confirmPasscodeNext && confirmPasscodeInput) {
-    confirmPasscodeNext.addEventListener("click", function () {
+    confirmPasscodeNext.addEventListener("click", async function () {
+      if (confirmPasscodeNext.disabled || pages.registerConfirmPasscode.classList.contains("hidden")) return;
+
       const confirmPasscode = confirmPasscodeInput.value;
 
       if (!/^\d{5}$/.test(confirmPasscode)) {
@@ -601,15 +618,69 @@ if (!directViews.includes(requestedView)) {
         return;
       }
 
+      if (!registeredEmailToken) {
+        openEmailEnrollment("", "registration");
+        return;
+      }
+
+      if (!registrationProof || registrationMobileDetails !== registrationDetails()) {
+        showPage("registerMobile");
+        return;
+      }
+
       setMessage("confirm-passcode-message", "");
+      confirmPasscodeNext.disabled = true;
 
-      registeredEmailToken = "";
+      try {
+        const response = await window.SagipApi.request("/api/auth/verify-otp", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            mobileNumber: registeredMobileNumber,
+            registrationProof,
+            passcode: registeredPasscode,
+            emailEnrollmentToken: registeredEmailToken,
+            termsVersion: acceptedTermsVersion,
+            language: window.SagipLanguage.get()
+          })
+        });
+        const result = await response.json();
 
-      openEmailEnrollment("", "registration");
+        if (response.ok && result.success) {
+          registrationProof = "";
+          registeredEmailToken = "";
+          emailEnrollmentToken = "";
+          resetEmailForm();
+          showPage("registerOtp");
+          document.getElementById("confirmation-overlay")?.classList.remove("hidden");
+        } else if (result.code === "EMAIL_VERIFICATION_REQUIRED") {
+          registeredEmailToken = "";
+          openEmailEnrollment("", "registration");
+          setMessage("register-email-message", result.message);
+        } else if (/^(No pending verification was found|Your code has expired|Too many attempts|Incorrect code\.)/.test(result.message)) {
+          registrationProof = "";
+          registrationMobileDetails = "";
+          showPage("registerMobile");
+          setMessage("mobile-message", result.message);
+        } else {
+          setMessage("confirm-passcode-message", result.message || "Unable to complete registration.");
+        }
+      } catch (error) {
+        setMessage("confirm-passcode-message", error.message || "Unable to complete registration.");
+      } finally {
+        confirmPasscodeNext.disabled = false;
+      }
     });
   }
 
-  // Step 6: Mobile number
+  function registrationDetails() {
+    return JSON.stringify([
+      registeredFirstName, registeredLastName, registeredBirthday,
+      registeredBarangay, registeredPhase, registeredStreetNumber, acceptedTermsVersion
+    ]);
+  }
+
+  // Mobile number
   const mobileInput = document.getElementById("mobile-number");
   const mobileNext = document.getElementById("mobile-next");
   const mobileMessage = document.getElementById("mobile-message");
@@ -622,6 +693,8 @@ if (!directViews.includes(requestedView)) {
 
   if (mobileNext && mobileInput && mobileMessage) {
     mobileNext.addEventListener("click", async function () {
+      if (mobileNext.disabled) return;
+
       const mobileNumber = window.normalizeRegistrationMobile(mobileInput.value);
 
       if (!mobileNumber) {
@@ -644,7 +717,19 @@ if (!directViews.includes(requestedView)) {
         return;
       }
 
+      if (!registeredEmailToken) {
+        openEmailEnrollment(emailEnrollmentToken, "registration");
+        return;
+      }
+
+      const details = registrationDetails();
+      if (mobileNumber === registeredMobileNumber && details === registrationMobileDetails) {
+        showRegistrationMobileOtp();
+        return;
+      }
+
       registeredMobileNumber = mobileNumber;
+      registrationMobileDetails = "";
       registrationProof = "";
       mobileNext.disabled = true;
       mobileMessage.textContent = "";
@@ -673,10 +758,11 @@ if (!directViews.includes(requestedView)) {
         const result = await response.json();
 
         if (response.ok && result.success) {
+          registrationMobileDetails = details;
           mobileMessage.textContent = result.message || "";
           resetOtpInputs();
           startOtpCountdown();
-          showPage("registerOtp");
+          showRegistrationMobileOtp();
         } else {
           mobileMessage.textContent = "";
           showAppAlert(
@@ -804,11 +890,29 @@ if (!directViews.includes(requestedView)) {
     }, 1000);
   }
 
-  // Step 7: OTP verification
+  // Mobile OTP verification
   const verifyOtpButton = document.getElementById("verify-otp");
+
+  function showRegistrationMobileOtp() {
+    const verified = Boolean(registrationProof);
+    const description = document.getElementById("registration-mobile-otp-description");
+    description.textContent = verified ? registeredMobileNumber : "We sent a verification code to your mobile number.";
+    document.getElementById("otp-boxes").classList.toggle("hidden", verified);
+    document.getElementById("otp-timer").classList.toggle("hidden", verified || otpSecondsRemaining <= 0);
+    document.getElementById("otp-expired").classList.toggle("hidden", verified || otpSecondsRemaining > 0);
+    resendOtpButton.classList.toggle("hidden", verified);
+    verifyOtpButton.textContent = verified ? "Next" : "Verify code";
+    showPage("registerOtp");
+  }
 
   if (verifyOtpButton) {
     verifyOtpButton.addEventListener("click", async function () {
+      if (verifyOtpButton.disabled) return;
+      if (registrationProof && registrationMobileDetails === registrationDetails()) {
+        showPage("registerCreatePasscode");
+        return;
+      }
+
       const otp = otpInputs
         .map(function (input) {
           return input.value.trim();
@@ -824,6 +928,7 @@ if (!directViews.includes(requestedView)) {
       }
 
       if (
+        !registeredEmailToken ||
         !registeredMobileNumber ||
         !registeredFirstName ||
         !registeredLastName ||
@@ -898,7 +1003,7 @@ if (!directViews.includes(requestedView)) {
 
   if (resendOtpButton) {
     resendOtpButton.addEventListener("click", async function () {
-      if (otpSecondsRemaining > 0 || !registeredMobileNumber) return;
+      if (otpSecondsRemaining > 0 || !registeredMobileNumber || registrationProof) return;
 
       resendOtpButton.disabled = true;
       setMessage("otp-message", "");
@@ -962,6 +1067,8 @@ if (!directViews.includes(requestedView)) {
       registeredStreetNumber = "";
       registeredMobileNumber = "";
       registeredPasscode = "";
+      registrationEmailAddress = "";
+      registrationMobileDetails = "";
 
       if (mobileInput) mobileInput.value = "";
       if (birthdayInput) birthdayInput.value = "";
@@ -2204,7 +2311,7 @@ function setEmailEnrollmentBusy(isBusy) {
 // RESET EMAIL FORM
 // =========================================
 
-function resetEmailForm() {
+function resetEmailForm(email = "") {
 
     enrollmentHeading.textContent =
         "Add Your Recovery Email";
@@ -2212,7 +2319,7 @@ function resetEmailForm() {
     enrollmentDescription.textContent =
         "Enter an active email address to help recover your account if you forget your passcode.";
 
-    enrollmentEmailInput.value = "";
+    enrollmentEmailInput.value = email;
     enrollmentOtpInputs.forEach(function (input) {
     input.value = "";
     });
@@ -2229,6 +2336,19 @@ function resetEmailForm() {
 
 }
 
+function showEnrollmentOtp(verified = false) {
+    enrollmentHeading.textContent = "Confirm Your Email Address";
+    enrollmentDescription.textContent = verified
+        ? registrationEmailAddress
+        : "Enter the 6-digit verification code sent to your email address.";
+
+    enrollmentEmailInput.classList.toggle("hidden", emailEnrollmentOrigin === "registration");
+    enrollmentOtpArea.classList.toggle("hidden", verified);
+    enrollmentSendButton.classList.add("hidden");
+    enrollmentVerifyButton.classList.remove("hidden");
+    enrollmentVerifyButton.textContent = verified ? "Next" : "Verify Code";
+    setMessage("register-email-message", "");
+}
 
 // =========================================
 // OPEN RECOVERY EMAIL PAGE
@@ -2236,11 +2356,15 @@ function resetEmailForm() {
 
 function openEmailEnrollment(token, origin) {
 
+    const email = emailEnrollmentOrigin === "registration"
+        ? enrollmentEmailInput.value
+        : registrationEmailAddress;
+
     emailEnrollmentToken = token;
 
     emailEnrollmentOrigin = origin;
 
-    resetEmailForm();
+    resetEmailForm(origin === "registration" ? email : "");
 
     enrollmentBackButton.classList.toggle(
         "hidden",
@@ -2260,35 +2384,16 @@ function openEmailEnrollment(token, origin) {
 
 
 // =========================================
-// COMPLETE REGISTRATION OR LOGIN
+// FINISH EMAIL ENROLLMENT AFTER LOGIN
 // =========================================
 
-function finishEmailEnrollment(origin) {
+function finishEmailEnrollment() {
 
     emailEnrollmentToken = "";
 
     resetEmailForm();
 
-    if (origin === "login") {
-
-        window.location.href = "index.html";
-
-        return;
-
-    }
-
-    registeredEmailToken = "";
-
-    showPage("registerOtp");
-
-    const overlay =
-        document.getElementById("confirmation-overlay");
-
-    if (overlay) {
-
-        overlay.classList.remove("hidden");
-
-    }
+    window.location.href = "index.html";
 
 }
 
@@ -2325,12 +2430,9 @@ async function emailEnrollmentRequest(endpoint, data) {
 
     if (!response.ok || !result?.success) {
 
-        throw new Error(
-
-            result?.message ||
-            "Unable to complete your request."
-
-        );
+        const error = new Error(result?.message || "Unable to complete your request.");
+        error.status = response.status;
+        throw error;
 
     }
 
@@ -2343,7 +2445,7 @@ async function emailEnrollmentRequest(endpoint, data) {
 // SEND EMAIL VERIFICATION CODE
 // =========================================
 
-async function sendEnrollmentOtp() {
+async function sendEnrollmentOtp(event) {
 
     if (emailEnrollmentBusy) return;
 
@@ -2374,6 +2476,21 @@ async function sendEnrollmentOtp() {
 
         return;
 
+    }
+
+    if (emailEnrollmentOrigin === "registration" && event.currentTarget === enrollmentSendButton) {
+        if (emailEnrollmentToken && email.toLowerCase() === registrationEmailAddress.toLowerCase()) {
+            if (registeredEmailToken === emailEnrollmentToken) {
+                showPage("registerMobile");
+            } else {
+                showEnrollmentOtp();
+            }
+            return;
+        }
+        if (registeredEmailToken) {
+            registeredEmailToken = "";
+            emailEnrollmentToken = "";
+        }
     }
 
     setEmailEnrollmentBusy(true);
@@ -2414,32 +2531,15 @@ async function sendEnrollmentOtp() {
 
         }
 
-        // Change the page heading and description.
-
-        enrollmentHeading.textContent =
-            "Confirm Your Email Address";
-
-        enrollmentDescription.textContent =
-            "Enter the 6-digit verification code sent to your email address.";
-
-        // Show only the OTP field during registration.
-
-        enrollmentEmailInput.classList.toggle(
-            "hidden",
-            emailEnrollmentOrigin === "registration"
-        );
+        if (emailEnrollmentOrigin === "registration") {
+            registrationEmailAddress = email;
+        }
 
         enrollmentOtpInputs.forEach(function (input) {
             input.value = "";
         });
 
-        enrollmentOtpArea.classList.remove("hidden");
-
-        enrollmentSendButton.classList.add("hidden");
-
-        enrollmentVerifyButton.classList.remove("hidden");
-
-        setMessage("register-email-message", "");
+        showEnrollmentOtp();
 
         showAppAlert(
 
@@ -2451,6 +2551,7 @@ async function sendEnrollmentOtp() {
 
     } catch (error) {
 
+        resetExpiredRegistrationEnrollment(error);
         setMessage("register-email-message", "");
 
         showAppAlert(error.message);
@@ -2463,6 +2564,14 @@ async function sendEnrollmentOtp() {
 
 }
 
+function resetExpiredRegistrationEnrollment(error) {
+    if (emailEnrollmentOrigin !== "registration" || error.status !== 401) return;
+
+    const email = enrollmentEmailInput.value;
+    emailEnrollmentToken = "";
+    registeredEmailToken = "";
+    resetEmailForm(email);
+}
 
 // =========================================
 // SEND AND RESEND BUTTONS
@@ -2636,6 +2745,12 @@ enrollmentVerifyButton.addEventListener(
 
         if (emailEnrollmentBusy) return;
 
+        if (emailEnrollmentOrigin === "registration" &&
+            registeredEmailToken && registeredEmailToken === emailEnrollmentToken) {
+            showPage("registerMobile");
+            return;
+        }
+
     const otp = enrollmentOtpInputs
         .map(function (input) {
             return input.value.trim();
@@ -2664,39 +2779,24 @@ enrollmentVerifyButton.addEventListener(
 
         try {
 
-            if (emailEnrollmentOrigin !== "registration" || registeredEmailToken !== emailEnrollmentToken) {
-                await emailEnrollmentRequest("verify-otp", { enrollmentToken: emailEnrollmentToken, otp });
-            }
+            await emailEnrollmentRequest("verify-otp", { enrollmentToken: emailEnrollmentToken, otp });
 
             setMessage("register-email-message", "");
 
             if (emailEnrollmentOrigin === "registration") {
 
                 registeredEmailToken = emailEnrollmentToken;
-                const response = await window.SagipApi.request("/api/auth/verify-otp", {
-                    method: "POST",
-                    body: JSON.stringify({
-                        mobileNumber: registeredMobileNumber,
-                        registrationProof,
-                        passcode: registeredPasscode,
-                        emailEnrollmentToken: registeredEmailToken,
-                        termsVersion: acceptedTermsVersion,
-                        language: window.SagipLanguage.get()
-                    })
-                });
-                const result = await response.json();
-                if (!response.ok || !result.success) throw new Error(result.message || "Unable to complete registration.");
-                registrationProof = "";
-                finishEmailEnrollment("registration");
+                showPage("registerMobile");
 
             } else {
 
-                finishEmailEnrollment("login");
+                finishEmailEnrollment();
 
             }
 
         } catch (error) {
 
+            resetExpiredRegistrationEnrollment(error);
             setMessage("register-email-message", "");
 
             showAppAlert(error.message);
@@ -2726,11 +2826,12 @@ enrollmentSkipButton.addEventListener(
 
         if (emailEnrollmentOrigin === "login") {
 
-            finishEmailEnrollment("login");
+            finishEmailEnrollment();
 
         } else {
 
             registeredEmailToken = "";
+            registrationEmailAddress = "";
 
             emailEnrollmentToken = "";
 
