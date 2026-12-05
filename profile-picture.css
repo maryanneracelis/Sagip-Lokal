@@ -1,0 +1,200 @@
+.profile-avatar#profile-picture-edit {
+    position: relative;
+    overflow: visible;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    cursor: pointer;
+}
+
+img[data-resident-picture] {
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.profile-camera {
+    position: absolute;
+    inset: auto 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    color: #354d94;
+    background: #fff;
+    border: 1px solid #eaeaea;
+    border-radius: 50%;
+}
+
+.profile-camera svg {
+    width: 16px;
+    height: 16px;
+}
+
+.profile-picture-dialog {
+    position: fixed;
+    inset: auto auto var(--app-bottom-gap, 0px) var(--app-center-x, 50%);
+    translate: -50% 0;
+    box-sizing: border-box;
+    margin: 0;
+    width: min(480px, var(--app-visible-width, 100vw));
+    max-width: none;
+    max-height: calc(var(--app-visible-height, 100dvh) - 12px);
+    padding: 10px max(20px, env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+    overflow: auto;
+    overscroll-behavior: contain;
+    border: 0;
+    border-radius: 24px 24px 0 0;
+    box-shadow: none;
+    background: #fff;
+    color: #111;
+    font-family: "Albert Sans", sans-serif;
+}
+
+html:has(.profile-picture-dialog[open]) {
+    overflow: hidden;
+}
+
+.profile-picture-dialog::backdrop {
+    background: rgb(0 0 0 / 25%);
+    backdrop-filter: blur(3px);
+}
+
+.picture-sheet-grip {
+    display: block;
+    width: 36px;
+    height: 4px;
+    margin: 0 auto 14px;
+    border-radius: 4px;
+    background: #ccc;
+}
+
+.profile-picture-dialog h2 {
+    margin: 0 0 10px;
+    font: 700 20px "Albert Sans", sans-serif;
+    text-align: left;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .profile-picture-dialog {
+        transform: translateY(calc(100% + var(--app-bottom-gap, 0px)));
+        transition: transform 260ms ease, display 260ms allow-discrete, overlay 260ms allow-discrete;
+    }
+
+    .profile-picture-dialog[open] { transform: translateY(0); }
+
+    .profile-picture-dialog::backdrop {
+        opacity: 0;
+        transition: opacity 260ms ease, display 260ms allow-discrete, overlay 260ms allow-discrete;
+    }
+
+    .profile-picture-dialog[open]::backdrop { opacity: 1; }
+
+    @starting-style {
+        .profile-picture-dialog[open] { transform: translateY(calc(100% + var(--app-bottom-gap, 0px))); }
+        .profile-picture-dialog[open]::backdrop { opacity: 0; }
+    }
+}
+
+.picture-actions {
+    display: grid;
+}
+
+.picture-preview form,
+.picture-notice {
+    display: grid;
+    gap: 8px;
+}
+
+.profile-picture-dialog [hidden],
+.picture-notice img:not([src]) {
+    display: none;
+}
+
+.profile-picture-dialog button {
+    padding: 10px 14px;
+    border: 0;
+    border-radius: 12px;
+    color: #333;
+    background: #eee;
+    font: inherit;
+    cursor: pointer;
+}
+
+.picture-actions button:not(.picture-sheet-cancel) {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 54px;
+    width: 100%;
+    margin: 0;
+    padding: 6px 8px;
+    text-align: left;
+    font-size: 15px;
+    font-weight: 500;
+    color: #111;
+    background: transparent;
+}
+
+.picture-actions button:not(.picture-sheet-cancel):hover { background: #f5f5f5; }
+.picture-actions button:not(.picture-sheet-cancel):active { background: #eee; }
+.picture-actions button[hidden] { display: none; }
+
+.picture-action-icon {
+    display: grid;
+    flex: 0 0 40px;
+    height: 40px;
+    place-items: center;
+    border-radius: 50%;
+    color: #354d94;
+    background: #f0f2f7;
+}
+
+.picture-action-icon svg {
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8px;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.picture-actions button[data-remove],
+.picture-actions [data-remove] .picture-action-icon { color: #c91f2b; }
+.picture-actions [data-remove] .picture-action-icon { background: #fff0f0; }
+
+.profile-picture-dialog .picture-sheet-cancel {
+    min-height: 44px;
+    margin: 10px 0 0;
+    border-radius: 30px;
+    color: #111;
+    background: #eee;
+    font-size: 15px;
+    font-weight: 500;
+}
+
+.profile-picture-dialog button:focus-visible {
+    outline: 2px solid #354d94;
+    outline-offset: -2px;
+}
+
+.profile-picture-dialog button[type="submit"] {
+    color: #fff;
+    background: #c91f2b;
+}
+
+.picture-preview canvas,
+.picture-notice img {
+    display: block;
+    width: min(170px, 100%);
+    aspect-ratio: 1;
+    margin: 10px auto 14px;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.picture-preview input {
+    display: block;
+    width: 100%;
+}

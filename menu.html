@@ -9,6 +9,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="app.css">
     <link rel="stylesheet" href="interaction.css">
+    <link rel="stylesheet" href="profile-picture.css">
 </head>
 <body class="home-screen" data-require-auth="true">
     <main class="home-page resident-page menu-page">
@@ -16,11 +17,17 @@
             
             <section class="profile-summary" aria-label="Resident profile">
             
-                <div class="profile-avatar" aria-hidden="true">
-                <img src="images/User.png" alt="">
-            </div>
+                <button type="button" class="profile-avatar" id="profile-picture-edit" aria-label="Profile picture">
+                    <img src="images/User.png" data-resident-picture alt="">
+                    <span class="profile-camera" aria-hidden="true">
+                        <svg viewBox="0 0 24 24">
+                            <path d="M3 7h4l2-3h6l2 3h4v13H3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+                            <circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/>
+                        </svg>
+                    </span>
+                </button>
 
-                <h1 id="profile-name">Loading...</h1>
+                <h1 id="profile-name"></h1>
             </section>
 
         <section class="profile-menu-options" aria-label="Profile options">
@@ -54,14 +61,14 @@
 
             <a class="home-nav-item" href="index.html">
                 <span class="home-nav-icon-wrap" aria-hidden="true">
-                    <img src="./images/Chat.png" alt="" class="home-nav-icon">
+                    <svg class="home-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="images/resident-navigation.svg#complaints"/></svg>
                 </span>
                 <span>Complaints</span>
             </a>
 
             <a class="home-nav-item" href="notification.html">
                 <span class="home-nav-icon-wrap" aria-hidden="true">
-                    <img src="./images/Notification.png" alt="" class="home-nav-icon">
+                    <svg class="home-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="images/resident-navigation.svg#notifications"/></svg>
                 </span>
                 <span>Notifications</span>
             </a>
@@ -69,12 +76,12 @@
             <a class="home-nav-item is-current"
             href="menu.html"
             aria-current="page">
-                <img src="./images/Profile.png" alt="" class="home-nav-icon">
+                <svg class="home-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="images/resident-navigation.svg#profile"/></svg>
                 <span>Profile</span>
             </a>
 
             <a class="home-nav-item" href="reports.html">
-                <img src="./images/Menu.png" alt="" class="home-nav-icon">
+                <svg class="home-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="images/resident-navigation.svg#reports"/></svg>
                 <span>Reports</span>
             </a>
 
@@ -91,17 +98,71 @@
             </div>
         </section>
     </div>
+    <dialog class="profile-picture-dialog" id="profile-picture-dialog" aria-labelledby="picture-heading" data-android-back>
+        <span class="picture-sheet-grip" aria-hidden="true"></span>
+        <h2 id="picture-heading">Profile picture</h2>
+        <div class="picture-actions">
+            <button type="button" data-view autofocus>
+                <span class="picture-action-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/></svg></span>
+                <span>View profile picture</span>
+            </button>
+            <button type="button" data-gallery>
+                <span class="picture-action-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8" cy="9" r="1.25"/><path d="m4 17 5-5 3 3 3-4 5 6"/></svg></span>
+                <span>Choose from gallery</span>
+            </button>
+            <button type="button" data-camera>
+                <span class="picture-action-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="3.5"/></svg></span>
+                <span>Take a photo</span>
+            </button>
+            <button type="button" data-remove hidden>
+                <span class="picture-action-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg></span>
+                <span>Remove profile picture</span>
+            </button>
+            <button type="button" class="picture-sheet-cancel" data-close>Cancel</button>
+        </div>
+        <div class="picture-preview" hidden>
+            <canvas width="384" height="384" aria-label="Profile picture preview"></canvas>
+            <form>
+                <label>Horizontal position <input type="range" min="0" max="100" value="50"></label>
+                <label>Vertical position <input type="range" min="0" max="100" value="50"></label>
+                <div class="dialog-actions">
+                    <button type="button" data-close>Cancel</button>
+                    <button type="submit">Save</button>
+                </div>
+            </form>
+        </div>
+        <div class="picture-notice" hidden>
+            <img alt="">
+            <button type="button" data-close>OK</button>
+        </div>
+    </dialog>
+    <input type="file" id="profile-picture-file" accept="image/jpeg,image/png,image/webp" hidden>
+    <input type="file" id="profile-picture-camera" accept="image/*" capture="user" hidden>
     <script src="api.js"></script>
     <script src="settings-language.js"></script>
+    <script src="profile-picture.js"></script>
     <script>
-        (async () => {
-            const response = await SagipApi.request("/api/auth/me", { requireSession: true });
-            if (!response.ok) return;
-            const result = await response.json();
-            document.getElementById("profile-name").dataset.noTranslate = "";
-            document.getElementById("profile-name").textContent = `${result.user.firstName} ${result.user.lastName}`;
-
-        })();
+        const profileName = document.getElementById("profile-name");
+        const profileMessage = document.getElementById("profile-message");
+        let initialProfileLoad = true;
+        SagipApi.pollVisible(async () => {
+            const retrieve = async () => {
+                const response = await SagipApi.request("/api/auth/me", { requireSession: true });
+                const result = await response.json();
+                if (!response.ok || !result.user) throw new Error("Unable to load your profile.");
+                profileName.dataset.noTranslate = "";
+                profileName.textContent = `${result.user.firstName} ${result.user.lastName}`;
+                profileMessage.textContent = "";
+            };
+            const showLoader = initialProfileLoad;
+            initialProfileLoad = false;
+            try {
+                if (showLoader) await SagipApi.withLoading(retrieve, "Loading profile...");
+                else await retrieve();
+            } catch (error) {
+                if (!profileName.textContent) profileMessage.textContent = error.message;
+            }
+        });
         const logoutOverlay = document.getElementById("logout-overlay");
         const logoutButton = document.getElementById("logout-button");
         logoutButton.addEventListener("click", () => {
@@ -116,10 +177,14 @@
             const button = event.currentTarget;
             button.disabled = true;
             try {
-                const response = await SagipApi.request("/api/auth/logout", { method: "POST", requireSession: true });
-                if (!response.ok) throw new Error("Sign out failed. Please try again.");
-                sessionStorage.removeItem(SagipApi.tokenKey);
-                location.replace("login.html");
+                await SagipApi.withLoading(async () => {
+                    const response = await SagipApi.request("/api/auth/logout", {
+                        method: "POST", requireSession: true, loading: false
+                    });
+                    if (!response.ok) throw new Error("Sign out failed. Please try again.");
+                    await SagipApi.clearSession();
+                    location.replace("login.html?view=get-started");
+                }, "Signing out...");
             } catch (error) {
                 document.getElementById("logout-message").textContent = error.message;
                 button.disabled = false;

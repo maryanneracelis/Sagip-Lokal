@@ -125,6 +125,7 @@
                             <option value="SMS" selected>
                                 SMS
                             </option>
+                            <option value="Email">Email</option>
 
                         </select>
 
@@ -190,6 +191,10 @@
 
                         <option value="Environmental Concern">
                             Environmental Concern
+                        </option>
+
+                        <option value="Others">
+                            Others
                         </option>
 
                         </select>
@@ -549,90 +554,45 @@
         };
 
 
-        // =========================================
-        // GET DESIGNATED BARANGAY
-        // =========================================
+        let loadingResident = false;
 
-        window.SagipApi.request("/api/config")
+        async function loadComplaintForm() {
+            if (loadingResident || residentLoaded) return;
+            loadingResident = true;
+            nextButton.disabled = true;
+            try {
+                await window.SagipApi.withLoading(async () => {
+                    const [configuration, session] = await Promise.allSettled([
+                        window.SagipApi.request("/api/config").then(response => response.json()),
+                        window.SagipApi.request("/api/auth/me", { requireSession: true }).then(async response => {
+                            const result = await response.json();
+                            if (!response.ok || !result.success || !result.user) {
+                                throw new Error("Unable to load your resident information.");
+                            }
+                            return result.user;
+                        })
+                    ]);
+                    if (configuration.status === "fulfilled" && configuration.value.location?.barangay) {
+                        designatedBarangay = configuration.value.location.barangay;
+                    }
+                    if (session.status === "rejected") throw session.reason;
 
-            .then(response => response.json())
-
-            .then(result => {
-
-                if (
-                    result.success &&
-                    result.location?.barangay
-                ) {
-
-                    designatedBarangay =
-                        result.location.barangay;
-
-                }
-
-            })
-
-            .catch(error => {
-
-                console.error(
-                    "Location settings error:",
-                    error
-                );
-
-            });
-
-
-        // =========================================
-        // LOAD SIGNED-IN RESIDENT
-        // =========================================
-
-        window.SagipApi.request(
-
-            "/api/auth/me",
-
-            {
-                requireSession: true
+                    const user = session.value;
+                    complaintFields.fullname.value = `${user.firstName} ${user.lastName}`.trim();
+                    complaintFields.contact.value = user.mobileNumber || "";
+                    residentLoaded = Boolean(complaintFields.fullname.value && complaintFields.contact.value);
+                    if (!residentLoaded) throw new Error("Unable to load your resident information.");
+                }, "Loading complaint form...");
+            } catch (error) {
+                alert(error.message || "Unable to load your resident information.");
+            } finally {
+                loadingResident = false;
+                nextButton.disabled = mediaBusy;
             }
+        }
 
-        )
-
-        .then(response => response.json())
-
-        .then(result => {
-
-            if (result.success && result.user) {
-
-                complaintFields.fullname.value =
-
-                    `${result.user.firstName} ${result.user.lastName}`.trim();
-
-                complaintFields.contact.value =
-
-                    result.user.mobileNumber || "";
-
-                residentLoaded = Boolean(
-                    complaintFields.fullname.value &&
-                    complaintFields.contact.value
-                );
-
-                nextButton.disabled = !residentLoaded;
-
-            }
-
-        })
-
-        .catch(error => {
-
-            console.error(
-                "Resident information error:",
-                error
-            );
-
-            alert(
-                "Unable to load your resident information."
-            );
-
-        });
-
+        window.addEventListener("online", loadComplaintForm);
+        void loadComplaintForm();
 
         // =========================================
         // OPEN INDEXEDDB DATABASE
@@ -948,7 +908,7 @@
             cancelButton.disabled = isBusy;
 
             nextButton.disabled =
-                isBusy || !residentLoaded;
+                isBusy || loadingResident;
 
             mediaList.querySelectorAll("button")
                 .forEach(button => {
@@ -1800,13 +1760,8 @@
                 if (mediaBusy) return;
 
                 if (!residentLoaded) {
-
-                    alert(
-                        "Please wait for your resident information to load."
-                    );
-
+                    void loadComplaintForm();
                     return;
-
                 }
 
                 if (

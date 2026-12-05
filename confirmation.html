@@ -730,234 +730,239 @@
                 submitButton.disabled = true;
                 backButton.disabled = true;
 
-                submitButton.textContent = "Submitting...";
 
 
                 try {
 
-                    const complaint = JSON.parse(raw);
+                    await window.SagipApi.withLoading(async () => {
+                        const complaint = JSON.parse(raw);
 
 
-                    if (!hasCompleteComplaint(complaint)) {
+                        if (!hasCompleteComplaint(complaint)) {
 
-                        location.replace(
-                            "create-complaint.html"
+                            location.replace(
+                                "create-complaint.html"
+                            );
+
+                            return;
+
+                        }
+
+
+                        const media =
+                            Array.isArray(complaint.media)
+
+                                ? complaint.media
+
+                                : [];
+
+
+                        // =========================================
+                        // PREPARE COMPLAINT INFORMATION
+                        // =========================================
+
+                        const requestId = complaint.requestId || `${new Date().getFullYear()}-${crypto.randomUUID()}`;
+                        complaint.requestId = requestId;
+                        sessionStorage.setItem("sagip_current_complaint", JSON.stringify(complaint));
+                        const formData = new FormData();
+                        formData.append("requestId", requestId);
+
+
+                        formData.append(
+                            "name",
+                            complaint.name || ""
                         );
 
-                        return;
 
-                    }
-
-
-                    const media =
-                        Array.isArray(complaint.media)
-
-                            ? complaint.media
-
-                            : [];
+                        formData.append(
+                            "contact",
+                            complaint.contact || ""
+                        );
 
 
-                    // =========================================
-                    // PREPARE COMPLAINT INFORMATION
-                    // =========================================
-
-                    const formData = new FormData();
-
-
-                    formData.append(
-                        "name",
-                        complaint.name || ""
-                    );
+                        formData.append(
+                            "followup",
+                            "SMS"
+                        );
 
 
-                    formData.append(
-                        "contact",
-                        complaint.contact || ""
-                    );
+                        // Updated report type
+
+                        formData.append(
+                            "reportType",
+                            "Complaint"
+                        );
 
 
-                    formData.append(
-                        "followup",
-                        "SMS"
-                    );
+                        formData.append(
+                            "category",
+                            complaint.category.trim()
+                        );
 
 
-                    // Updated report type
-
-                    formData.append(
-                        "reportType",
-                        "Complaint"
-                    );
+                        formData.append(
+                            "categoryOther",
+                            complaint.categoryOther || ""
+                        );
 
 
-                    formData.append(
-                        "category",
-                        complaint.category.trim()
-                    );
+                        formData.append(
+                            "description",
+                            complaint.description.trim()
+                        );
 
 
-                    formData.append(
-                        "categoryOther",
-                        complaint.categoryOther || ""
-                    );
+                        formData.append(
+                            "address",
+                            complaint.address.trim()
+                        );
 
 
-                    formData.append(
-                        "description",
-                        complaint.description.trim()
-                    );
+                        // Preserve backend barangay value
+
+                        formData.append(
+                            "barangay",
+                            complaint.barangay || "Yakal"
+                        );
 
 
-                    formData.append(
-                        "address",
-                        complaint.address.trim()
-                    );
+                        // =========================================
+                        // PRESERVE EXISTING DRAFT ATTACHMENTS
+                        // =========================================
+
+                        for (const item of media) {
+
+                            const savedFile =
+                                await getMediaFile(item.id);
 
 
-                    // Preserve backend barangay value
+                            if (!savedFile || !savedFile.blob) {
 
-                    formData.append(
-                        "barangay",
-                        complaint.barangay || "Yakal"
-                    );
+                                throw new Error(
+                                    `The attachment "${item.name}" could not be retrieved.`
+                                );
 
-
-                    // =========================================
-                    // PRESERVE EXISTING DRAFT ATTACHMENTS
-                    // =========================================
-
-                    for (const item of media) {
-
-                        const savedFile =
-                            await getMediaFile(item.id);
+                            }
 
 
-                        if (!savedFile || !savedFile.blob) {
-
-                            throw new Error(
-                                `The attachment "${item.name}" could not be retrieved.`
+                            formData.append(
+                                "attachments",
+                                savedFile.blob,
+                                savedFile.name || item.name
                             );
 
                         }
 
 
-                        formData.append(
-                            "attachments",
-                            savedFile.blob,
-                            savedFile.name || item.name
-                        );
+                        // =========================================
+                        // SAVE COMPLAINT TO POSTGRESQL
+                        // =========================================
 
-                    }
+                        const response =
+                            await window.SagipApi.request(
+                                "/api/reports",
+                                {
 
+                                    method: "POST",
+                                    loading: false,
 
-                    // =========================================
-                    // SAVE COMPLAINT TO POSTGRESQL
-                    // =========================================
+                                    body: formData,
 
-                    const response =
-                        await window.SagipApi.request(
-                            "/api/reports",
-                            {
+                                    requireSession: true
 
-                                method: "POST",
-
-                                body: formData,
-
-                                requireSession: true
-
-                            }
-                        );
+                                }
+                            );
 
 
-                    const result = await response.json();
+                        const result = await response.json();
 
 
-                    // Verify successful database submission
+                        // Verify successful database submission
 
-                    if (
-                        !response.ok ||
-                        !result.success ||
-                        !result.report
-                    ) {
+                        if (
+                            !response.ok ||
+                            !result.success ||
+                            !result.report
+                        ) {
 
-                        throw new Error(
+                            throw new Error(
 
-                            result.message ||
+                                result.message ||
 
-                            "Unable to submit your complaint."
+                                "Unable to submit your complaint."
 
-                        );
+                            );
 
-                    }
-
-
-                    const savedReport = result.report;
+                        }
 
 
-                    // =========================================
-                    // SAVE RECEIPT REFERENCE
-                    // =========================================
-
-                    sessionStorage.setItem(
-
-                        "sagip_submitted_reference",
-
-                        savedReport.reference
-
-                    );
+                        const savedReport = result.report;
 
 
-                    sessionStorage.setItem(
+                        // =========================================
+                        // SAVE RECEIPT REFERENCE
+                        // =========================================
 
-                        "sagip_submitted_report_id",
+                        sessionStorage.setItem(
 
-                        String(savedReport.id)
+                            "sagip_submitted_reference",
 
-                    );
-
-
-                    // =========================================
-                    // CLEAR COMPLETED COMPLAINT DRAFT
-                    // =========================================
-
-                    sessionStorage.removeItem(
-                        "sagip_current_complaint"
-                    );
-
-
-                    // =========================================
-                    // CLEAN UP EXISTING LOCAL ATTACHMENTS
-                    // =========================================
-
-                    try {
-
-                        await deleteSubmittedMedia(media);
-
-                    } catch (cleanupError) {
-
-                        console.warn(
-
-                            "Local attachment cleanup failed:",
-
-                            cleanupError
+                            savedReport.reference
 
                         );
 
-                    }
+
+                        sessionStorage.setItem(
+
+                            "sagip_submitted_report_id",
+
+                            String(savedReport.id)
+
+                        );
 
 
-                    // =========================================
-                    // DISPLAY SUCCESSFUL COMPLAINT OVERLAY
-                    // =========================================
+                        // =========================================
+                        // CLEAR COMPLETED COMPLAINT DRAFT
+                        // =========================================
 
-                    document.getElementById(
-                        "complaint-success-reference"
-                    ).textContent = savedReport.reference;
+                        sessionStorage.removeItem(
+                            "sagip_current_complaint"
+                        );
 
-                    document.getElementById(
-                        "complaint-success-overlay"
-                    ).showModal();
 
+                        // =========================================
+                        // CLEAN UP EXISTING LOCAL ATTACHMENTS
+                        // =========================================
+
+                        try {
+
+                            await deleteSubmittedMedia(media);
+
+                        } catch (cleanupError) {
+
+                            console.warn(
+
+                                "Local attachment cleanup failed:",
+
+                                cleanupError
+
+                            );
+
+                        }
+
+
+                        // =========================================
+                        // DISPLAY SUCCESSFUL COMPLAINT OVERLAY
+                        // =========================================
+
+                        document.getElementById(
+                            "complaint-success-reference"
+                        ).textContent = savedReport.reference;
+
+                        document.getElementById(
+                            "complaint-success-overlay"
+                        ).showModal();
+                    }, "Submitting your report...");
 
                 } catch (error) {
 

@@ -15,6 +15,7 @@ const { validateBirthday } = require("./registration-birthday");
 const { version: registrationTermsVersion } = require("./registration-terms");
 const { startReportFollowupWorker } = require("./report-followup");
 const { registerPushDeviceRoutes, startResidentPush } = require("./resident-push");
+const { registerResidentPictureRoutes } = require("./resident-profile-picture");
 const { sendEmail } = require("./email-delivery");
 const registrationAgeMessage = "You must be at least 18 years old to create a SAGIP LOKAL account.";
 
@@ -32,40 +33,71 @@ const REPORT_STATUSES = new Set([
     "Escalated", "Out of Scope", "Closed"
 ]);
 
-// Mya's authenticated dispatcher endpoints store a name from public.dispatchers.
-// Their accounts use a separate ID space from public.users.
-const dispatcherNameSql = hasDispatcherDirectory => `
-    COALESCE(
-        NULLIF(BTRIM(CONCAT_WS(' ', sender.first_name, sender.last_name)), ''),
-        ${hasDispatcherDirectory ? `CASE WHEN m.sender_id IS NULL AND NULLIF(LOWER(BTRIM(m.sender_name)), '') <> 'dispatcher' THEN (
-            SELECT BTRIM(d.name)
+// Resident and dispatcher accounts belong to different directories.
+function messageDispatcherSql(hasDirectory) {
+    return `COALESCE(
+        ${hasDirectory ? `(
+            SELECT jsonb_build_object('id', 'dispatcher:' || d.id, 'name', d.name, 'avatar', to_jsonb(d)->>'avatar')
             FROM public.dispatchers d
-            WHERE LOWER(BTRIM(d.name)) = LOWER(BTRIM(m.sender_name))
-            ORDER BY d.id
-            LIMIT 1
-        ) END` : "NULL"}
-    )
-`;
-const reportDispatcherNameSql = dispatcherName => `(
-    SELECT ${dispatcherName}
-    FROM public.report_messages m
-    LEFT JOIN public.users sender ON sender.id = m.sender_id AND sender.role = 'dispatch'
-    WHERE m.report_id = r.id AND m.sender_role = 'dispatch'
-        AND ${dispatcherName} IS NOT NULL
-    ORDER BY m.created_at DESC, m.id DESC
-    LIMIT 1
-)`;
+            WHERE d.id::text = to_jsonb(m)->>'dispatcher_account_id'
+        ),` : ""}
+        CASE WHEN sender.id IS NOT NULL THEN jsonb_build_object(
+            'id', 'user:' || sender.id, 'name', NULLIF(BTRIM(CONCAT_WS(' ', sender.first_name, sender.last_name)), '')
+        ) END
+        ${hasDirectory ? `, CASE WHEN m.sender_id IS NULL AND to_jsonb(m)->>'dispatcher_account_id' IS NULL
+            AND NULLIF(LOWER(BTRIM(m.sender_name)), '') <> 'dispatcher' THEN (
+                SELECT jsonb_build_object('id', 'dispatcher:' || min(d.id), 'name', min(d.name),
+                    'avatar', min(to_jsonb(d)->>'avatar'))
+                FROM public.dispatchers d
+                WHERE LOWER(BTRIM(d.name)) = LOWER(BTRIM(m.sender_name))
+                HAVING count(*) = 1
+            ) END` : ""}
+    )`;
+}
+
+function reportDispatcherSql({ directory, assignment }, residentOnly) {
+    return `COALESCE((
+        SELECT candidate.profile FROM (
+            SELECT ${messageDispatcherSql(directory)} AS profile, m.created_at, m.id
+            FROM public.report_messages m
+            LEFT JOIN public.users sender ON sender.id = m.sender_id AND sender.role = 'dispatch'
+            WHERE m.report_id = r.id AND m.sender_role = 'dispatch'
+                ${residentOnly ? "AND (r.resident_messages_hidden_through IS NULL OR m.created_at > r.resident_messages_hidden_through)" : ""}
+        ) candidate
+        WHERE candidate.profile IS NOT NULL
+        ORDER BY candidate.created_at DESC, candidate.id DESC
+        LIMIT 1
+    )${assignment ? `, (
+        SELECT jsonb_build_object('id', 'dispatcher:' || d.id, 'name', d.name, 'avatar', to_jsonb(d)->>'avatar')
+        FROM public.dispatches a JOIN public.dispatchers d ON d.id = a.assigned_dispatcher_id
+        WHERE a.report_id = r.id AND a.closed_at IS NULL
+        ORDER BY a.id DESC LIMIT 1
+    )` : ", NULL"})`;
+}
 
 let dispatcherDirectory;
 
-async function getDispatcherNameSql() {
-    dispatcherDirectory ??= pool.query(
-        "SELECT to_regclass('public.dispatchers') IS NOT NULL AS present"
-    ).then(result => result.rows[0].present).catch(error => {
+function getDispatcherDirectory() {
+    dispatcherDirectory ??= pool.query(`
+        SELECT to_regclass('public.dispatchers') IS NOT NULL AS directory,
+            (SELECT count(*) = 3 FROM information_schema.columns
+             WHERE table_schema = 'public' AND table_name = 'dispatches'
+               AND column_name IN ('report_id', 'assigned_dispatcher_id', 'closed_at'))
+            AND to_regclass('public.dispatchers') IS NOT NULL AS assignment
+    `).then(result => result.rows[0]).catch(error => {
         dispatcherDirectory = undefined;
         throw error;
     });
-    return dispatcherNameSql(await dispatcherDirectory);
+    return dispatcherDirectory;
+}
+
+function includeDispatcher({ dispatcherProfile, ...row }) {
+    return {
+        ...row,
+        dispatcherId: dispatcherProfile?.id ?? null,
+        dispatcherName: dispatcherProfile?.name ?? null,
+        dispatcherAvatar: dispatcherProfile?.avatar ?? null
+    };
 }
 
 const latestReportMessage = (residentOnly = true) => `
@@ -2037,6 +2069,7 @@ app.post(
 // =========================================
 
 registerPushDeviceRoutes(app, pool, requireAuth, requireResident);
+registerResidentPictureRoutes(app, pool, requireAuth, requireResident);
 
 app.get("/api/auth/me", requireAuth, (req, res) => {
 
@@ -2129,9 +2162,14 @@ app.post(
             categoryOther,
             description,
             address,
-            barangay
+            barangay,
+            requestId
         } = req.body;
 
+        if (requestId !== undefined && (typeof requestId !== "string" ||
+            !/^\d{4}-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(requestId))) {
+            return res.status(400).json({ success: false, message: "Invalid complaint request." });
+        }
 
         // =========================================
         // VALIDATE GENERAL REPORT TYPE
@@ -2359,6 +2397,30 @@ app.post(
 
             await client.query("BEGIN");
 
+            const year = requestId ? requestId.slice(0, 4) : new Date().getFullYear();
+            const suffix = requestId
+                ? crypto.createHash("sha256").update(`${req.auth.userId}:${requestId}`).digest("hex").slice(0, 24)
+                : crypto.randomBytes(5).toString("hex");
+            const reference = `CN-${year}-${suffix.toUpperCase()}`;
+
+            if (requestId) {
+                await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [reference]);
+                const { rows: [previous] } = await client.query(`
+                    SELECT id, reference, status, created_at FROM public.reports
+                    WHERE reference = $1 AND resident_id = $2
+                `, [reference, req.auth.userId]);
+                if (previous) {
+                    const { rows: attachments } = await client.query(`
+                        SELECT original_name AS name, mime_type AS type, file_size AS size
+                        FROM public.report_attachments WHERE report_id = $1 ORDER BY id
+                    `, [previous.id]);
+                    await client.query("COMMIT");
+                    return res.status(201).json({
+                        success: true, message: "Report submitted successfully.",
+                        report: { ...previous, attachments }
+                    });
+                }
+            }
 
             // =========================================
             // GENERATE COMPLAINT REFERENCE
@@ -2383,12 +2445,6 @@ app.post(
                     });
                 }
             }
-
-            const year = new Date().getFullYear();
-
-            const reference =
-                `CN-${year}-${crypto.randomBytes(5).toString("hex").toUpperCase()}`;
-
 
             // =========================================
             // SAVE GENERAL COMPLAINT
@@ -2649,7 +2705,7 @@ app.get("/api/reports", requireAuth, async (req, res) => {
                 false
             ];
 
-        const dispatcherName = await getDispatcherNameSql();
+        const dispatcherDirectory = await getDispatcherDirectory();
         const result = await pool.query(`
 
             SELECT
@@ -2667,7 +2723,7 @@ app.get("/api/reports", requireAuth, async (req, res) => {
                 r.barangay,
                 r.status,
                 r.created_at AS timestamp,
-                ${reportDispatcherNameSql(dispatcherName)} AS "dispatcherName",
+                ${reportDispatcherSql(dispatcherDirectory, isResident)} AS "dispatcherProfile",
 
                 COALESCE(
                     json_agg(
@@ -2773,7 +2829,7 @@ app.get("/api/reports", requireAuth, async (req, res) => {
 
         return res.json({
             success: true,
-            reports: result.rows
+            reports: result.rows.map(includeDispatcher)
         });
 
     } catch (error) {
@@ -2842,7 +2898,7 @@ app.get("/api/reports/:id", requireAuth, async (req, res) => {
                 LOCATION_SETTINGS.barangay
             ];
 
-        const dispatcherName = await getDispatcherNameSql();
+        const dispatcherDirectory = await getDispatcherDirectory();
         const result = await pool.query(`
 
             SELECT
@@ -2860,7 +2916,7 @@ app.get("/api/reports/:id", requireAuth, async (req, res) => {
                 r.barangay,
                 r.status,
                 r.created_at AS timestamp,
-                ${reportDispatcherNameSql(dispatcherName)} AS "dispatcherName",
+                ${reportDispatcherSql(dispatcherDirectory, isResident)} AS "dispatcherProfile",
 
                 COALESCE(
                     json_agg(
@@ -2952,7 +3008,7 @@ app.get("/api/reports/:id", requireAuth, async (req, res) => {
             success: true,
 
             report: {
-                ...result.rows[0],
+                ...includeDispatcher(result.rows[0]),
                 history: history.rows,
                 referrals
             }
@@ -3041,7 +3097,7 @@ app.get(
         let client;
         let transactionOpen = false;
         try {
-            const dispatcherName = await getDispatcherNameSql();
+            const { directory } = await getDispatcherDirectory();
             client = await pool.connect();
             await client.query("BEGIN");
             transactionOpen = true;
@@ -3120,7 +3176,7 @@ app.get(
 
                     m.sender_role AS "senderRole",
 
-                    CASE WHEN m.sender_role = 'dispatch' THEN ${dispatcherName} END AS "dispatcherName",
+                    CASE WHEN m.sender_role = 'dispatch' THEN ${messageDispatcherSql(directory)} END AS "dispatcherProfile",
 
                     m.message,
 
@@ -3163,7 +3219,7 @@ app.get(
 
             return res.json({
                 success: true,
-                messages: result.rows
+                messages: result.rows.map(includeDispatcher)
             });
 
         } catch (error) {
@@ -4126,10 +4182,14 @@ app.use((err, req, res, next) => {
 
 if (require.main === module) {
     if (process.env.NODE_ENV === "production" && process.env.RESIDENT_PUSH_ENABLED === "1") {
-        const { initializeApp, applicationDefault } = require("firebase-admin/app");
-        const { getMessaging } = require("firebase-admin/messaging");
-        const firebase = initializeApp({ credential: applicationDefault(), projectId: process.env.FIREBASE_PROJECT_ID });
-        startResidentPush(pool, message => getMessaging(firebase).send(message));
+        try {
+            const { initializeApp, applicationDefault } = require("firebase-admin/app");
+            const { getMessaging } = require("firebase-admin/messaging");
+            const firebase = initializeApp({ credential: applicationDefault(), projectId: process.env.FIREBASE_PROJECT_ID });
+            startResidentPush(pool, message => getMessaging(firebase).send(message));
+        } catch {
+            console.error("Resident push could not start. Check Firebase credentials and project configuration.");
+        }
     }
 
     if (process.env.NODE_ENV === "production" && smsMode === "live" && process.env.REPORT_FOLLOWUP_ENABLED === "1") {

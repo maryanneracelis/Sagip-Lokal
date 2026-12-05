@@ -18,6 +18,7 @@
 
     <!-- Main Stylesheet -->
     <link rel="stylesheet" href="login.css">
+    <link rel="stylesheet" href="language-options.css">
     <link rel="stylesheet" href="interaction.css">
 </head>
 
@@ -44,6 +45,10 @@
                 </p>
 
             </div>
+            <div id="startup-retry" role="alert" hidden>
+                <p>Unable to connect. Please try again.</p>
+                <button type="button">Retry</button>
+            </div>
 
         </section>
 
@@ -52,27 +57,24 @@
              LANGUAGE PREFERENCES PAGE
         ====================================== -->
 
-        <section id="language-page"
-                 class="screen language-screen hidden">
-
-            <div class="language-card">
-
-                <h2>Choose your language</h2>
-
-                <button type="button"
-                        class="language-button"
-                        data-language="en">
-                    English
+        <section id="language-page" class="screen register-screen hidden">
+            <div class="register-banner"></div>
+            <div class="register-panel">
+                <button type="button" class="back-arrow" data-back="getStarted" aria-label="Go back">
+                    <img src="./images/back-arrow.png" alt="">
                 </button>
+                <div class="register-form-content">
+                    <h2>Language Preferences</h2>
 
-                <button type="button"
-                        class="language-button"
-                        data-language="tl">
-                    Tagalog
-                </button>
-
+                    <p class="language-description">
+                        Choose your preferred language to continue.
+                    </p>
+                    <div class="language-choices" data-no-translate>
+                        <label class="language-choice"><input type="radio" name="registration-language" value="en">English</label>
+                        <label class="language-choice"><input type="radio" name="registration-language" value="tl">Tagalog</label>
+                    </div>
+                </div>
             </div>
-
         </section>
 
 
@@ -219,7 +221,7 @@
                 <button
                     type="button"
                     class="back-arrow"
-                    data-back="getStarted"
+                    data-back="language"
                     aria-label="Go back"
                 >
                     <img src="./images/back-arrow.png" alt="">
@@ -312,7 +314,6 @@
                             inputmode="numeric"
                             placeholder="mm/dd/yyyy"
                             autocomplete="bday"
-                            maxlength="10"
                             required
                         >
 
@@ -403,7 +404,7 @@
 
                 <div class="register-form-content">
 
-                    <h2>Where is your location?</h2>
+                    <h2>Your Current Address</h2>
 
                     <p>Enter your location</p>
 
@@ -470,17 +471,23 @@
                         <!-- Street Number -->
                         <div>
 
-                            <label for="resident-street-number">
-                                Street Number
-                            </label>
+                            <label>Home Address</label>
+                            <label for="resident-block-number">Block Number</label>
 
                             <input
-                                id="resident-street-number"
+                                id="resident-block-number"
                                 type="text"
-                                placeholder="Enter your street number"
+                                inputmode="numeric"
+                                maxlength="12"
+                                placeholder="Block Number"
                                 required
                             >
 
+                        </div>
+                        <div>
+                            <label for="resident-lot-number">Lot Number</label>
+                            <input id="resident-lot-number" type="text" inputmode="numeric"
+                                   maxlength="12" placeholder="Lot Number" required>
                         </div>
 
                     </div>
@@ -525,7 +532,7 @@
                 <button
                     type="button"
                     class="back-arrow"
-                    data-back="registerBarangay"
+                    data-back="registerOtp"
                     aria-label="Go back"
                 >
                     <img src="./images/back-arrow.png" alt="">
@@ -713,7 +720,7 @@
                 <button
                     type="button"
                     class="back-arrow"
-                    data-back="registerEmail"
+                    data-back="registerBarangay"
                     aria-label="Go back"
                 >
                     <img src="./images/back-arrow.png" alt="">
@@ -734,8 +741,6 @@
                         type="tel"
                         placeholder="Mobile Number"
                         autocomplete="tel"
-                        inputmode="numeric"
-                        maxlength="11"
                         required
                     >
 
@@ -1579,6 +1584,18 @@
          GLOBAL CUSTOM ALERT MODAL
     ====================================== -->
 
+    <dialog id="registration-terms" class="app-alert-modal" aria-labelledby="registration-terms-title">
+        <img src="images/colored-logo.png" class="info-logo" alt="SAGIP LOKAL">
+        <h2 id="registration-terms-title">Terms and Conditions</h2>
+        <div id="registration-terms-content" tabindex="0"></div>
+        <label><input type="checkbox" id="registration-terms-agreement">
+            <span>I have read and agree to the Terms and Conditions of SAGIP LOKAL.</span>
+        </label>
+        <form method="dialog">
+            <button type="submit" value="cancel">Cancel</button>
+            <button type="submit" value="agree" id="registration-terms-continue" disabled>Continue</button>
+        </form>
+    </dialog>
     <dialog
         id="app-alert-modal"
         class="app-alert-modal"
@@ -1640,6 +1657,9 @@
 
     <script src="api.js"></script>
     <script src="settings-language.js"></script>
+    <script src="registration-mobile.js"></script>
+    <script src="registration-birthday.js"></script>
+    <script src="registration-terms.js"></script>
     <script type="module" src="auth.js"></script>
 
 
@@ -1666,9 +1686,9 @@
             // Automatically insert slashes while typing
             birthday.addEventListener("input", function () {
 
-                let digits = birthday.value
-                    .replace(/\D/g, "")
-                    .slice(0, 8);
+                const value = birthday.value;
+                if (!/^(?:\d{0,8}|\d{2}\/\d{0,2}|\d{2}\/\d{2}\/\d{0,4})$/.test(value)) return;
+                const digits = value.replaceAll("/", "");
 
                 if (digits.length > 4) {
 
@@ -1688,38 +1708,6 @@
                     birthday.value = digits;
 
                 }
-            });
-
-            // Open calendar when the icon is clicked
-            calendarButton.addEventListener("click", function () {
-
-                try {
-
-                    if (typeof datePicker.showPicker === "function") {
-                        datePicker.showPicker();
-                    } else {
-                        datePicker.click();
-                    }
-
-                } catch (error) {
-
-                    datePicker.click();
-
-                }
-            });
-
-            // Convert selected date to MM/DD/YYYY
-            datePicker.addEventListener("change", function () {
-
-                if (!datePicker.value) {
-                    return;
-                }
-
-                const [year, month, day] =
-                    datePicker.value.split("-");
-
-                birthday.value = `${month}/${day}/${year}`;
-
             });
 
         });

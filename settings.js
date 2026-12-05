@@ -390,39 +390,31 @@
     // LOAD ACCOUNT SETTINGS
     // =========================================
 
+    let loadingAccount = false;
+
     async function load() {
-
-        $("settings-loading").hidden = false;
-        $("settings-retry").hidden = true;
-
-        $("settings-loading").textContent = tr(
-            "Loading settings...",
-            "Nilo-load ang mga setting..."
-        );
+        if (loadingAccount) return;
+        loadingAccount = true;
+        const status = $("settings-error");
+        const retry = $("settings-retry");
+        status.hidden = true;
+        retry.hidden = true;
 
         try {
-
-            account = (await request()).profile;
-
-            setLanguage(account.language);
-
-            renderList();
-
-            $("settings-list").hidden = false;
-            $("settings-loading").hidden = true;
-
+            await api.withLoading(async () => {
+                account = (await request()).profile;
+                setLanguage(account.language);
+                renderList();
+                $("settings-list").hidden = false;
+            }, "Loading settings...");
         } catch (error) {
-
-            $("settings-loading").textContent =
-                error.message;
-
-            $("settings-retry").textContent =
-                tr("Try again", "Subukan muli");
-
-            $("settings-retry").hidden = false;
-
+            status.textContent = error.message;
+            status.hidden = false;
+            retry.textContent = tr("Try again", "Subukan muli");
+            retry.hidden = false;
+        } finally {
+            loadingAccount = false;
         }
-
     }
 
 
@@ -764,15 +756,15 @@
                 }
             );
 
-            field(
-                "streetNumber",
-                tr("Street address", "Address ng kalsada"),
-                {
-                    value: account.streetNumber,
-                    max: 150,
-                    autocomplete: "street-address"
-                }
-            );
+            const homeAddress = /^Block (\d{1,12}) Lot (\d{1,12})$/.exec(account.streetNumber || "");
+            if (homeAddress) {
+                field("blockNumber", tr("Block Number", "Numero ng Block"), { value: homeAddress[1], max: 12, numeric: true });
+                field("lotNumber", tr("Lot Number", "Numero ng Lote"), { value: homeAddress[2], max: 12, numeric: true });
+            } else {
+                field("streetNumber", tr("Street address", "Address ng kalsada"), {
+                    value: account.streetNumber, max: 150, autocomplete: "street-address"
+                });
+            }
 
             current();
 
@@ -1211,7 +1203,9 @@
                         {
                             barangay: value("barangay"),
                             phase: value("phase"),
-                            streetNumber: value("streetNumber"),
+                            ...($("blockNumber") ? {
+                                blockNumber: value("blockNumber"), lotNumber: value("lotNumber")
+                            } : { streetNumber: value("streetNumber") }),
                             currentPasscode: value("currentPasscode")
                         }
                     );
@@ -1596,45 +1590,11 @@
 
 
         terms: [
-
             tr("TERMS AND CONDITIONS", "MGA TUNTUNIN AT KONDISYON"),
-
-            [
-
-                [
-                    tr("RESPONSIBLE USE", "RESPONSABLENG PAGGAMIT"),
-
-                    tr(
-                        "Submit truthful complaints about community concerns. Do not submit knowingly false reports, threats, harassment or other people's private information unnecessarily.",
-
-                        "Magsumite ng totoong reklamo tungkol sa komunidad. Huwag magsumite ng sadyang maling ulat, pagbabanta, pangha-harass o hindi kailangang pribadong impormasyon ng ibang tao."
-                    )
-                ],
-
-                [
-                    tr("ACCOUNT SECURITY", "SEGURIDAD NG ACCOUNT"),
-
-                    tr(
-                        "Protect your passcode and verification codes. Do not share access to your account. Report details should be accurate and relevant.",
-
-                        "Protektahan ang passcode at verification code. Huwag ibahagi ang access sa account. Dapat tama at kaugnay ang mga detalye ng ulat."
-                    )
-                ],
-
-                [
-                    tr("REPORT HANDLING", "PAGPROSESO NG ULAT"),
-
-                    tr(
-                        "Submitting a complaint does not guarantee an immediate response or resolution. For immediate danger, contact appropriate emergency responders directly.",
-
-                        "Ang pagsusumite ng reklamo ay hindi garantiya ng agarang tugon o resolusyon. Kung may agarang panganib, direktang makipag-ugnayan sa nararapat na emergency responders."
-                    )
-                ]
-
-            ]
-
+            window.SagipTerms.sections.map(([heading, translatedHeading, body, translatedBody]) => [
+                tr(heading, translatedHeading), tr(body, translatedBody)
+            ])
         ],
-
 
         permissions: [
 

@@ -1,0 +1,140 @@
+/* SKELETON LOADING ANIMATION */
+
+.skeleton-block {
+    display: block;
+    flex-shrink: 0;
+    border-radius: 8px;
+
+    background: linear-gradient(
+        105deg,
+        #e5e5e5 25%,
+        #f5f5f5 50%,
+        #eeeeee 75%
+    );
+
+    background-size: 220% 100%;
+    animation: sagip-shimmer 1.6s ease-in-out infinite;
+}
+
+.skeleton-avatar {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+}
+
+/* Name and description placeholders */
+
+.skeleton-line {
+    width: 76%;
+    height: 11px;
+    margin: 0;
+    border-radius: 4px;
+}
+
+.skeleton-line.short {
+    width: 48%;
+    height: 10px;
+}
+
+/* Timestamp placeholder */
+
+.skeleton-time {
+    width: 46px;
+    height: 10px;
+    align-self: start;
+    margin-top: 7px;
+    border-radius: 4px;
+}
+
+/* Chat bubble placeholder */
+
+.skeleton-message {
+    width: min(62%, 240px);
+    height: 42px;
+    border-radius: 18px;
+}
+
+@keyframes sagip-shimmer {
+    from {
+        background-position: 100% 0;
+    }
+
+    to {
+        background-position: -100% 0;
+    }
+}
+
+/* HEARTBEAT LOADING */
+
+.sagip-loading {
+    position: fixed;
+    inset: var(--app-center-y, 50%) auto auto var(--app-center-x, 50%);
+    translate: -50% -50%;
+    margin: 0;
+    padding: 0;
+    max-width: calc(var(--app-visible-width, 100vw) - 32px);
+    visibility: visible;
+    background: transparent;
+    border: 0;
+    outline: 0;
+    box-shadow: none;
+    overflow: visible;
+}
+
+.sagip-loading::backdrop {
+    background: rgb(255 255 255 / 55%);
+    -webkit-backdrop-filter: blur(3px);
+    backdrop-filter: blur(3px);
+}
+
+.heartbeat-loader {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+}
+
+.heartbeat-loading-text {
+    margin: 0;
+    font: 400 15px "Albert Sans", sans-serif;
+    color: #777;
+    text-align: center;
+}
+
+.ecg-trace {
+    stroke-dasharray: 40 100;
+    animation: ecg-scan 1.6s linear infinite;
+}
+
+@keyframes ecg-scan {
+    from { stroke-dashoffset: 40; }
+    to { stroke-dashoffset: -100; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .skeleton-block { animation: none; }
+    .ecg-trace {
+        animation: none;
+        stroke-dasharray: none;
+    }
+}
+
+.sagip-connection {
+    visibility: visible;
+    max-width: min(320px, calc(100% - 48px));
+    text-align: center;
+    color: #212121;
+    border: 0;
+    border-radius: 16px;
+    padding: 24px;
+    box-shadow: 0 12px 28px #0002;
+}
+
+.sagip-connection button {
+    border: 0;
+    border-radius: 10px;
+    background: #f4511e;
+    color: white;
+    padding: 9px 20px;
+}
+

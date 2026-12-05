@@ -22,6 +22,7 @@
 
     <link rel="stylesheet" href="manage-profile.css">
     <link rel="stylesheet" href="interaction.css">
+    <link rel="stylesheet" href="profile-picture.css">
 </head>
 
 <body data-require-auth="true">
@@ -56,13 +57,13 @@
                     src="./images/User.png"
                     alt="Profile picture"
                     class="account-image"
+                    data-resident-picture
                 >
 
                 <div class="account-information">
 
                     <h3 id="account-name"
                         aria-live="polite">
-                        Loading account...
                     </h3>
 
                     <p id="account-status">
@@ -118,6 +119,7 @@
 
     <script src="api.js"></script>
     <script src="settings-language.js"></script>
+    <script src="profile-picture.js"></script>
 
     <script>
         document.addEventListener(
@@ -134,40 +136,42 @@
                     document.getElementById("account-check");
 
                 try {
+                    await window.SagipApi.withLoading(async () => {
 
-                    const response =
-                        await window.SagipApi.request(
-                            "/api/auth/me",
-                            { requireSession: true }
-                        );
+                        const response =
+                            await window.SagipApi.request(
+                                "/api/auth/me",
+                                { requireSession: true }
+                            );
 
-                    const result = await response.json();
+                        const result = await response.json();
 
-                    if (
-                        !response.ok ||
-                        !result.success ||
-                        !result.user
-                    ) {
-                        throw new Error(
-                            "Unable to retrieve account."
-                        );
-                    }
+                        if (
+                            !response.ok ||
+                            !result.success ||
+                            !result.user
+                        ) {
+                            throw new Error(
+                                "Unable to retrieve account."
+                            );
+                        }
 
-                    const user = result.user;
+                        const user = result.user;
 
-                    const fullName = [
-                        user.firstName,
-                        user.lastName
-                    ].filter(Boolean).join(" ");
+                        const fullName = [
+                            user.firstName,
+                            user.lastName
+                        ].filter(Boolean).join(" ");
 
-                    accountName.toggleAttribute("data-no-translate", Boolean(fullName));
-                    accountName.textContent =
-                        fullName || "Resident";
+                        accountName.toggleAttribute("data-no-translate", Boolean(fullName));
+                        accountName.textContent =
+                            fullName || "Resident";
 
-                    accountStatus.textContent =
-                        "Signed in";
+                        accountStatus.textContent =
+                            "Signed in";
 
-                    accountCheck.hidden = false;
+                        accountCheck.hidden = false;
+                    }, "Loading profile...");
 
                 } catch (error) {
 

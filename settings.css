@@ -135,8 +135,8 @@ a {
 }
 
 
-/* LOADING TEXT */
-#settings-loading {
+/* Settings load errors */
+#settings-error {
     text-align: center;
     color: var(--muted);
     padding: 36px var(--gutter);
@@ -698,34 +698,6 @@ select.full-input {
 /* =========================================
    LANGUAGE SELECTION
 ========================================= */
-
-.language-choices {
-    display: grid;
-    gap: 10px;
-}
-
-.language-choice {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-
-    padding: 13px;
-
-    border: 1.5px solid var(--border);
-    border-radius: 8px;
-
-    cursor: pointer;
-}
-
-.language-choice input {
-    accent-color: var(--red);
-}
-
-.language-choice:has(input:checked) {
-    border-color: var(--red);
-    color: var(--red);
-}
-
 
 /* PRIVACY, TERMS AND HELP POP-UPS
    MISSION, VISION AND OBJECTIVE DESIGN */

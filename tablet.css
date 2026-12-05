@@ -1,0 +1,66 @@
+/* Loaded only for portrait tablet-sized viewports. Keep the single-screen flow. */
+:root {
+    --tablet-frame: min(100vw, 720px);
+}
+
+body .home-page,
+body .home-page.conversation-page {
+    width: var(--tablet-frame);
+    max-width: none;
+    --resident-content-gutter: 32px;
+}
+
+body :is(.app, .settings-page, .manage-profile-page, .archive-page, .switch-login-page, .complaint-page) {
+    --page-width: min(calc(100% - 32px), 680px);
+    width: var(--page-width);
+    max-width: none;
+}
+
+body .home-page .home-bottom-nav {
+    --nav-height: 84px;
+    --nav-icon-size: 32px;
+}
+
+.home-nav-item { font-size: 13px; }
+.home-header .brand-mark img { width: min(310px, 100%); }
+.conversation-search { --search-height: 50px; }
+
+.home-report-list > :is(a.report-item, .list-skeleton-row),
+[data-list-skeleton] > .list-skeleton-row {
+    min-height: 74px;
+    grid-template-columns: 56px minmax(0, 1fr) auto;
+}
+
+.home-page :is(.conversation-avatar, .skeleton-avatar, .notification-icon) {
+    width: 56px;
+    height: 56px;
+}
+
+.home-page .conversation-avatar img { width: 100%; height: 100%; }
+.home-page :is(.conversation-copy, .conversation-preview, .notification-content h3, .notification-content p) { font-size: 17px; }
+.home-page :is(.conversation-meta time, .notification-right time) { font-size: 15px; }
+.home-page .chat-bubble { font-size: 16px; }
+.home-page .resident-avatar-small { width: 48px; height: 48px; }
+.home-page :is(.reports-header h1, .resident-page-content > header h1),
+:is(.settings-page, .manage-profile-page, .archive-page, .switch-login-page) header h1 { font-size: 28px; }
+
+:is(.settings-page, .manage-profile-page, .archive-page, .switch-login-page, .complaint-page, .app)
+    :is(input:not([type=checkbox], [type=radio], [type=range]), select, textarea, .primary-button) {
+    font-size: 17px;
+}
+
+.home-page .report-detail-section { padding: 22px; }
+.home-page .report-detail-section h3 { font-size: 19px; }
+.home-page .report-detail-field :is(dt, dd) { font-size: 17px; }
+.home-page .report-details-actions button { min-height: 50px; font-size: 17px; }
+.selected-attachment-chip { max-width: min(240px, 100%); }
+.heartbeat-loading-text { font-size: 17px; }
+
+.profile-picture-dialog { width: min(560px, var(--app-visible-width)); }
+.profile-picture-dialog h2 { font-size: 23px; }
+.picture-actions button:not(.picture-sheet-cancel) { min-height: 60px; font-size: 17px; }
+.profile-picture-dialog .picture-sheet-cancel { min-height: 50px; font-size: 17px; }
+
+body.media-screen-open #report-media-screen {
+    max-width: var(--tablet-frame) !important;
+}

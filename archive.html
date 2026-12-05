@@ -25,6 +25,7 @@
     <link rel="stylesheet" href="archive.css">
 
     <link rel="stylesheet" href="interaction.css">
+    <link rel="stylesheet" href="loading.css">
 </head>
 
 <body class="archive-screen" data-require-auth="true">
@@ -80,13 +81,6 @@
         </label>
 
 
-        <!-- LOADING -->
-
-        <p id="archive-loading" class="archive-loading" role="status">
-            Loading archived reports...
-        </p>
-
-
         <!-- EMPTY STATE -->
 
         <section id="archive-empty"
@@ -122,6 +116,7 @@
            class="archive-status"
            role="status">
         </p>
+        <button id="archive-retry" class="archive-restore-button" type="button" hidden>Try again</button>
 
     </main>
 
@@ -173,8 +168,8 @@
         const archiveList =
             document.getElementById("archive-list");
 
-        const archiveLoading =
-            document.getElementById("archive-loading");
+        const archiveRetry = document.getElementById("archive-retry");
+        let showArchiveLoader = true;
 
         const archiveEmpty =
             document.getElementById("archive-empty");
@@ -269,37 +264,32 @@
             if (isProcessing || archiveModal.open) return;
             const previousReports = archivedReports;
 
-            if (!hasLoaded) archiveLoading.hidden = false;
+            const showLoader = showArchiveLoader;
+            showArchiveLoader = false;
+            archiveRetry.hidden = true;
 
-            try {
-
-                const result = await archiveRequest(
-                    "/api/archive"
-                );
-
-                const reports = Array.isArray(result.reports)
-                    ? result.reports
-                    : [];
-
+            const retrieve = async () => {
+                const result = await archiveRequest("/api/archive");
+                if (!Array.isArray(result.reports)) {
+                    throw new Error("Unable to load archived reports.");
+                }
                 if (isProcessing || archiveModal.open || archivedReports !== previousReports ||
-                    (hasLoaded && JSON.stringify(reports) === JSON.stringify(previousReports))) return;
+                    (hasLoaded && JSON.stringify(result.reports) === JSON.stringify(previousReports))) return;
 
                 if (!hasLoaded) archiveStatus.textContent = "";
-                archivedReports = reports;
+                archivedReports = result.reports;
                 hasLoaded = true;
-
                 renderArchive();
+            };
 
+            try {
+                if (showLoader) await window.SagipApi.withLoading(retrieve, "Loading archived reports...");
+                else await retrieve();
             } catch (error) {
-
                 if (!hasLoaded) {
                     archiveStatus.textContent = error.message || "Unable to load archived reports.";
+                    archiveRetry.hidden = false;
                 }
-
-            } finally {
-
-                archiveLoading.hidden = true;
-
             }
 
         }
@@ -393,7 +383,8 @@
                 const status = document.createElement("span");
                 status.className = "report-status";
                 status.textContent = report.status || "Status unavailable";
-                category.append(status, " · ", report.category || "Complaint");
+                category.append(status, " · ", report.category || "Complaint", " · ",
+                    window.SagipLanguage.translate(report.kind === "conversation" ? "Conversation" : "Report"));
 
 
                 const date = document.createElement("time");
@@ -547,6 +538,7 @@
             modalError.textContent = "";
 
             const reportId = String(selectedReport.id);
+            const kind = selectedReport.kind || "report";
 
             const action = selectedAction;
 
@@ -563,7 +555,7 @@
                     await archiveRequest(
                         "/api/archive/" +
                         encodeURIComponent(reportId) +
-                        "/restore",
+                        "/restore?kind=" + encodeURIComponent(kind),
                         {
                             method: "PATCH"
                         }
@@ -573,7 +565,7 @@
 
                     await archiveRequest(
                         "/api/archive/" +
-                        encodeURIComponent(reportId),
+                        encodeURIComponent(reportId) + "?kind=" + encodeURIComponent(kind),
                         {
                             method: "DELETE",
                             body: JSON.stringify({
@@ -587,7 +579,7 @@
 
                 archivedReports = archivedReports.filter(
 
-                    report => String(report.id) !== reportId
+                    report => String(report.id) !== reportId || (report.kind || "report") !== kind
 
                 );
 
@@ -640,12 +632,12 @@
 
         document.addEventListener(
             "DOMContentLoaded",
-            async () => {
-
-                if (await window.SagipApi.requireSession()) {
-                    window.SagipApi.pollVisible(loadArchive);
-                }
-
+            () => {
+                const refresh = window.SagipApi.pollVisible(loadArchive);
+                archiveRetry.addEventListener("click", () => {
+                    showArchiveLoader = true;
+                    void refresh();
+                });
             },
             { once: true }
         );

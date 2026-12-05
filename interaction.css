@@ -81,6 +81,28 @@
     }
 }
 
+@media (prefers-reduced-motion: no-preference) {
+    body > main { animation: resident-page-in 200ms ease-out; }
+    #notification-menu-actions:not([hidden]) { animation: resident-menu-in 160ms ease-out; }
+
+    :is(input, textarea, select) {
+        transition: border-color 150ms ease, box-shadow 150ms ease;
+    }
+
+    :is(.action-card-create, .report-details-actions button, .picture-sheet-cancel):active:not(:disabled) {
+        scale: .98;
+    }
+
+    @keyframes resident-page-in {
+        from { opacity: .88; }
+        to { opacity: 1; }
+    }
+    @keyframes resident-menu-in {
+        from { opacity: 0; translate: 0 -4px; }
+        to { opacity: 1; translate: 0 0; }
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     :is(.back-arrow, .back-button, .archive-back, #back-button,
         #back-to-complaints, #back-to-reports, #close-report-media),

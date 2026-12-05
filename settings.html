@@ -22,7 +22,9 @@
           rel="stylesheet">
 
     <link rel="stylesheet" href="settings.css">
+    <link rel="stylesheet" href="language-options.css">
     <link rel="stylesheet" href="interaction.css">
+    <link rel="stylesheet" href="loading.css">
 </head>
 
 <body class="settings-screen" data-require-auth="true">
@@ -49,9 +51,7 @@
 
             </header>
 
-            <p id="settings-loading" role="status">
-                Loading settings...
-            </p>
+            <p id="settings-error" role="status" hidden></p>
 
             <button id="settings-retry"
                     class="primary-button retry"
@@ -244,6 +244,7 @@
 
     <script src="api.js"></script>
     <script src="settings-language.js"></script>
+    <script src="registration-terms.js"></script>
     <script src="settings.js"></script>
 
 </body>

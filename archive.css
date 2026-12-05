@@ -175,16 +175,9 @@ a {
    LOADING AND EMPTY STATE
 ========================================= */
 
-.archive-loading {
-    position: fixed;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: calc(100% - 48px);
-    margin: 0;
-    color: #777777;
-    font-size: 15px;
-    text-align: center;
+#archive-retry {
+    align-self: center;
+    margin: 0 0 14px;
 }
 
 .archive-empty {

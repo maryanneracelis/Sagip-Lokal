@@ -1212,20 +1212,32 @@ module.exports = function registerSettingsRoutes({
 
     app.post("/api/notifications/read-all", ...auth, noStore, route(async (req, res) => {
         const { items } = req.body || {};
-        if (!Array.isArray(items) || items.length > 10000 || items.some(item =>
+        if (items !== undefined && (!Array.isArray(items) || items.length > 10000 || items.some(item =>
             !item || !["message", "status"].includes(item.type) ||
-            typeof item.id !== "string" || !/^(?:message-)?\d{1,20}$/.test(item.id))) {
+            typeof item.id !== "string" || !/^(?:message-)?\d{1,20}$/.test(item.id)))) {
             throw new SettingsError(400, "Invalid notification selection.");
         }
-        await pool.query(`
-            ${notificationScope}
-            INSERT INTO public.resident_notification_reads (user_id, notification_type, notification_id)
-            SELECT $1, n.type, n.id FROM notifications n
-            JOIN jsonb_to_recordset($3::jsonb) AS requested(type text, id text)
-                ON requested.type = n.type AND requested.id = n.id
-            ON CONFLICT DO NOTHING
-        `, [...residentScope(req), JSON.stringify(items)]);
-        ok(res);
+        const { rows: read } = await pool.query(`
+            ${notificationScope},
+            eligible AS (
+                SELECT n.type, n.id FROM notifications n
+                WHERE (
+                    $3::jsonb IS NULL OR EXISTS (
+                        SELECT 1 FROM jsonb_to_recordset($3::jsonb) AS requested(type text, id text)
+                        WHERE requested.type = n.type AND requested.id = n.id
+                    )
+                )
+            ),
+            marked AS (
+                INSERT INTO public.resident_notification_reads (user_id, notification_type, notification_id)
+                SELECT $1, n.type, n.id FROM eligible n
+                ${notificationReads}
+                WHERE nr.user_id IS NULL
+                ON CONFLICT (user_id, notification_type, notification_id) DO NOTHING
+            )
+            SELECT type, id FROM eligible
+        `, [...residentScope(req), items === undefined ? null : JSON.stringify(items)]);
+        ok(res, { read });
     }));
 
     app.get("/api/resident/unread", ...auth, noStore, route(async (req, res) => {

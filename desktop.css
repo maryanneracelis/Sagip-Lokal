@@ -1,0 +1,238 @@
+.desktop-embedded body.home-screen:has(.conversation-page) {
+    padding: 0;
+    background: #fff;
+}
+
+.desktop-embedded .home-page.conversation-page {
+    width: 100%;
+    max-width: none;
+    height: var(--chat-viewport-height, 100dvh);
+    border-radius: 0;
+    box-shadow: none;
+}
+
+.desktop-embedded body.media-screen-open #report-media-screen {
+    inset: 0 !important;
+    max-width: none !important;
+    height: 100dvh !important;
+    border-radius: 0 !important;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .desktop-embedded body.media-screen-open #report-media-screen,
+    .desktop-browser body.media-screen-open #report-media-screen {
+        animation: desktop-information-in 200ms ease-out;
+    }
+    @keyframes desktop-information-in {
+        from { opacity: 0; translate: 12px 0; }
+        to { opacity: 1; translate: 0 0; }
+    }
+}
+
+@media (min-width: 1024px) and (min-aspect-ratio: 1/1) and (hover: hover) and (pointer: fine) {
+    .desktop-browser {
+        --sidebar-width: clamp(158px, 15vw, 216px);
+        --desktop-surface: #f6f7f9;
+    }
+
+    .desktop-browser body:has(.home-bottom-nav) {
+        display: block;
+        padding: 0 0 0 var(--sidebar-width);
+        background: var(--desktop-surface);
+    }
+
+    .desktop-browser .home-page:has(:is(#reports-container, #notifications-box, #reports-list-screen, .home-bottom-nav)) > .home-bottom-nav {
+        position: fixed;
+        inset: 0 auto 0 0 !important;
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        justify-content: flex-start;
+        width: var(--sidebar-width);
+        margin: 0;
+        padding: 28px 16px !important;
+        gap: 8px;
+        background: #fff;
+        border-right: 1px solid #e6e6e6;
+        z-index: 20;
+    }
+
+    .desktop-browser .home-bottom-nav::before {
+        content: "";
+        display: block;
+        height: 44px;
+        margin: 0 4px 28px;
+        background: url("images/Logoo.png") center / contain no-repeat;
+    }
+
+    .desktop-browser .home-bottom-nav > .home-nav-item {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 13px;
+        width: 100%;
+        min-height: 50px;
+        padding: 8px 12px;
+        border-radius: 10px;
+        font-size: 14px;
+    }
+
+    .desktop-browser .home-nav-item:is(.is-current, :hover) {
+        background: #eee;
+    }
+
+    .desktop-browser .home-page:has(:is(#reports-container, #notifications-box, #reports-list-screen, .home-bottom-nav)) {
+        width: min(100%, 1120px);
+        max-width: none;
+        height: 100dvh;
+        min-height: 0;
+        border-radius: 0;
+        box-shadow: none;
+        padding-block-end: 20px;
+        --resident-content-gutter: clamp(24px, 4vw, 56px);
+    }
+
+    .desktop-browser .home-page:has(#desktop-conversation-frame) {
+        display: grid;
+        grid-template-columns: minmax(284px, 33%) minmax(0, 1fr);
+        grid-template-rows: auto auto auto minmax(0, 1fr);
+        column-gap: 0;
+        width: 100%;
+        padding: 20px 0 0;
+        --resident-content-gutter: 22px;
+        --resident-frame-start: 22px;
+        --resident-frame-end: 22px;
+    }
+
+    .desktop-browser .home-page:has(.desktop-conversation) > .home-header {
+        display: none;
+    }
+
+    .desktop-browser .desktop-complaints-heading {
+        display: block;
+        grid-area: 1 / 1;
+        margin: 2px 22px 14px;
+        font-size: 24px;
+        font-weight: 700;
+        color: #111;
+    }
+
+    .desktop-browser .home-page:has(.desktop-conversation) > .home-actions {
+        grid-area: 2 / 1;
+        margin: 0 22px 18px;
+        width: auto;
+        left: auto;
+        transform: none;
+    }
+
+    .desktop-browser .home-page:has(.desktop-conversation) .action-card {
+        min-height: 48px;
+        max-height: 64px;
+        height: auto;
+        aspect-ratio: auto;
+        padding: 12px;
+    }
+
+    .desktop-browser .home-page:has(.desktop-conversation) > .conversation-search {
+        grid-area: 3 / 1;
+        width: auto;
+        margin-inline: 22px;
+        margin-top: 0 !important;
+        left: auto;
+        transform: none;
+    }
+
+    .desktop-browser .home-page:has(.desktop-conversation) > :is(.home-report-list, .home-empty-state) {
+        grid-area: 4 / 1;
+        width: 100%;
+        margin-inline: 0;
+    }
+
+    .desktop-browser .desktop-conversation {
+        grid-area: 1 / 2 / 5 / 3;
+        min-width: 0;
+        min-height: 0;
+        display: grid;
+        place-items: center;
+        margin-top: -20px;
+        border-left: 1px solid #e6e6e6;
+        background: #f6f7f9;
+        color: #555;
+    }
+
+    .desktop-browser .desktop-conversation iframe {
+        display: block;
+        width: 100%;
+        height: 100%;
+        border: 0;
+    }
+
+    .desktop-browser .desktop-conversation [hidden] {
+        display: none;
+    }
+
+    .desktop-browser .report-item[aria-current="true"] {
+        background: #eee;
+        box-shadow: inset 3px 0 #354d94;
+    }
+
+    .desktop-browser body:has(> .app) {
+        background: var(--desktop-surface);
+    }
+
+    .desktop-browser .app {
+        width: min(1080px, calc(100% - 64px));
+        max-width: none;
+        border-radius: 18px;
+        background: #fff;
+    }
+
+    .desktop-browser .app:has(.screen:not(.hidden)):not(:has(#title-page:not(.hidden))) {
+        display: grid;
+        grid-template-columns: minmax(260px, 42%) minmax(0, 1fr);
+        align-items: stretch;
+    }
+
+    .desktop-browser .app:not(:has(#title-page:not(.hidden)))::before {
+        content: "";
+        background:
+            url("images/Logoo.png") center / min(75%, 300px) auto no-repeat,
+            linear-gradient(rgb(246 247 249 / 88%), rgb(246 247 249 / 88%)),
+            url("images/get-started.png") center / cover;
+        border-radius: 18px 0 0 18px;
+    }
+
+    .desktop-browser .app > .screen:not(.hidden) {
+        width: 100%;
+        max-width: 620px;
+        min-width: 0;
+        margin-inline: auto;
+    }
+
+    .desktop-browser :is(.settings-page, .manage-profile-page, .switch-login-page, .archive-page, .complaint-page) {
+        --page-width: 720px;
+        width: min(720px, calc(100% - 64px));
+        max-width: none;
+        margin-inline: auto;
+    }
+
+    .desktop-browser .home-page.conversation-page {
+        width: min(1080px, calc(100% - 64px));
+        max-width: none;
+    }
+
+    .desktop-browser body.media-screen-open #report-media-screen {
+        max-width: 1080px !important;
+    }
+
+    .desktop-browser .profile-picture-dialog {
+        inset-block: var(--app-center-y, 50%) auto;
+        translate: -50% -50%;
+        border-radius: 24px;
+    }
+
+    .desktop-browser .profile-picture-dialog:not([open]) {
+        transform: translateY(12px);
+    }
+}

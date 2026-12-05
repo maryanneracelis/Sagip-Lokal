@@ -12,6 +12,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="app.css">
+    <link rel="stylesheet" href="loading.css">
     <link rel="stylesheet" href="interaction.css">
 </head>
 
@@ -29,10 +30,10 @@
 
             <div class="conversation-contact">
                 <span class="resident-avatar resident-avatar-small" aria-hidden="true">
-                    <img src="images/User.png" alt="">
+                    <img src="images/User.png" alt="" data-dispatcher-avatar referrerpolicy="no-referrer">
                 </span>
 
-                <small id="conversation-reference">Loading report...</small>
+                <small id="conversation-reference">Barangay Yakal Dispatch</small>
             </div>
 
             <button class="icon-button conversation-info" id="open-report-media-info" type="button" aria-label="Report information and attachments">
@@ -44,9 +45,11 @@
 
         </header>
 
-        <section id="conversation-thread" class="conversation-thread" aria-label="Report conversation" aria-live="polite">
-            <p class="conversation-loading">Loading report conversation...</p>
+        <section id="conversation-thread" class="conversation-thread" aria-label="Report conversation" aria-live="polite" aria-busy="true">
+            <div aria-hidden="true" class="chat-message-row staff"><span class="skeleton-block skeleton-message"></span></div>
+            <div aria-hidden="true" class="chat-message-row own"><span class="skeleton-block skeleton-message"></span></div>
         </section>
+        <small id="message-send-status" class="message-delivery-state" role="status" hidden></small>
 
         <form id="message-form" class="conversation-composer">
 
@@ -109,10 +112,10 @@
         <div class="media-screen-content">
 
             <span class="resident-avatar resident-avatar-large" aria-hidden="true">
-                <img src="images/User.png" alt="">
+                <img src="images/User.png" alt="" data-dispatcher-avatar referrerpolicy="no-referrer">
             </span>
 
-            <p id="media-dispatcher-name">Loading report...</p>
+            <p id="media-dispatcher-name">Barangay Yakal Dispatch</p>
 
             <label class="media-search">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -152,6 +155,9 @@
 
     <dialog id="attachment-preview" class="attachment-preview-dialog" aria-label="Attachment preview">
         <button type="button" id="close-attachment-preview" class="preview-close-button" aria-label="Close preview">&times;</button>
+        <button type="button" id="save-attachment-preview" class="preview-close-button" aria-label="Download attachment">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 16v5h14v-5"/></svg>
+        </button>
         <img id="attachment-preview-image" alt="Attached image" hidden>
         <video id="attachment-preview-video" controls playsinline hidden></video>
     </dialog>
@@ -181,11 +187,23 @@
 
     <script src="api.js"></script>
     <script src="settings-language.js"></script>
+    <script src="save-document.js"></script>
 
     <script>
         const reportId = new URLSearchParams(location.search).get("id");
 
         const thread = document.getElementById("conversation-thread");
+        const composerInput = document.getElementById("message-input");
+        const draftKey = "sagip_conversation_draft_" + reportId;
+        const scrollKey = "sagip_conversation_scroll_" + reportId;
+        const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+        if (/^\d+$/.test(reportId || "")) {
+            composerInput.value = sessionStorage.getItem(draftKey) || "";
+            composerInput.addEventListener("input", () => {
+                if (composerInput.value) sessionStorage.setItem(draftKey, composerInput.value);
+                else sessionStorage.removeItem(draftKey);
+            });
+        }
         const mediaScreen = document.getElementById("report-media-screen");
         const attachmentList = document.getElementById("report-attachments-list");
         const deleteOverlay = document.getElementById("delete-report-overlay");
@@ -204,6 +222,10 @@
         let conversationPreviewUrls = [];
         const attachmentBlobs = new Map();
         let sendingMessage = false;
+        let lastSubmission;
+        const deliveredMessages = new Set();
+        const acknowledgedMessages = new Set();
+        const acknowledgmentsInFlight = new Set();
         let refreshConversation;
         let sendVersion = 0;
         let mediaNeedsRender = true;
@@ -223,7 +245,8 @@
                 ? ""
                 : date.toLocaleTimeString([], {
                     hour: "numeric",
-                    minute: "2-digit"
+                    minute: "2-digit",
+                    timeZone: "Asia/Manila"
                 });
         };
 
@@ -248,7 +271,7 @@
             if (attachmentBlobs.has(key)) return attachmentBlobs.get(key);
 
             const pending = SagipApi.request(
-                `/api/reports/${encodeURIComponent(reportId)}/attachments/${encodeURIComponent(key)}`,
+                `/api/reports/${encodeURIComponent(reportId)}/attachments/${encodeURIComponent(key)}?view=conversation`,
                 { requireSession: true }
             ).then(response => {
                 if (!response.ok) throw new Error("Unable to open this attachment.");
@@ -281,6 +304,7 @@
 
             conversationPreviewUrls = [];
 
+            const latestOutgoing = messages.findLast(item => item.senderRole === "resident");
             const messageMarkup = messages.map(item => {
                 const isOwn = item.senderRole === "resident";
                 const senderClass = isOwn ? "own" : "staff";
@@ -311,9 +335,7 @@
                                 data-file-type="${escapeHtml(fileType)}"
                                 aria-label="Open attached photo">
 
-                                <span class="chat-image-placeholder">
-                                    Loading photo...
-                                </span>
+                                <span class="chat-image-placeholder skeleton-block skeleton-message" aria-hidden="true"></span>
 
                             </button>
                         `;
@@ -329,9 +351,7 @@
                                 data-file-type="${escapeHtml(fileType)}"
                                 aria-label="Play attached video">
 
-                                <span class="chat-video-placeholder">
-                                    Loading video preview...
-                                </span>
+                                <span class="chat-video-placeholder skeleton-block skeleton-message" aria-hidden="true"></span>
 
                             </button>
                         `;
@@ -368,7 +388,7 @@
                 const attachmentOnly = item.attachmentId && !text.trim();
 
                 return `
-                    <article class="chat-message-row ${senderClass}">
+                    <article class="chat-message-row ${senderClass}" data-message-id="${escapeHtml(item.id)}">
                         <div class="chat-bubble ${senderClass} chat-message-content${attachmentOnly ? " attachment-only-bubble" : ""}">
 
                             ${text ? `<p data-no-translate>${messageContent}</p>` : ""}
@@ -380,6 +400,7 @@
                         <small class="chat-message-timestamp">
                             ${escapeHtml(formatTime(item.timestamp))}
                         </small>
+                        ${item === latestOutgoing && (item.isRead || item.isDelivered) ? `<small class="message-delivery-state">${item.isRead ? "Seen" : "Delivered"}</small>` : ""}
 
                     </article>
                 `;
@@ -467,6 +488,7 @@ thread.innerHTML = `${details}${messageMarkup}`;
             });
 
             if (stickToBottom) thread.scrollTop = thread.scrollHeight;
+            void acknowledgeVisibleMessages();
         }
 
         // SEARCH MESSAGES ONLY
@@ -499,20 +521,27 @@ thread.innerHTML = `${details}${messageMarkup}`;
 
                     ${matchingMessages.map(item => {
 
-                        const sender = item.senderRole === "resident" ? "You" : "Dispatch";
+                        const sender = item.senderRole === "resident"
+                            ? window.SagipLanguage.translate("You")
+                            : SagipApi.dispatcherName(item.dispatcherName);
+                        const start = item.text.toLocaleLowerCase("en-PH").indexOf(query);
+                        const end = start + query.length;
+                        const highlighted = escapeHtml(item.text.slice(0, start)) +
+                            "<mark>" + escapeHtml(item.text.slice(start, end)) + "</mark>" +
+                            escapeHtml(item.text.slice(end));
 
                         return `
-                            <article class="conversation-search-result">
+                            <button type="button" class="conversation-search-result" data-search-message-id="${escapeHtml(item.id)}">
 
-                                <strong>${sender}</strong>
+                                <strong data-no-translate>${escapeHtml(sender)}</strong>
 
-                                <p data-no-translate>${escapeHtml(item.text)}</p>
+                                <span class="conversation-search-text" data-no-translate>${highlighted}</span>
 
                                 <small>
                                     ${escapeHtml(formatTime(item.timestamp))}
                                 </small>
 
-                            </article>
+                            </button>
                         `;
 
                     }).join("")}
@@ -743,9 +772,54 @@ thread.innerHTML = `${details}${messageMarkup}`;
                 throw new Error(result.message || "Unable to load report messages.");
             }
 
-            document.dispatchEvent(new Event("sagip:read-update"));
-            return result.messages.filter(item => item.senderRole === "resident" || item.senderRole === "dispatch");
+            const messages = result.messages.filter(item => item.senderRole === "resident" || item.senderRole === "dispatch");
+            const delivered = messages.filter(item => item.senderRole === "dispatch" && !item.isDelivered &&
+                !deliveredMessages.has(String(item.id))).slice(-100).map(item => String(item.id));
+            if (delivered.length) void acknowledgeDelivery(delivered);
+            return messages;
         }
+
+        async function acknowledgeDelivery(ids) {
+            try {
+                const response = await SagipApi.request(`/api/reports/${encodeURIComponent(reportId)}/messages/delivered`, {
+                    method: "POST", requireSession: true, body: JSON.stringify({ ids })
+                });
+                if (response.ok) ids.forEach(id => deliveredMessages.add(id));
+            } catch {
+                // Delivery can be acknowledged on the next poll.
+            }
+        }
+
+        async function acknowledgeVisibleMessages() {
+            if (document.hidden || !mediaScreen.hidden) return;
+            const bounds = thread.getBoundingClientRect();
+            const ids = Array.from(thread.querySelectorAll(".staff[data-message-id]")).filter(row => {
+                const { top, bottom } = row.getBoundingClientRect();
+                return bottom > bounds.top && top < bounds.bottom &&
+                    !acknowledgedMessages.has(row.dataset.messageId) &&
+                    !acknowledgmentsInFlight.has(row.dataset.messageId);
+            }).slice(0, 100).map(row => row.dataset.messageId);
+            if (!ids.length) return;
+            ids.forEach(id => acknowledgmentsInFlight.add(id));
+            try {
+                const response = await SagipApi.request(`/api/reports/${encodeURIComponent(reportId)}/messages/seen`, {
+                    method: "POST",
+                    requireSession: true,
+                    body: JSON.stringify({ ids })
+                });
+                if (response.ok) {
+                    ids.forEach(id => acknowledgedMessages.add(id));
+                    document.dispatchEvent(new Event("sagip:read-update"));
+                }
+            } catch {
+                // The next scroll or poll retries visible messages.
+            } finally {
+                ids.forEach(id => acknowledgmentsInFlight.delete(id));
+            }
+        }
+
+        thread.addEventListener("scroll", () => { void acknowledgeVisibleMessages(); }, { passive: true });
+        document.addEventListener("visibilitychange", () => { void acknowledgeVisibleMessages(); });
 
         async function refreshMessages() {
             if (!/^\d+$/.test(reportId || "") || refreshingMessages || sendingMessage) return;
@@ -762,7 +836,10 @@ thread.innerHTML = `${details}${messageMarkup}`;
 
                 const messagesChanged = !previousReport ||
                     JSON.stringify(messages) !== JSON.stringify(previousMessages);
-                if (!messagesChanged && JSON.stringify(report) === JSON.stringify(previousReport)) return;
+                if (!messagesChanged && JSON.stringify(report) === JSON.stringify(previousReport)) {
+                    void acknowledgeVisibleMessages();
+                    return;
+                }
 
                 const scrollTop = thread.scrollTop;
                 const atBottom = !previousReport ||
@@ -772,12 +849,30 @@ thread.innerHTML = `${details}${messageMarkup}`;
                 setConversationReport(report);
                 conversationMessages = messages;
                 if (messagesChanged) {
+                    thread.removeAttribute("aria-busy");
+                    const oldIds = new Set(previousMessages.map(message => String(message.id)));
                     renderConversation(messages, atBottom);
-                    if (!atBottom) thread.scrollTop = scrollTop;
+                    if (!previousReport && sessionStorage.getItem(scrollKey) !== null) {
+                        thread.scrollTop = Number(sessionStorage.getItem(scrollKey));
+                    } else if (!atBottom) {
+                        thread.scrollTop = scrollTop;
+                    }
+                    if (previousReport && !reducedMotion.matches) {
+                        for (const row of thread.querySelectorAll("[data-message-id]")) {
+                            if (!oldIds.has(row.dataset.messageId)) row.classList.add("message-arrived");
+                        }
+                    }
                 }
-                if (!mediaScreen.hidden && mediaNeedsRender) renderAttachments();
+                if (!mediaScreen.hidden && (mediaNeedsRender || messagesChanged)) renderAttachments();
             } catch (error) {
-                if (!activeReport) thread.textContent = error.message || "Unable to load conversation.";
+                if (!activeReport) {
+                    thread.removeAttribute("aria-busy");
+                    const retry = document.createElement("button");
+                    retry.type = "button";
+                    retry.textContent = window.SagipLanguage.translate("Try again");
+                    retry.addEventListener("click", () => void refreshConversation?.());
+                    thread.replaceChildren(error.message || "Unable to load conversation.", retry);
+                }
                 console.warn("Unable to refresh conversation.", error);
             } finally {
                 refreshingMessages = false;
@@ -786,12 +881,15 @@ thread.innerHTML = `${details}${messageMarkup}`;
 
         async function fetchConversationReport() {
             const response = await SagipApi.request(
-                `/api/reports/${encodeURIComponent(reportId)}`,
+                `/api/reports/${encodeURIComponent(reportId)}?view=conversation`,
                 { requireSession: true }
             );
             const result = await readApiJson(response, "Unable to load report details.");
             if (!response.ok || !result.success) throw new Error(result.message || "Unable to load report.");
-            return result.report;
+            return {
+                ...result.report,
+                dispatcherAvatarUrl: SagipApi.dispatcherAvatar(result.report.dispatcherAvatar)
+            };
         }
 
         function setConversationReport(report) {
@@ -799,6 +897,9 @@ thread.innerHTML = `${details}${messageMarkup}`;
             activeAttachments = Array.isArray(report.media) ? report.media : [];
 
             const name = SagipApi.dispatcherName(report.dispatcherName);
+            for (const image of document.querySelectorAll("img[data-dispatcher-avatar]")) {
+                if (image.getAttribute("src") !== report.dispatcherAvatarUrl) image.src = report.dispatcherAvatarUrl;
+            }
             for (const id of ["conversation-reference", "media-dispatcher-name"]) {
                 const label = document.getElementById(id);
                 label.dataset.noTranslate = "";
@@ -807,7 +908,7 @@ thread.innerHTML = `${details}${messageMarkup}`;
         }
 
         // SELECTED FILES
-        function renderSelectedFiles() {
+        function renderSelectedFiles(newFiles = []) {
 
             const container = document.getElementById("selected-attachments");
 
@@ -818,23 +919,34 @@ thread.innerHTML = `${details}${messageMarkup}`;
 
             container.hidden = selectedFiles.length === 0;
 
-            selectedFiles.forEach((file, index) => {
+            selectedFiles.forEach(file => {
 
                 const chip = document.createElement("div");
 
                 chip.className = "selected-attachment-chip";
+                if (newFiles.includes(file)) chip.classList.add("attachment-entering");
 
-                if (file.type.startsWith("image/")) {
-
-                    const image = document.createElement("img");
-
-                    image.alt = "";
-                    image.src = URL.createObjectURL(file);
-
-                    selectedPreviewUrls.push(image.src);
-
-                    chip.append(image);
+                const isVideo = file.type.startsWith("video/");
+                const isImage = file.type.startsWith("image/");
+                const thumbnail = isVideo || isImage
+                    ? document.createElement(isVideo ? "video" : "img")
+                    : document.createElementNS("http://www.w3.org/2000/svg", "svg");
+                if (isVideo || isImage) {
+                    thumbnail.src = URL.createObjectURL(file);
+                    selectedPreviewUrls.push(thumbnail.src);
+                } else {
+                    thumbnail.setAttribute("viewBox", "0 0 24 24");
+                    thumbnail.setAttribute("aria-hidden", "true");
+                    thumbnail.innerHTML = '<path d="M6 2h8l5 5v15H6z M14 2v6h5 M9 12h7 M9 16h7" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>';
                 }
+                if (isVideo) {
+                    thumbnail.muted = true;
+                    thumbnail.playsInline = true;
+                    thumbnail.preload = "metadata";
+                } else if (isImage) {
+                    thumbnail.alt = "";
+                }
+                chip.append(thumbnail);
 
                 const filename = document.createElement("span");
 
@@ -853,11 +965,16 @@ thread.innerHTML = `${details}${messageMarkup}`;
 
                 remove.addEventListener("click", () => {
 
-                    selectedFiles = selectedFiles.filter(
-                        (_, itemIndex) => itemIndex !== index
-                    );
-
-                    renderSelectedFiles();
+                    if (remove.disabled) return;
+                    remove.disabled = true;
+                    selectedFiles = selectedFiles.filter(item => item !== file);
+                    if (reducedMotion.matches || typeof chip.animate !== "function") {
+                        renderSelectedFiles();
+                    } else {
+                        chip.animate([{ opacity: 1 }, { opacity: 0, transform: "translateY(3px)" }],
+                            { duration: 150, easing: "ease-out", fill: "forwards" }).finished.then(
+                            () => renderSelectedFiles(), () => renderSelectedFiles());
+                    }
                 });
 
                 chip.append(remove);
@@ -879,7 +996,7 @@ thread.innerHTML = `${details}${messageMarkup}`;
 
             selectedFiles = [...selectedFiles, ...incoming];
 
-            renderSelectedFiles();
+            renderSelectedFiles(incoming);
         }
 
         function attachmentsFit(files) {
@@ -890,6 +1007,26 @@ thread.innerHTML = `${details}${messageMarkup}`;
 
         // OPEN ATTACHMENT
         let previewRequest = 0;
+        let previewFile;
+        const savePreview = document.getElementById("save-attachment-preview");
+
+        async function downloadAttachment(blob, filename) {
+            if (await SagipDocuments.save(blob, filename || "attachment")) {
+                alert(window.SagipLanguage.translate("File saved."));
+            }
+        }
+
+        savePreview.addEventListener("click", async () => {
+            if (!previewFile || savePreview.disabled) return;
+            savePreview.disabled = true;
+            try {
+                await SagipApi.withLoading(() => downloadAttachment(previewFile.blob, previewFile.filename), "Downloading attachment...");
+            } catch {
+                alert(window.SagipLanguage.translate("Unable to save this file."));
+            } finally {
+                savePreview.disabled = false;
+            }
+        });
 
         async function openAttachment(attachmentId, filename, mimeType) {
             const isImage = mimeType.startsWith("image/");
@@ -897,18 +1034,15 @@ thread.innerHTML = `${details}${messageMarkup}`;
             const request = isImage || isVideo ? ++previewRequest : null;
 
             try {
-                const blob = await fetchAttachmentBlob(attachmentId);
-                if (request !== null && request !== previewRequest) return;
-                const blobUrl = URL.createObjectURL(blob);
-
                 if (request === null) {
-                    const link = document.createElement("a");
-                    link.href = blobUrl;
-                    link.download = filename || "attachment";
-                    link.click();
-                    setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+                    await SagipApi.withLoading(async () => {
+                        await downloadAttachment(await fetchAttachmentBlob(attachmentId), filename);
+                    }, "Downloading attachment...");
                     return;
                 }
+
+                const blob = await SagipApi.withLoading(() => fetchAttachmentBlob(attachmentId), "Downloading attachment...");
+                if (request !== previewRequest) return;
 
                 const dialog = document.getElementById("attachment-preview");
                 const image = document.getElementById("attachment-preview-image");
@@ -918,10 +1052,11 @@ thread.innerHTML = `${details}${messageMarkup}`;
                 video.removeAttribute("src");
                 if (attachmentPreviewUrl) URL.revokeObjectURL(attachmentPreviewUrl);
 
-                attachmentPreviewUrl = blobUrl;
+                attachmentPreviewUrl = URL.createObjectURL(blob);
+                previewFile = { blob, filename };
                 image.hidden = !isImage;
                 video.hidden = !isVideo;
-                (isImage ? image : video).src = blobUrl;
+                (isImage ? image : video).src = attachmentPreviewUrl;
                 if (!dialog.open) dialog.showModal();
             } catch (error) {
                 alert(window.SagipLanguage.translate(error.message || "Unable to open this attachment."));
@@ -931,7 +1066,11 @@ thread.innerHTML = `${details}${messageMarkup}`;
         // HEADER BUTTONS
         document.getElementById("back-to-complaints")
             .addEventListener("click", () => {
-                location.href = "index.html";
+                if (document.documentElement.classList.contains("desktop-embedded")) {
+                    window.parent.postMessage("sagip:close-conversation", location.origin);
+                } else {
+                    location.href = "index.html";
+                }
             });
 
         function openReportMedia() {
@@ -945,13 +1084,24 @@ thread.innerHTML = `${details}${messageMarkup}`;
         document.getElementById("open-report-media-info")
             .addEventListener("click", openReportMedia);
 
-        document.getElementById("close-report-media")
-            .addEventListener("click", () => {
+        function closeReportMedia() {
+            mediaScreen.hidden = true;
+            document.body.classList.remove("media-screen-open");
+            requestAnimationFrame(acknowledgeVisibleMessages);
+        }
 
-                mediaScreen.hidden = true;
+        document.getElementById("close-report-media").addEventListener("click", closeReportMedia);
 
-                document.body.classList.remove("media-screen-open");
-            });
+        attachmentList.addEventListener("click", event => {
+            const result = event.target.closest("[data-search-message-id]");
+            if (!result) return;
+            const row = thread.querySelector(`[data-message-id="${CSS.escape(result.dataset.searchMessageId)}"]`);
+            if (!row) return;
+            closeReportMedia();
+            row.scrollIntoView({ block: "center" });
+            row.classList.remove("search-message-highlight");
+            requestAnimationFrame(() => row.classList.add("search-message-highlight"));
+        });
 
         // ATTACHMENT INPUTS
         document.getElementById("composer-media-button")
@@ -964,23 +1114,16 @@ thread.innerHTML = `${details}${messageMarkup}`;
                 document.getElementById("camera-input").click();
             });
 
-        function sendPickedFiles(event) {
-            const files = Array.from(event.currentTarget.files);
+        function queuePickedFiles(event) {
+            queueFiles(event.currentTarget.files);
             event.currentTarget.value = "";
-
-            if (files.length > 5) {
-                alert(window.SagipLanguage.translate("You can attach up to five files per message."));
-                return;
-            }
-
-            if (files.length && attachmentsFit(files)) void sendMessage(files);
         }
 
         document.getElementById("attachment-input")
-            .addEventListener("change", sendPickedFiles);
+            .addEventListener("change", queuePickedFiles);
 
         document.getElementById("camera-input")
-            .addEventListener("change", sendPickedFiles);
+            .addEventListener("change", queuePickedFiles);
 
         // MEDIA SEARCH
         document.getElementById("media-search-input")
@@ -1073,6 +1216,7 @@ thread.innerHTML = `${details}${messageMarkup}`;
             .addEventListener("close", event => {
                 if (event.currentTarget.open) return;
                 previewRequest++;
+                previewFile = undefined;
                 document.getElementById("attachment-preview-image").removeAttribute("src");
                 const video = document.getElementById("attachment-preview-video");
                 video.pause();
@@ -1086,32 +1230,36 @@ thread.innerHTML = `${details}${messageMarkup}`;
             });
 
         // SEND MESSAGE
-        async function sendMessage(pickedFiles) {
+        async function sendMessage() {
             const input = document.getElementById("message-input");
             const button = document.getElementById("send-message-button");
 
             const draft = input.value;
-            const message = pickedFiles ? "" : draft.trim();
-            const files = pickedFiles || selectedFiles.slice();
+            const message = draft.trim();
+            const files = selectedFiles.slice();
 
-            if (sendingMessage || !activeReport) {
-                if (pickedFiles) queueFiles(files);
-                return;
-            }
+            if (sendingMessage || !activeReport) return;
 
             if (!message && files.length === 0) return;
 
+            if (!lastSubmission || lastSubmission.message !== message || lastSubmission.files.length !== files.length ||
+                files.some((file, index) => file !== lastSubmission.files[index])) {
+                lastSubmission = { message, files, requestId: crypto.randomUUID() };
+            }
+            const { requestId } = lastSubmission;
             sendingMessage = true;
             sendVersion++;
             button.disabled = true;
+            setOutgoingState("");
 
             try {
 
-                let body = JSON.stringify({ message });
+                let body = JSON.stringify({ message, requestId });
 
                 if (files.length) {
 
                     body = new FormData();
+                    body.append("requestId", requestId);
 
                     if (message) {
                         body.append("message", message);
@@ -1141,17 +1289,20 @@ thread.innerHTML = `${details}${messageMarkup}`;
                     );
                 }
 
-                if (!pickedFiles) {
-                    if (input.value === draft) input.value = "";
-                    selectedFiles = selectedFiles.filter(file => !files.includes(file));
-                    renderSelectedFiles();
+                if (input.value === draft) {
+                    input.value = "";
+                    sessionStorage.removeItem(draftKey);
                 }
+                selectedFiles = selectedFiles.filter(file => !files.includes(file));
+                renderSelectedFiles();
+                lastSubmission = undefined;
+                setOutgoingState("");
 
 
 
             } catch (error) {
 
-                if (pickedFiles) queueFiles(files);
+                setOutgoingState("Failed to send");
                 alert(window.SagipLanguage.translate(error.message || "Unable to send your message."));
 
             } finally {
@@ -1167,6 +1318,12 @@ thread.innerHTML = `${details}${messageMarkup}`;
                 event.preventDefault();
                 void sendMessage();
             });
+
+        function setOutgoingState(state) {
+            const status = document.getElementById("message-send-status");
+            status.textContent = state;
+            status.hidden = !state;
+        }
 
         // DELETE CONFIRMATION
         function showDeleteConfirmation() {
@@ -1218,7 +1375,7 @@ thread.innerHTML = `${details}${messageMarkup}`;
                 try {
 
                     const response = await SagipApi.request(
-                        `/api/reports/${encodeURIComponent(reportId)}`,
+                        `/api/reports/${encodeURIComponent(reportId)}?kind=conversation`,
                         {
                             method: "DELETE",
                             requireSession: true
@@ -1248,6 +1405,7 @@ thread.innerHTML = `${details}${messageMarkup}`;
 
         // CLEAN UP OBJECT URLS
         window.addEventListener("pagehide", event => {
+            if (activeReport) sessionStorage.setItem(scrollKey, String(thread.scrollTop));
             if (event.persisted) return;
             attachmentBlobs.clear();
 

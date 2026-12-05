@@ -2556,6 +2556,70 @@ html.keyboard-lock .screen::-webkit-scrollbar {
     background: rgba(0, 0, 0, 0.55);
 }
 
+#registration-terms-content {
+    max-height: 42dvh;
+    overflow-y: auto;
+    text-align: start;
+    margin-block: 12px;
+}
+
+#registration-terms {
+    max-height: calc(100dvh - 32px);
+    overflow: auto;
+    padding: 20px;
+}
+#registration-terms-content h3 { margin: 12px 0 4px; }
+#registration-terms-content p { margin: 0 0 8px; }
+#registration-terms > label { display: flex; gap: 8px; align-items: start; text-align: start; }
+#registration-terms form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+#registration-terms form button { min-height: 42px; border: 0; border-radius: 999px; font: inherit; font-weight: 600; }
+#registration-terms form button[value="cancel"] { background: #e1e1e1; color: #111; }
+#registration-terms form button[value="agree"] { background: linear-gradient(90deg,#f4511e,#c91f2b); color: white; }
+#registration-terms form button:disabled { opacity: .55; }
+#language-page { --border: #bcbcbc; --red: #c91f2b; }
+#language-page .language-choice input { width: auto; height: auto; padding: 0; margin: 0; }
+#startup-retry {
+    position: absolute;
+    inset-inline: 24px;
+    bottom: max(32px, env(safe-area-inset-bottom));
+    text-align: center;
+    color: white;
+}
+
+
+#language-page .language-choice {
+    position: relative;
+    top: 10px;
+}
+
+#language-page .language-description {
+    font-size: 15px;
+    font-weight: 400;
+    color: #777777;
+    line-height: 1.4;
+    margin: 15px 0 15px;
+}
+
+
+#registration-terms .info-logo {
+    max-height: 48px;
+    width: auto;
+    object-fit: contain;
+    margin: 0 4px 0 0;
+    flex-shrink: 0;
+}
+
+#registration-terms .info-header {
+    justify-content: flex-start;
+    gap: 60px;
+}
+
+
+#registration-terms h2 {
+    position: relative;
+    top: 11px;
+}
+
 /* Warning icon */
 .app-alert-icon {
     display: flex;
@@ -3074,7 +3138,7 @@ html.keyboard-lock .screen::-webkit-scrollbar {
 
 #login-page {
     --login-content-width: 88%;
-    --login-field-width: 98%;
+    --login-field-width: 100%;
     --login-logo-size: 225px;
 
     display: flex;
@@ -3164,11 +3228,8 @@ html.keyboard-lock .screen::-webkit-scrollbar {
     display: flex;
     flex-direction: column;
     align-items: center;
-
     gap: 13px;
-
-    width: var(--login-content-width);
-
+    width: calc(100% - 90px);
     margin: -5px auto 0;
 }
 

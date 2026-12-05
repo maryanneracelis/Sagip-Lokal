@@ -1,5 +1,42 @@
 package com.sagiplokal.resident;
 
+import android.content.Intent;
+import android.os.Bundle;
+import androidx.activity.OnBackPressedCallback;
 import com.getcapacitor.BridgeActivity;
 
-public class MainActivity extends BridgeActivity {}
+public class MainActivity extends BridgeActivity {
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(SaveDocumentPlugin.class);
+        registerPlugin(ResidentSessionPlugin.class);
+        super.onCreate(savedInstanceState);
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                getBridge().getWebView().evaluateJavascript(
+                    "window.SagipApi?.handleAndroidBack() === true",
+                    handled -> {
+                        if ("true".equals(handled) || isFinishing()) return;
+                        setEnabled(false);
+                        try {
+                            getOnBackPressedDispatcher().onBackPressed();
+                        } finally {
+                            setEnabled(true);
+                        }
+                    }
+                );
+            }
+        });
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        String key = ResidentMessagingService.SESSION_BINDING;
+        if (intent != null && intent.hasExtra(key) &&
+            !ResidentSessionPlugin.matchesPushSession(this, intent.getStringExtra(key))) {
+            intent.removeExtra("google.message_id");
+        }
+        super.onNewIntent(intent);
+    }
+}

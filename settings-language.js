@@ -2,6 +2,52 @@
 
 (() => {
     const dictionary = {
+        "Profile picture updates are unavailable on this server.": "Hindi magagamit sa server na ito ang pag-update ng larawan sa profile.",
+        "Profile picture storage is temporarily unavailable.": "Pansamantalang hindi magagamit ang imbakan ng mga larawan sa profile.",
+        "Choose one image under 6 MB.": "Pumili ng isang larawang mas maliit sa 6 MB.",
+        "Choose a valid JPEG, PNG, or WebP image.": "Pumili ng wastong JPEG, PNG, o WebP na larawan.",
+        "Choose a JPEG, PNG, or WebP image under 6 MB.": "Pumili ng JPEG, PNG, o WebP na larawang mas maliit sa 6 MB.",
+        "Loading Sagip Lokal...": "Nilo-load ang Sagip Lokal...",
+        "Signing in...": "Nagsa-sign in...",
+        "Signing out...": "Nagsa-sign out...",
+        "Verifying your account...": "Bine-verify ang account mo...",
+        "Loading profile...": "Nilo-load ang profile...",
+        "Loading complaint form...": "Nilo-load ang form ng reklamo...",
+        "Loading report details...": "Nilo-load ang mga detalye ng ulat...",
+        "Submitting your report...": "Isinusumite ang iyong ulat...",
+        "Uploading attachment...": "Ina-upload ang kalakip na file...",
+        "Restoring report...": "Ibinabalik ang ulat...",
+        "Removing report...": "Inaalis ang ulat...",
+        "Unable to open the camera or gallery. Check your device permissions.": "Hindi mabuksan ang camera o gallery. Suriin ang mga pahintulot ng device.",
+        "Verifying credentials...": "Sinusuri ang iyong mga kredensyal...",
+        "Checking account availability...": "Sinusuri kung maaari mong gamitin ang account...",
+        "Creating your account...": "Ginagawa ang iyong account...",
+        "Verifying code...": "Sinusuri ang code...",
+        "Recovering your account...": "Binabawi ang iyong account...",
+        "Updating your mobile number...": "Ina-update ang iyong numero ng mobile...",
+        "Updating your recovery email...": "Ina-update ang iyong recovery email...",
+        "Submitting your complaint...": "Isinusumite ang iyong reklamo...",
+        "Sending message...": "Ipinapadala ang mensahe...",
+        "Sending attachment...": "Ipinapadala ang kalakip na file...",
+        "Downloading attachment...": "Dina-download ang kalakip na file...",
+        "Downloading receipt...": "Dina-download ang resibo...",
+        "Marking notifications as read...": "Minamarkahang nabasa ang mga abiso...",
+        "Updating profile picture...": "Ina-update ang larawan sa profile...",
+        "Removing profile picture...": "Inaalis ang larawan sa profile...",
+        "Saving changes...": "Sine-save ang mga pagbabago...",
+        "Updating preferences...": "Ina-update ang mga kagustuhan...",
+        "Moving to archive...": "Inililipat sa archive...",
+        "Removing...": "Inaalis...",
+        "Logging out...": "Nagli-log out...",
+        "Select a conversation": "Pumili ng pag-uusap",
+        "View profile picture": "Tingnan ang larawan sa profile",
+        "Choose from gallery": "Pumili mula sa gallery",
+        "Remove profile picture": "Alisin ang larawan sa profile",
+        "Profile picture updated.": "Na-update ang larawan sa profile.",
+        "Profile picture removed.": "Inalis ang larawan sa profile.",
+        "Profile picture preview": "Preview ng larawan sa profile",
+        "Horizontal position": "Pahalang na posisyon",
+        "Vertical position": "Patayong posisyon",
 
         "Settings": "Mga Setting",
         "Complaints": "Mga Reklamo",
@@ -134,6 +180,7 @@
         "Water and Drainage": "Tubig at Daluyan",
         "Public Safety": "Kaligtasan ng Publiko",
         "Environmental Concern": "Usaping Pangkapaligiran",
+        "Others": "Iba pa",
 
         "Additional complaint details": "Karagdagang detalye ng reklamo",
         "Additional Complaint Details": "Karagdagang Detalye ng Reklamo",
@@ -173,6 +220,16 @@
         "Create a new account": "Gumawa ng bagong account",
 
         "Choose your language": "Piliin ang iyong wika",
+        "Language Preferences": "Mga Kagustuhan sa Wika",
+        "Sending...": "Ipinapadala...",
+        "Sent": "Naipadala",
+        "Delivered": "Natanggap",
+        "Notification options": "Mga opsyon sa abiso",
+        "Unable to connect. Please try again.": "Hindi makakonekta. Subukan muli.",
+        "Mark all as read": "Markahan lahat bilang nabasa",
+        "Unable to mark notifications as read. Try again.": "Hindi mamarkahan bilang nabasa ang mga abiso. Subukan muli.",
+        "Seen": "Nakita",
+        "Failed to send": "Hindi naipadala",
         "Tagalog": "Filipino",
 
         "OVERVIEW": "PANGKALAHATANG-IDEYA",
@@ -299,6 +356,8 @@
         "Cancel": "Kanselahin",
         "Understood": "Nauunawaan",
         "Notice": "Paunawa",
+        "Account Restricted": "Pinaghigpitan ang Account",
+        "Your account has been restricted by the barangay administrator. Please contact the Barangay Yakal office for assistance.": "Nilimitahan ng administrador ng barangay ang paggamit ng iyong account. Makipag-ugnayan sa tanggapan ng Barangay Yakal para sa tulong.",
         "Try again": "Subukan muli",
 
         "Authentication required.": "Kailangan mag-log in.",
@@ -435,7 +494,7 @@
         "Search messages only": "Mga mensahe lamang ang hanapin",
         "Send message": "Ipadala ang mensahe",
         "Take a photo": "Kumuha ng larawan",
-        "This conversation and its associated report will be moved to your Archive. You can restore them or permanently delete them from there.": "Ililipat sa Archive ang pag-uusap at ang kaugnay nitong ulat. Mula roon, maaari mong ibalik o permanenteng burahin ang mga ito.",
+        "This conversation will be moved to your Archive. You can restore it or permanently delete it from there.": "Ililipat sa Archive ang pag-uusap na ito. Mula roon, maaari mo itong ibalik o permanenteng burahin.",
         "Try again with different spelling or combination of terms. Complete words usually work best.": "Subukan ang ibang baybay o kombinasyon ng mga salita. Karaniwang mas mabisa ang buong salita.",
         "Each attachment must be 10 MB or smaller.": "Dapat 10 MB o mas maliit ang bawat kalakip.",
         "Files that you exchange with {contact} will appear here.": "Lalabas dito ang mga file na ipinagpapalitan ninyo ni {contact}.",
@@ -543,7 +602,7 @@
         "Back to reports": "Bumalik sa mga ulat",
         "Report": "Ulat",
         "SAGIP LOKAL - Reports": "SAGIP LOKAL - Mga Ulat",
-        "This report and its conversation will be moved to your Archive. You can restore them or permanently delete them from there.": "Ililipat sa Archive ang ulat at pag-uusap. Mula roon, maaari mong ibalik o permanenteng burahin ang mga ito.",
+        "This report will be moved to your Archive. You can restore it or permanently delete it from there.": "Ililipat sa Archive ang ulat na ito. Mula roon, maaari mo itong ibalik o permanenteng burahin.",
         "Created Report about": "Ginawang Ulat tungkol sa",
         "Report Information": "Impormasyon ng Ulat",
         "Report Submission Receipt": "Resibo ng Pagsusumite ng Ulat",
@@ -598,6 +657,19 @@
         "Please enter a valid 11-digit mobile number and a 5-digit passcode.": "Ilagay ang wastong 11-digit na numero ng mobile at 5-digit na passcode.",
         "Please enter a valid 11-digit mobile number.": "Ilagay ang wastong 11-digit na numero ng mobile.",
         "Please enter a valid birthdate.": "Ilagay ang wastong petsa ng kapanganakan.",
+        "Age Requirement": "Kinakailangang Edad",
+        "Select SMS or Email for report follow-up.": "Pumili ng SMS o Email para sa mga update sa ulat.",
+        "Add and verify a recovery email before selecting Email follow-up.": "Magdagdag at mag-verify ng recovery email bago piliin ang Email para sa mga update.",
+        "I have read and agree to the Terms and Conditions of SAGIP LOKAL.": "Nabasa ko at tinatanggap ko ang Mga Tuntunin at Kondisyon ng SAGIP LOKAL.",
+        "Please accept the current Terms and Conditions before registering.": "Tanggapin ang kasalukuyang Mga Tuntunin at Kondisyon bago magparehistro.",
+        "Your Current Address": "Ang Iyong Kasalukuyang Address",
+        "Home Address": "Address ng Tahanan",
+        "Block Number": "Numero ng Block",
+        "Lot Number": "Numero ng Lote",
+        "Download attachment": "I-download ang kalakip",
+        "File saved.": "Nai-save ang file.",
+        "Unable to save this file.": "Hindi ma-save ang file na ito.",
+        "You must be at least 18 years old to create a SAGIP LOKAL account.": "Dapat ay hindi bababa sa 18 taong gulang ka upang makagawa ng SAGIP LOKAL account.",
         "Please enter a valid email address.": "Ilagay ang wastong email address.",
         "Please enter a valid location.": "Ilagay ang wastong lokasyon.",
         "Please enter and confirm your new passcode.": "Ilagay at kumpirmahin ang bagong passcode.",
@@ -900,19 +972,19 @@
 
     window.SagipLanguage = { get: () => language, set, translate, format, apply };
 
-    function syncAccountLanguage() {
+    async function syncAccountLanguage() {
         const api = window.SagipApi;
         if (document.body.dataset.requireAuth !== "true" ||
             document.body.classList.contains("settings-screen") || !api) return;
 
-        const token = sessionStorage.getItem(api.tokenKey);
+        const token = await api.getSession();
         if (!token) return;
         const requestRevision = revision;
         api.request("/api/settings", { requireSession: true })
             .then(response => response.ok ? response.json() : null)
-            .then(result => {
+            .then(async result => {
                 if (result?.success && revision === requestRevision &&
-                    sessionStorage.getItem(api.tokenKey) === token) {
+                    await api.getSession() === token) {
                     set(result.profile.language);
                 }
             })

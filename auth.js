@@ -11,8 +11,8 @@ let registeredStreetNumber = "";
 let registeredMobileNumber = "";
 let registeredPasscode = "";
 let registeredEmailToken = "";
-
-const API_BASE_URL = window.SagipApi?.baseUrl || "http://localhost:4000";
+let registrationProof = "";
+let acceptedTermsVersion = "";
 
 document.addEventListener("DOMContentLoaded", function () {
 
@@ -74,19 +74,50 @@ const requestedView =
 const directViews = [
     "forgot-passcode",
     "register",
+    "get-started",
     "recovery-email"
 ];
 
 if (!directViews.includes(requestedView)) {
-
     showPage("title");
-
-    window.setTimeout(function () {
-
-        showPage("language");
-
-    }, 5000);
-
+    const minimumLoading = new Promise(resolve => setTimeout(resolve, 2000));
+    const api = window.SagipApi;
+    const retry = document.getElementById("startup-retry");
+    let checkingSession = false;
+    async function initialize() {
+        if (checkingSession) return;
+        checkingSession = true;
+        retry.hidden = true;
+        let destination = "getStarted";
+        let connectionError;
+        try {
+            if (await api.getSession()) {
+                const response = await api.request("/api/auth/me", { timeoutMs: 65000 });
+                if (response.ok) destination = "complaints";
+                else if ([401, 403].includes(response.status)) await api.clearSession();
+                else connectionError = "SAGIP LOKAL is temporarily unavailable. Please try again.";
+            }
+        } catch (error) {
+            connectionError = error instanceof api.ConnectionError
+                ? error.message : "Unable to check your session. Please try again.";
+        } finally {
+            await minimumLoading;
+            checkingSession = false;
+        }
+        if (connectionError) {
+            retry.querySelector("p").textContent = connectionError;
+            retry.hidden = false;
+        } else if (destination === "complaints") {
+            window.location.replace("index.html");
+        } else {
+            showPage("getStarted");
+        }
+    }
+    retry.querySelector("button").addEventListener("click", initialize);
+    window.addEventListener("online", () => {
+        if (!retry.hidden) void initialize();
+    });
+    void initialize();
 }
 
   // Helpers
@@ -139,36 +170,12 @@ if (!directViews.includes(requestedView)) {
     });
   }
 
-  // Language selection
-  const languageButtons = document.querySelectorAll(".language-button");
-  const continueButton = document.getElementById("continue-button");
-  const languageMessage = document.getElementById("language-message");
-
-  languageButtons.forEach(function (button) {
-    button.addEventListener("click", function () {
-      const selectedLanguage = button.dataset.language;
-
-      languageButtons.forEach(function (item) {
-        item.classList.remove("selected");
-        item.setAttribute("aria-pressed", "false");
-      });
-
-      button.classList.add("selected");
-      button.setAttribute("aria-pressed", "true");
-
-      window.SagipLanguage.set(selectedLanguage);
-
-      if (continueButton) continueButton.disabled = false;
-
-      if (languageMessage) {
-        languageMessage.textContent =
-          selectedLanguage === "en"
-            ? "English selected."
-            : "Tagalog ang napili mo.";
-      }
-
-      showPage("info");
-    });
+  const registrationLanguage = document.querySelector("#language-page .language-choices");
+  registrationLanguage?.addEventListener("click", event => {
+    const option = event.target.closest("input[name='registration-language']");
+    if (!option || !acceptedTermsVersion || pages.language.classList.contains("hidden")) return;
+    window.SagipLanguage.set(option.value);
+    showPage("registerName");
   });
 
   // Back to language selection
@@ -308,8 +315,34 @@ if (!directViews.includes(requestedView)) {
 
 
   if (registerButton) {
-    registerButton.addEventListener("click", function () {
-      showPage("registerName");
+    const termsDialog = document.getElementById("registration-terms");
+    const agreement = document.getElementById("registration-terms-agreement");
+    const proceed = document.getElementById("registration-terms-continue");
+    const termsContent = document.getElementById("registration-terms-content");
+    registerButton.addEventListener("click", () => {
+      acceptedTermsVersion = "";
+      termsDialog.returnValue = "";
+      agreement.checked = false;
+      proceed.disabled = true;
+      const offset = window.SagipLanguage.get() === "tl" ? 1 : 0;
+      const sections = window.SagipTerms.sections.map(section => {
+        const heading = document.createElement("h3");
+        const body = document.createElement("p");
+        heading.textContent = section[offset];
+        body.textContent = section[2 + offset];
+        return [heading, body];
+      });
+      termsContent.dataset.noTranslate = "";
+      termsContent.replaceChildren(...sections.flat());
+      termsDialog.showModal();
+      termsContent.scrollTop = 0;
+    });
+    agreement.addEventListener("change", () => { proceed.disabled = !agreement.checked; });
+    termsDialog.addEventListener("close", () => {
+      if (termsDialog.returnValue !== "agree" || !agreement.checked) return;
+      acceptedTermsVersion = window.SagipTerms.version;
+      for (const input of registrationLanguage.querySelectorAll("input")) input.checked = false;
+      showPage("language");
     });
   }
 
@@ -365,32 +398,12 @@ if (!directViews.includes(requestedView)) {
     "birthday-calendar-button"
   );
 
-  function isValidBirthday(value) {
-    const match = value.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-
-    if (!match) return false;
-
-    const month = Number(match[1]);
-    const day = Number(match[2]);
-    const year = Number(match[3]);
-
-    const date = new Date(year, month - 1, day);
-    const today = new Date();
-
-    today.setHours(0, 0, 0, 0);
-
-    return (
-      year >= 1900 &&
-      date.getFullYear() === year &&
-      date.getMonth() === month - 1 &&
-      date.getDate() === day &&
-      date < today
-    );
-  }
-
   // Open the calendar when its icon is clicked
   if (birthdayCalendarButton && birthdayPicker) {
+    birthdayPicker.min = "1900-01-01";
+    birthdayPicker.max = window.SagipBirthday.latestEligibleBirthday();
     birthdayCalendarButton.addEventListener("click", function () {
+      birthdayPicker.max = window.SagipBirthday.latestEligibleBirthday();
       try {
         if (typeof birthdayPicker.showPicker === "function") {
           birthdayPicker.showPicker();
@@ -424,15 +437,20 @@ if (!directViews.includes(requestedView)) {
         return;
       }
 
-      if (!isValidBirthday(birthday)) {
-        alert("Please enter a valid birthdate.");
-        birthdayInput.focus();
-        return;
-      }
-
       // Convert to YYYY-MM-DD for consistent database storage
       const [month, day, year] = birthday.split("/");
-      registeredBirthday = `${year}-${month}-${day}`;
+      const isoBirthday = `${year}-${month}-${day}`;
+      const status = window.SagipBirthday.validateBirthday(isoBirthday);
+      if (status !== "eligible") {
+        birthdayInput.focus();
+        if (status === "underage") {
+          showAppAlert("You must be at least 18 years old to create a SAGIP LOKAL account.", "Age Requirement");
+        } else {
+          showAppAlert("Please enter a valid birthdate.");
+        }
+        return;
+      }
+      registeredBirthday = isoBirthday;
 
       showPage("registerBarangay");
     });
@@ -476,26 +494,27 @@ if (!directViews.includes(requestedView)) {
   // Step 3: Barangay / Location
   const barangayInput = document.getElementById("resident-barangay");
   const phaseInput = document.getElementById("resident-phase");
-  const streetNumberInput =
-    document.getElementById("resident-street-number");
+  const blockNumberInput = document.getElementById("resident-block-number");
+  const lotNumberInput = document.getElementById("resident-lot-number");
   const barangayNext = document.getElementById("barangay-next");
 
-  if (barangayNext && barangayInput && phaseInput && streetNumberInput) {
+  if (barangayNext && barangayInput && phaseInput && blockNumberInput && lotNumberInput) {
     barangayNext.addEventListener("click", function () {
       const barangay = barangayInput.value.trim();
       const phase = phaseInput.value.trim();
-      const streetNumber = streetNumberInput.value.trim();
+      const block = blockNumberInput.value.trim();
+      const lot = lotNumberInput.value.trim();
 
-      if (!barangay || !phase || !streetNumber) {
+      if (!barangay || !phase || !/^\d{1,12}$/.test(block) || !/^\d{1,12}$/.test(lot)) {
         alert("Please enter a valid location.");
         return;
       }
 
       registeredBarangay = barangay;
       registeredPhase = phase;
-      registeredStreetNumber = streetNumber;
+      registeredStreetNumber = `Block ${block} Lot ${lot}`;
 
-      showPage("registerCreatePasscode");
+      showPage("registerMobile");
     });
   } else {
     console.warn(
@@ -597,19 +616,18 @@ if (!directViews.includes(requestedView)) {
 
   if (mobileInput && mobileMessage) {
     mobileInput.addEventListener("input", function () {
-      onlyDigits(mobileInput, 11);
       mobileMessage.textContent = "";
     });
   }
 
   if (mobileNext && mobileInput && mobileMessage) {
     mobileNext.addEventListener("click", async function () {
-      const mobileNumber = mobileInput.value.trim();
+      const mobileNumber = window.normalizeRegistrationMobile(mobileInput.value);
 
-      if (!/^09\d{9}$/.test(mobileNumber)) {
-        mobileMessage.textContent =
-          "Enter a valid 11-digit Philippine mobile number starting with 09.";
+      if (!mobileNumber) {
+        mobileMessage.textContent = "";
         mobileInput.focus();
+        showAppAlert("Please enter a valid mobile number.");
         return;
       }
 
@@ -619,8 +637,7 @@ if (!directViews.includes(requestedView)) {
         !registeredBirthday ||
         !registeredBarangay ||
         !registeredPhase ||
-        !registeredStreetNumber ||
-        !/^\d{5}$/.test(registeredPasscode)
+        !registeredStreetNumber
       ) {
         mobileMessage.textContent =
           "Please complete all registration steps first.";
@@ -628,12 +645,13 @@ if (!directViews.includes(requestedView)) {
       }
 
       registeredMobileNumber = mobileNumber;
+      registrationProof = "";
       mobileNext.disabled = true;
-      mobileMessage.textContent = "Requesting verification code...";
+      mobileMessage.textContent = "";
 
       try {
-        const response = await fetch(
-          `${API_BASE_URL}/api/auth/send-otp`,
+        const response = await window.SagipApi.request(
+          `/api/auth/send-otp`,
           {
             method: "POST",
             headers: {
@@ -646,6 +664,7 @@ if (!directViews.includes(requestedView)) {
               barangay: registeredBarangay,
               phase: registeredPhase,
               streetNumber: registeredStreetNumber,
+              termsVersion: acceptedTermsVersion,
               mobileNumber: registeredMobileNumber
             })
           }
@@ -659,13 +678,18 @@ if (!directViews.includes(requestedView)) {
           startOtpCountdown();
           showPage("registerOtp");
         } else {
-          mobileMessage.textContent =
-            result.message || "Could not request a verification code.";
+          mobileMessage.textContent = "";
+          showAppAlert(
+            result.message || "Could not request a verification code.",
+            result.code === "AGE_REQUIREMENT" ? "Age Requirement" : undefined
+          );
         }
       } catch (error) {
         console.error("Send OTP request failed:", error);
         mobileMessage.textContent =
-          "Cannot connect to the server. Check that the backend is running.";
+          error instanceof window.SagipApi.ConnectionError
+                    ? error.message
+                    : "SAGIP LOKAL could not log you in. Please try again.";
       } finally {
         mobileNext.disabled = false;
       }
@@ -806,8 +830,7 @@ if (!directViews.includes(requestedView)) {
         !registeredBirthday ||
         !registeredBarangay ||
         !registeredPhase ||
-        !registeredStreetNumber ||
-        !/^\d{5}$/.test(registeredPasscode)
+        !registeredStreetNumber
       ) {
         setMessage(
           "otp-message",
@@ -817,11 +840,11 @@ if (!directViews.includes(requestedView)) {
       }
 
       verifyOtpButton.disabled = true;
-      setMessage("otp-message", "Verifying your code...");
+      setMessage("otp-message", "");
 
       try {
-        const response = await fetch(
-          `${API_BASE_URL}/api/auth/verify-otp`,
+        const response = await window.SagipApi.request(
+          `/api/auth/verify-otp`,
           {
             method: "POST",
             headers: {
@@ -836,8 +859,8 @@ if (!directViews.includes(requestedView)) {
               streetNumber: registeredStreetNumber,
               mobileNumber: registeredMobileNumber,
               otp: otp,
-              passcode: registeredPasscode,
-              emailEnrollmentToken: registeredEmailToken,
+              confirmOnly: true,
+              termsVersion: acceptedTermsVersion,
               language: window.SagipLanguage.get()
             })
           }
@@ -845,11 +868,12 @@ if (!directViews.includes(requestedView)) {
 
         const result = await response.json();
 
-        if (response.ok && result.success) {
+        if (response.ok && result.success && result.registrationProof) {
 
             stopOtpCountdown();
 
-        finishEmailEnrollment("registration");
+            registrationProof = result.registrationProof;
+            showPage("registerCreatePasscode");
 
         } else {
           setMessage(
@@ -877,10 +901,10 @@ if (!directViews.includes(requestedView)) {
       if (otpSecondsRemaining > 0 || !registeredMobileNumber) return;
 
       resendOtpButton.disabled = true;
-      setMessage("otp-message", "Requesting a new verification code...");
+      setMessage("otp-message", "");
 
       try {
-        const response = await fetch(`${API_BASE_URL}/api/auth/send-otp`, {
+        const response = await window.SagipApi.request(`/api/auth/send-otp`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -890,6 +914,7 @@ if (!directViews.includes(requestedView)) {
             barangay: registeredBarangay,
             phase: registeredPhase,
             streetNumber: registeredStreetNumber,
+            termsVersion: acceptedTermsVersion,
             mobileNumber: registeredMobileNumber
           })
         });
@@ -945,7 +970,8 @@ if (!directViews.includes(requestedView)) {
       if (createPasscodeInput) createPasscodeInput.value = "";
       if (confirmPasscodeInput) confirmPasscodeInput.value = "";
       if (phaseInput) phaseInput.value = "Phase III";
-      if (streetNumberInput) streetNumberInput.value = "";
+      if (blockNumberInput) blockNumberInput.value = "";
+      if (lotNumberInput) lotNumberInput.value = "";
 
       showPage("login");
     });
@@ -1023,59 +1049,56 @@ if (loginSubmitButton) {
 
         loginSubmitButton.disabled = true;
 
-        setMessage("login-message", "Verifying your credentials...");
-
         try {
-            const response = await fetch(
-                `${API_BASE_URL}/api/auth/login`,
-                {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json"
-                    },
-                    body: JSON.stringify({
-                        mobileNumber: mobileNumber,
-                        passcode: passcode
-                    })
-                }
-            );
-
-            const result = await response.json();
-
-            setMessage("login-message", "");
-
-            if (response.ok && result.success) {
-
-                if (typeof result.token !== "string" || !result.token) {
-                    throw new Error("The server did not issue a session token.");
-                }
-
-            sessionStorage.setItem(
-                "sagip_session_token",
-                result.token
-            );
-
-            window.SagipLanguage.set(result.language);
-
-            // Check if the resident needs to add a recovery email
-            if (result.enrollmentToken) {
-
-                openEmailEnrollment(
-                    result.enrollmentToken,
-                    "login"
+            await window.SagipApi.withLoading(async () => {
+                const response = await window.SagipApi.request(
+                    "/api/auth/login",
+                    {
+                        method: "POST",
+                        loading: false,
+                        timeoutMs: 65000,
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify({
+                            mobileNumber: mobileNumber,
+                            passcode: passcode
+                        })
+                    }
                 );
 
-            } else {
-
-                window.location.href = "index.html";
-
-            }
-
-            } else {
-                showAppAlert(
-                    result.message || "Invalid mobile number or passcode."
+                if (response.status >= 500) throw new window.SagipApi.ConnectionError(
+                    "SAGIP LOKAL is temporarily unavailable. Please try again."
                 );
-            }
+                const result = await response.json();
+
+                setMessage("login-message", "");
+
+                if (response.status === 403 && result.code === "ACCOUNT_RESTRICTED") {
+                    showAppAlert(result.message, "Account Restricted");
+                    return;
+                }
+
+                if (response.ok && result.success) {
+
+                    if (typeof result.token !== "string" || !result.token) {
+                        throw new Error("The server did not issue a session token.");
+                    }
+
+                    await window.SagipApi.saveSession(result.token);
+                    window.SagipLanguage.set(result.language);
+
+                    if (result.enrollmentToken) {
+                        openEmailEnrollment(result.enrollmentToken, "login");
+                    } else {
+                        window.location.href = "index.html";
+                    }
+                } else {
+                    showAppAlert(
+                        result.message || "Invalid mobile number or passcode."
+                    );
+                }
+            }, "Signing in...");
 
         } catch (error) {
 
@@ -1084,7 +1107,9 @@ if (loginSubmitButton) {
             setMessage("login-message", "");
 
             showAppAlert(
-                "Cannot connect to the server. Check that the backend is running."
+                error instanceof window.SagipApi.ConnectionError
+                    ? error.message
+                    : "SAGIP LOKAL could not log you in. Please try again."
             );
 
         } finally {
@@ -1429,8 +1454,8 @@ if (resetEmailInput) {
 
 async function recoveryApiRequest(endpoint, data) {
 
-    const response = await fetch(
-        `${API_BASE_URL}/api/auth/recovery/${endpoint}`,
+    const response = await window.SagipApi.request(
+        `/api/auth/recovery/${endpoint}`,
         {
             method: "POST",
 
@@ -1542,9 +1567,7 @@ async function requestRecoveryOtp(isResend = false) {
 
     setMessage(
         messageId,
-        isResend
-            ? "Requesting a new verification code..."
-            : "Requesting your verification code..."
+        ""
     );
 
     try {
@@ -1824,7 +1847,7 @@ if (verifyRecoveryButton) {
 
             setMessage(
                 "recovery-otp-message",
-                "Verifying your code..."
+                ""
             );
 
             try {
@@ -2000,7 +2023,7 @@ if (submitResetPasscodeButton) {
 
             setMessage(
                 "reset-passcode-message",
-                "Updating your passcode..."
+                ""
             );
 
             try {
@@ -2276,9 +2299,9 @@ function finishEmailEnrollment(origin) {
 
 async function emailEnrollmentRequest(endpoint, data) {
 
-    const response = await fetch(
+    const response = await window.SagipApi.request(
 
-        `${API_BASE_URL}/api/auth/email/${endpoint}`,
+        `/api/auth/email/${endpoint}`,
 
         {
 
@@ -2357,7 +2380,7 @@ async function sendEnrollmentOtp() {
 
     setMessage(
         "register-email-message",
-        "Sending verification code..."
+        ""
     );
 
     try {
@@ -2635,39 +2658,36 @@ enrollmentVerifyButton.addEventListener(
 
             "register-email-message",
 
-            "Verifying your email..."
+            ""
 
         );
 
         try {
 
-            await emailEnrollmentRequest(
-
-                "verify-otp",
-
-                {
-
-                    enrollmentToken:
-                        emailEnrollmentToken,
-
-                    otp: otp
-
-                }
-
-            );
+            if (emailEnrollmentOrigin !== "registration" || registeredEmailToken !== emailEnrollmentToken) {
+                await emailEnrollmentRequest("verify-otp", { enrollmentToken: emailEnrollmentToken, otp });
+            }
 
             setMessage("register-email-message", "");
 
             if (emailEnrollmentOrigin === "registration") {
 
-                registeredEmailToken =
-                    emailEnrollmentToken;
-
-                emailEnrollmentToken = "";
-
-                resetEmailForm();
-
-                showPage("registerMobile");
+                registeredEmailToken = emailEnrollmentToken;
+                const response = await window.SagipApi.request("/api/auth/verify-otp", {
+                    method: "POST",
+                    body: JSON.stringify({
+                        mobileNumber: registeredMobileNumber,
+                        registrationProof,
+                        passcode: registeredPasscode,
+                        emailEnrollmentToken: registeredEmailToken,
+                        termsVersion: acceptedTermsVersion,
+                        language: window.SagipLanguage.get()
+                    })
+                });
+                const result = await response.json();
+                if (!response.ok || !result.success) throw new Error(result.message || "Unable to complete registration.");
+                registrationProof = "";
+                finishEmailEnrollment("registration");
 
             } else {
 
@@ -2745,9 +2765,9 @@ if (requestedView === "forgot-passcode") {
 
 }
 
-else if (requestedView === "register") {
+else if (requestedView === "register" || requestedView === "get-started") {
 
-    showPage("registerName");
+    showPage("getStarted");
 
 }
 

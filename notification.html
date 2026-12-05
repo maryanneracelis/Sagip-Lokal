@@ -8,6 +8,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="app.css">
+    <link rel="stylesheet" href="loading.css">
     <link rel="stylesheet" href="interaction.css">
     <style>
         .notification-tabs {
@@ -43,16 +44,32 @@
                     <button type="button" id="status-tab" role="tab" aria-selected="false"
                             aria-controls="notifications-box" data-type="status" tabindex="-1">Report Updates</button>
                 </div>
-                <h2 class="notification-new-heading">New</h2>
+                <div class="notification-new-row">
+                    <h2 class="notification-new-heading">New</h2>
+                    <div class="notification-menu">
+                        <button type="button" class="icon-button" id="notification-menu-toggle" aria-label="Notification options" aria-controls="notification-menu-actions" aria-expanded="false">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+                        </button>
+                        <div id="notification-menu-actions" hidden>
+                            <button type="button" id="notification-read-all">Mark all as read</button>
+                        </div>
+                    </div>
+                </div>
             </header>
             <p id="notification-read-error" role="status" hidden>Unable to mark the notification as read. Try again.</p>
-            <section id="notifications-box" role="tabpanel" aria-labelledby="message-tab"
-                     aria-live="polite"><p>Loading updates...</p></section>
+
+                <section id="notifications-box"
+                        role="tabpanel"
+                        aria-labelledby="message-tab"
+                        aria-live="polite"
+                        aria-busy="true" data-list-skeleton>
+
+                </section>
         </div>
         <nav class="home-bottom-nav" aria-label="Main navigation">
                         <a class="home-nav-item" href="index.html">
                         <span class="home-nav-icon-wrap" aria-hidden="true">
-                            <img src="./images/Chat.png" alt="" class="home-nav-icon">
+                            <svg class="home-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="images/resident-navigation.svg#complaints"/></svg>
                         </span>
                             <span>Complaints</span>
                         </a>
@@ -63,18 +80,18 @@
                             aria-current="page"
                         >
                             <span class="home-nav-icon-wrap" aria-hidden="true">
-                                <img src="./images/Notification.png" alt="" class="home-nav-icon">
+                                <svg class="home-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="images/resident-navigation.svg#notifications"/></svg>
                             </span>
                             <span>Notifications</span>
                         </a>
 
                         <a class="home-nav-item" href="menu.html">
-                            <img src="./images/Profile.png" alt="" class="home-nav-icon">
+                            <svg class="home-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="images/resident-navigation.svg#profile"/></svg>
                             <span>Profile</span>
                         </a>
 
                         <a class="home-nav-item" href="reports.html">
-                            <img src="./images/Menu.png" alt="" class="home-nav-icon">
+                            <svg class="home-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="images/resident-navigation.svg#reports"/></svg>
                             <span>Reports</span>
                         </a>
         </nav>
@@ -142,6 +159,60 @@
             if (renderedNotifications) renderNotifications();
             box.scrollTop = 0;
         }
+
+        const menuToggle = document.getElementById("notification-menu-toggle");
+        const menuActions = document.getElementById("notification-menu-actions");
+        const readAll = document.getElementById("notification-read-all");
+        function setMenu(open) {
+            menuActions.hidden = !open;
+            menuToggle.setAttribute("aria-expanded", String(open));
+        }
+        menuToggle.addEventListener("click", () => setMenu(menuActions.hidden));
+        document.addEventListener("click", event => {
+            if (!event.target.closest(".notification-menu")) setMenu(false);
+        });
+        document.addEventListener("keydown", event => {
+            if (event.key === "Escape" && !menuActions.hidden) {
+                setMenu(false);
+                menuToggle.focus();
+            }
+        });
+        window.addEventListener("pagehide", () => setMenu(false));
+        readAll.addEventListener("click", async () => {
+            setMenu(false);
+            readError.hidden = true;
+            if (menuToggle.disabled) return;
+            menuToggle.disabled = true;
+            try {
+                await SagipApi.withLoading(async () => {
+                    const response = await SagipApi.request("/api/notifications/read-all", {
+                        method: "POST", requireSession: true, loading: false
+                    });
+                    if ([404, 405].includes(response.status)) {
+                        await markThroughIndividualRoutes();
+                    } else {
+                        const result = await response.json();
+                        if (!response.ok || !result.success) {
+                            throw new Error("Unable to mark notifications as read.");
+                        }
+                    }
+
+                    readRevision++;
+                    const notifications = await fetchNotifications();
+                    await fillMissingCategories(notifications);
+                    renderedNotifications = notifications;
+                    renderNotifications();
+                    SagipApi.setNotificationBadge(notifications.some(item => !item.isRead));
+                    document.dispatchEvent(new Event("sagip:read-update"));
+                }, "Marking notifications as read...");
+            } catch (error) {
+                readError.textContent = error instanceof SagipApi.ConnectionError
+                    ? error.message : "Unable to mark notifications as read. Try again.";
+                readError.hidden = false;
+            } finally {
+                menuToggle.disabled = false;
+            }
+        });
 
         tabs.forEach((tab, index) => {
             tab.addEventListener("click", () => selectTab(tab));
@@ -277,16 +348,34 @@
             }
         }
 
+        async function fetchNotifications() {
+            const response = await SagipApi.request("/api/notifications", { requireSession: true });
+            const result = await response.json();
+            if (!response.ok || !result.success || !Array.isArray(result.notifications)) {
+                throw new Error(result.message || "Unable to load updates.");
+            }
+            return [...new Map(result.notifications.map(item => [keyFor(item), item])).values()];
+        }
+
+        async function markThroughIndividualRoutes() {
+            const unread = (await fetchNotifications()).filter(item => !item.isRead);
+            for (let i = 0; i < unread.length; i += 6) {
+                const results = await Promise.all(unread.slice(i, i + 6).map(({ type, id }) =>
+                    SagipApi.request(`/api/notifications/${encodeURIComponent(type)}/${encodeURIComponent(id)}/read`, {
+                        method: "POST", requireSession: true, loading: false
+                    })
+                ));
+                // A notification can disappear while the resident is archiving or changing preferences.
+                if (results.some(result => !result.ok && result.status !== 404)) {
+                    throw new Error("Unable to mark notifications as read.");
+                }
+            }
+        }
+
         async function loadNotifications() {
             const revision = readRevision;
             try {
-                const response = await SagipApi.request("/api/notifications", { requireSession: true });
-                const result = await response.json();
-                if (!response.ok || !result.success || !Array.isArray(result.notifications)) {
-                    throw new Error(result.message || "Unable to load updates.");
-                }
-
-                const notifications = [...new Map(result.notifications.map(item => [keyFor(item), item])).values()];
+                const notifications = await fetchNotifications();
                 if (opening || revision !== readRevision) return;
                 await fillMissingCategories(notifications);
                 if (opening || revision !== readRevision ||
@@ -295,12 +384,18 @@
                 renderNotifications();
             } catch (error) {
                 if (renderedNotifications === undefined) {
-                    box.textContent = error.message || "Unable to load updates.";
+                    box.removeAttribute("aria-busy");
+                    const retry = document.createElement("button");
+                    retry.type = "button";
+                    retry.textContent = "Retry";
+                    retry.addEventListener("click", refreshNotifications);
+                    box.replaceChildren(document.createTextNode("Unable to load updates. "), retry);
                 }
             }
         }
 
         function renderNotifications() {
+            box.removeAttribute("aria-busy");
             const notifications = renderedNotifications.filter(item => item.type === selectedTab.dataset.type);
             const rows = notifications.map(item => {
                 const article = document.createElement("article");
@@ -396,7 +491,7 @@
             if (renderedNotifications) renderNotifications();
             if (dialog.open && activeStatus) renderDialogTime(activeStatus);
         });
-        SagipApi.pollVisible(loadNotifications);
+        const refreshNotifications = SagipApi.pollVisible(loadNotifications);
         window.addEventListener("pageshow", event => {
             if (event.persisted) {
                 opening = false;

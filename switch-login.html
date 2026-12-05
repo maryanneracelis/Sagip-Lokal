@@ -350,118 +350,130 @@
 
                 loginButton.disabled = true;
 
-                loginMessage.textContent =
-                    "Verifying your credentials...";
-
 
                 try {
 
-                    const response = await fetch(
+                    await window.SagipApi.withLoading(async () => {
+                        const response = await window.SagipApi.request(
 
-                        `${window.SagipApi.baseUrl}/api/auth/login`,
+                            "/api/auth/login",
 
-                        {
-                            method: "POST",
+                            {
+                                method: "POST",
+                                loading: false,
+                                timeoutMs: 65000,
 
-                            headers: {
-                                "Content-Type": "application/json"
-                            },
+                                headers: {
+                                    "Content-Type": "application/json"
+                                },
 
-                            body: JSON.stringify({
-                                mobileNumber: mobileNumber,
-                                passcode: passcode
-                            })
+                                body: JSON.stringify({
+                                    mobileNumber: mobileNumber,
+                                    passcode: passcode
+                                })
+                            }
+
+                        );
+
+                        if (response.status >= 500) throw new window.SagipApi.ConnectionError(
+                            "SAGIP LOKAL is temporarily unavailable. Please try again."
+                        );
+                        const result = await response.json();
+
+
+                        if (response.status === 403 && result.code === "ACCOUNT_RESTRICTED") {
+                            showAppAlert(result.message, "Account Restricted");
+                            return;
                         }
 
-                    );
+                        // Incorrect credentials
 
-                    const result = await response.json();
+                        if (
+                            response.status === 400 ||
+                            response.status === 401 ||
+                            response.status === 404
+                        ) {
 
+                            showAppAlert(
+                                "The passcode or mobile number is incorrect. Please try again."
+                            );
 
-                    // Incorrect credentials
+                            return;
 
-                    if (
-                        response.status === 400 ||
-                        response.status === 401 ||
-                        response.status === 404
-                    ) {
-
-                        showAppAlert(
-                            "The passcode or mobile number is incorrect. Please try again."
-                        );
-
-                        return;
-
-                    }
+                        }
 
 
-                    // Too many login attempts
+                        // Too many login attempts
 
-                    if (response.status === 429) {
+                        if (response.status === 429) {
 
-                        showAppAlert(
-                            "Too many login attempts. Please try again later."
-                        );
+                            showAppAlert(
+                                "Too many login attempts. Please try again later."
+                            );
 
-                        return;
+                            return;
 
-                    }
-
-
-                    // Other server errors
-
-                    if (
-                        !response.ok ||
-                        !result.success ||
-                        typeof result.token !== "string" ||
-                        !result.token
-                    ) {
-
-                        showAppAlert(
-                            "Unable to log in right now. Please try again later."
-                        );
-
-                        return;
-
-                    }
+                        }
 
 
-                    sessionStorage.clear();
+                        // Other server errors
 
-                    // Save the newly authenticated account
+                        if (
+                            !response.ok ||
+                            !result.success ||
+                            typeof result.token !== "string" ||
+                            !result.token
+                        ) {
 
-                    sessionStorage.setItem(
-                        "sagip_session_token",
-                        result.token
-                    );
+                            showAppAlert(
+                                "Unable to log in right now. Please try again later."
+                            );
 
-                    window.SagipLanguage.set(result.language);
-                    passcodeInput.value = "";
+                            return;
 
-
-                    // Preserve the existing recovery
-                    // email enrollment process
-
-                    if (result.enrollmentToken) {
-
-                        sessionStorage.setItem(
-                            "sagip_pending_email_enrollment",
-                            result.enrollmentToken
-                        );
-
-                        window.location.replace(
-                            "login.html?view=recovery-email"
-                        );
-
-                        return;
-
-                    }
+                        }
 
 
-                    // Redirect to the new account's home page
+                        if (await window.SagipApi.getSession()) {
+                            const previous = await window.SagipApi.request("/api/auth/logout", { method: "POST", loading: false });
+                            if (!previous.ok && previous.status !== 401) {
+                                showAppAlert("Unable to sign out right now.");
+                                return;
+                            }
+                            await window.SagipApi.clearSession();
+                        }
 
-                    window.location.replace("index.html");
+                        // Save the newly authenticated account
 
+                        await window.SagipApi.saveSession(result.token);
+
+                        window.SagipLanguage.set(result.language);
+                        passcodeInput.value = "";
+
+
+                        // Preserve the existing recovery
+                        // email enrollment process
+
+                        if (result.enrollmentToken) {
+
+                            sessionStorage.setItem(
+                                "sagip_pending_email_enrollment",
+                                result.enrollmentToken
+                            );
+
+                            window.location.replace(
+                                "login.html?view=recovery-email"
+                            );
+
+                            return;
+
+                        }
+
+
+                        // Redirect to the new account's home page
+
+                        window.location.replace("index.html");
+                    }, "Signing in...");
 
                 } catch (error) {
 
@@ -471,7 +483,9 @@
                     );
 
                     showAppAlert(
-                        "Cannot connect to the server. Please check your connection and try again."
+                        error instanceof window.SagipApi.ConnectionError
+                            ? error.message
+                            : "Unable to switch accounts. Please try again."
                     );
 
                 } finally {

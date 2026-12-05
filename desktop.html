@@ -2,202 +2,56 @@
 <html lang="en">
 
 <head>
-
     <meta charset="UTF-8">
 
     <meta name="viewport"
           content="width=device-width, initial-scale=1.0">
 
-    <title>SAGIP LOKAL - Desktop View</title>
+    <title>Sagip Lokal</title>
 
     <style>
-
-        /* =========================================
-           GLOBAL SETTINGS
-        ========================================= */
-
-        :root {
-            --mobile-width: 390px;
-            --mobile-height: 844px;
-
-            --desktop-background: #f3f3f3;
-            --screen-background: #ffffff;
-
-            --screen-radius: 22px;
-            --vertical-gap: 12px;
-            --horizontal-gap: 12px;
-        }
-
-        * {
-            box-sizing: border-box;
-        }
-
-        html,
+        * { box-sizing: border-box; }
         body {
+            margin: 0;
+            min-height: 100dvh;
+            display: grid;
+            place-items: center;
+            background: #f6f7f9;
+        }
+        .screen-wrapper {
+            width: min(430px, calc(100vw - 24px));
+            height: min(932px, calc(100dvh - 24px));
+            border-radius: 24px;
+            overflow: hidden;
+            background: #fff;
+        }
+        .android-screen, iframe {
+            display: block;
             width: 100%;
             height: 100%;
-            margin: 0;
-            padding: 0;
-            overflow: hidden;
-            background: var(--desktop-background);
+            border: 0;
         }
-
-        body {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-
-        /* =========================================
-           FIXED APPLICATION CONTAINER
-        ========================================= */
-
-        .desktop-container {
-            position: relative;
-            flex-shrink: 0;
-
-            overflow: hidden;
-
-            background: var(--screen-background);
-            border-radius: var(--screen-radius);
-
-            box-shadow: 0 0 24px #00000012;
-        }
-
-
-        /* =========================================
-           MOBILE APPLICATION VIEW
-        ========================================= */
-
-        #mobile-app {
-            position: absolute;
-            top: 0;
-            left: 0;
-
-            display: block;
-
-            width: var(--mobile-width);
-            height: var(--mobile-height);
-
-            margin: 0;
-            padding: 0;
-
-            border: none;
-
-            background: var(--screen-background);
-
-            transform-origin: top left;
-        }
-
     </style>
 
 </head>
 
 <body>
 
-    <!-- Fixed mobile application screen -->
+    <div class="screen-wrapper" id="screen-wrapper">
 
-    <main class="desktop-container"
-          id="desktop-container">
+        <div class="android-screen" id="android-screen">
 
-        <iframe
-            id="mobile-app"
-            src="index.html"
-            title="SAGIP LOKAL Resident Application">
-        </iframe>
+            <iframe
+                src="login.html"
+                title="SAGIP LOKAL Resident Application"
+                allow="camera; microphone; geolocation"
+            ></iframe>
 
-    </main>
+        </div>
 
-
-    <script>
-
-        const container =
-            document.getElementById("desktop-container");
-
-        const mobileApp =
-            document.getElementById("mobile-app");
+    </div>
 
 
-        /* =========================================
-           MAINTAIN FIXED MOBILE PROPORTIONS
-        ========================================= */
-
-        function resizeApplication() {
-
-            const styles = getComputedStyle(
-                document.documentElement
-            );
-
-            const mobileWidth = parseFloat(
-                styles.getPropertyValue("--mobile-width")
-            );
-
-            const mobileHeight = parseFloat(
-                styles.getPropertyValue("--mobile-height")
-            );
-
-            const verticalGap = parseFloat(
-                styles.getPropertyValue("--vertical-gap")
-            );
-
-            const horizontalGap = parseFloat(
-                styles.getPropertyValue("--horizontal-gap")
-            );
-
-
-            /* Available browser screen space */
-
-            const availableWidth = Math.max(
-                1,
-                window.innerWidth - (horizontalGap * 2)
-            );
-
-            const availableHeight = Math.max(
-                1,
-                window.innerHeight - (verticalGap * 2)
-            );
-
-
-            /* Scale proportionally without stretching */
-
-            const scale = Math.min(
-                availableWidth / mobileWidth,
-                availableHeight / mobileHeight,
-                1
-            );
-
-
-            /* Maintain fixed application proportions */
-
-            container.style.width =
-                `${Math.floor(mobileWidth * scale) - 1}px`;
-
-            container.style.height =
-                `${mobileHeight * scale}px`;
-
-
-            /* Resize the entire application uniformly */
-
-            mobileApp.style.transform =
-                `scale(${scale})`;
-
-        }
-
-
-        /* Adjust when browser size or zoom changes */
-
-        window.addEventListener(
-            "resize",
-            resizeApplication
-        );
-
-
-        /* Initial application sizing */
-
-        resizeApplication();
-
-    </script>
 
 </body>
 

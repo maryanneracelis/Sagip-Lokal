@@ -22,6 +22,7 @@
           rel="stylesheet">
 
     <link rel="stylesheet" href="app.css">
+    <link rel="stylesheet" href="loading.css">
     <link rel="stylesheet" href="interaction.css">
 </head>
 
@@ -40,6 +41,8 @@
 
         </header>
 
+
+        <h1 class="desktop-complaints-heading">Complaints</h1>
 
         <!-- QUICK ACTIONS -->
 
@@ -117,6 +120,7 @@
             class="home-empty-state"
             id="home-empty-state"
             aria-label="No complaint reports"
+            hidden
         >
 
             <!-- New Folder Image -->
@@ -142,9 +146,15 @@
             id="reports-container"
             class="home-report-list"
             aria-label="Your complaint reports"
-            hidden
-        ></section>
+            aria-busy="true" data-list-skeleton>
+        </section>
 
+
+        <section class="desktop-conversation" aria-label="Conversation">
+            <p id="desktop-conversation-empty">Select a conversation</p>
+            <iframe id="desktop-conversation-frame" title="Conversation"
+                    allow="camera" hidden></iframe>
+        </section>
 
         <!-- BOTTOM NAVIGATION -->
 
@@ -158,11 +168,7 @@
             >
 
                 <span class="home-nav-icon-wrap" aria-hidden="true">
-                    <img
-                        src="./images/Chat.png"
-                        alt=""
-                        class="home-nav-icon"
-                    >
+                    <svg class="home-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="images/resident-navigation.svg#complaints"/></svg>
                 </span>
 
                 <span>Complaints</span>
@@ -174,11 +180,7 @@
                href="notification.html">
 
                 <span class="home-nav-icon-wrap" aria-hidden="true">
-                    <img
-                        src="./images/Notification.png"
-                        alt=""
-                        class="home-nav-icon"
-                    >
+                    <svg class="home-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="images/resident-navigation.svg#notifications"/></svg>
                 </span>
 
                 <span>Notifications</span>
@@ -189,11 +191,7 @@
             <a class="home-nav-item"
                href="menu.html">
 
-                <img
-                    src="./images/Profile.png"
-                    alt=""
-                    class="home-nav-icon"
-                >
+                <svg class="home-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="images/resident-navigation.svg#profile"/></svg>
 
                 <span>Profile</span>
 
@@ -203,11 +201,7 @@
             <a class="home-nav-item"
                href="reports.html">
 
-                <img
-                    src="./images/Menu.png"
-                    alt=""
-                    class="home-nav-icon"
-                >
+                <svg class="home-nav-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="images/resident-navigation.svg#reports"/></svg>
 
                 <span>Reports</span>
 

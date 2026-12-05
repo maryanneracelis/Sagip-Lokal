@@ -15,6 +15,13 @@ module.exports = function registerArchiveRoutes({
         requireResident
     ];
 
+    function visibilityColumns(req) {
+        if (req.query.kind === "conversation") {
+            return { archived: "resident_conversation_archived_at", removed: "resident_conversation_removed_at" };
+        }
+        return { archived: "resident_archived_at", removed: "resident_removed_at" };
+    }
+
 
     /* =========================================
        PREVENT CACHING
@@ -136,12 +143,13 @@ module.exports = function registerArchiveRoutes({
 
 
             if (role === "resident") {
+                const { archived, removed } = visibilityColumns(req);
 
                 result = await pool.query(`
 
                     UPDATE public.reports
 
-                    SET resident_archived_at = NOW()
+                    SET ${archived} = clock_timestamp()
 
                     WHERE id = $1
 
@@ -151,9 +159,9 @@ module.exports = function registerArchiveRoutes({
 
                         AND deleted_at IS NULL
 
-                        AND resident_archived_at IS NULL
+                        AND ${archived} IS NULL
 
-                        AND resident_removed_at IS NULL
+                        AND ${removed} IS NULL
 
                     RETURNING id
 
@@ -244,12 +252,17 @@ module.exports = function registerArchiveRoutes({
                     reference,
                     category,
                     status,
+                    item.kind,
 
                     created_at AS "timestamp",
 
-                    resident_archived_at AS "archivedAt"
+                    item.archived AS "archivedAt"
 
                 FROM public.reports
+                CROSS JOIN LATERAL (VALUES
+                    ('report', resident_archived_at, resident_removed_at),
+                    ('conversation', resident_conversation_archived_at, resident_conversation_removed_at)
+                ) item(kind, archived, removed)
 
                 WHERE resident_id = $1
 
@@ -257,13 +270,13 @@ module.exports = function registerArchiveRoutes({
 
                     AND deleted_at IS NULL
 
-                    AND resident_archived_at IS NOT NULL
+                    AND item.archived IS NOT NULL
 
-                    AND resident_removed_at IS NULL
+                    AND item.removed IS NULL
 
                 ORDER BY
 
-                    resident_archived_at DESC,
+                    item.archived DESC,
 
                     id DESC
 
@@ -305,11 +318,12 @@ module.exports = function registerArchiveRoutes({
 
         route(async (req, res) => {
 
+            const { archived, removed } = visibilityColumns(req);
             const result = await pool.query(`
 
                 UPDATE public.reports
 
-                SET resident_archived_at = NULL
+                SET ${archived} = NULL
 
                 WHERE id = $1
 
@@ -319,9 +333,9 @@ module.exports = function registerArchiveRoutes({
 
                     AND deleted_at IS NULL
 
-                    AND resident_archived_at IS NOT NULL
+                    AND ${archived} IS NOT NULL
 
-                    AND resident_removed_at IS NULL
+                    AND ${removed} IS NULL
 
                 RETURNING id
 
@@ -378,11 +392,15 @@ module.exports = function registerArchiveRoutes({
             }
 
 
+            const { archived, removed } = visibilityColumns(req);
+            const hideMessages = req.query.kind === "conversation"
+                ? ", resident_messages_hidden_through = clock_timestamp()"
+                : "";
             const result = await pool.query(`
 
                 UPDATE public.reports
 
-                SET resident_removed_at = NOW()
+                SET ${removed} = clock_timestamp() ${hideMessages}
 
                 WHERE id = $1
 
@@ -392,9 +410,9 @@ module.exports = function registerArchiveRoutes({
 
                     AND deleted_at IS NULL
 
-                    AND resident_archived_at IS NOT NULL
+                    AND ${archived} IS NOT NULL
 
-                    AND resident_removed_at IS NULL
+                    AND ${removed} IS NULL
 
                 RETURNING id
 
