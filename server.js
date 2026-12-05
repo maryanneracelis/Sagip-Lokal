@@ -2399,7 +2399,7 @@ app.post(
 
             const year = requestId ? requestId.slice(0, 4) : new Date().getFullYear();
             const suffix = requestId
-                ? crypto.createHash("sha256").update(`${req.auth.userId}:${requestId}`).digest("hex").slice(0, 24)
+                ? crypto.createHash("sha256").update(`${req.auth.userId}:${requestId}`).digest("hex").slice(0, 10)
                 : crypto.randomBytes(5).toString("hex");
             const reference = `CN-${year}-${suffix.toUpperCase()}`;
 
