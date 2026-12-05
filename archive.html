@@ -179,6 +179,7 @@
 
         const archiveStatus =
             document.getElementById("archive-status");
+            let archiveStatusTimeout;
 
         const archiveModal =
             document.getElementById("archive-modal");
@@ -587,10 +588,16 @@
 
                 renderArchive();
 
-                archiveStatus.textContent =
-                    action === "restore"
-                        ? "Report successfully restored."
-                        : "Report permanently removed from your account.";
+            clearTimeout(archiveStatusTimeout);
+
+            archiveStatus.textContent =
+                action === "restore"
+                    ? "Report successfully restored."
+                    : "Report permanently removed from your account.";
+
+            archiveStatusTimeout = setTimeout(() => {
+                archiveStatus.textContent = "";
+            }, 3000);
 
 
             } catch (error) {
