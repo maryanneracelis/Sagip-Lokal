@@ -2601,6 +2601,7 @@ async function loadAdminRequests(panel) {
         cell.title = cell.textContent
         row.append(cell)
       }
+      row.lastElementChild.dataset.requestStatus = report.status?.trim().toLowerCase() || ''
       list.append(row)
     }
   } catch {

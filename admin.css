@@ -2977,6 +2977,10 @@ dialog.anchored-action-menu::backdrop {
 .admin-request-records.light {
   color: #292421;
 }
+.admin-request-row [data-request-status="resolved"] { color: #6addaa; }
+.admin-request-row [data-request-status="out of scope"] { color: #ff9fa7; }
+.admin-request-records.light [data-request-status="resolved"] { color: #008044; }
+.admin-request-records.light [data-request-status="out of scope"] { color: #d3132a; }
 [data-name="All community reports"] {
   --request-column-width: 196px;
 }
