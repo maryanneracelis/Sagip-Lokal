@@ -1705,8 +1705,12 @@ async function handleFormAction(el, target) {
   if (/Copy.*(?:Company ID|password)/i.test(name) && draft.id) navigator.clipboard?.writeText(draft.id).catch(()=>{})
   return true
 }
-async function showDispatcherActivity() {
-  const dispatcher = selectedDispatcher
+function showDispatcherActivity() {
+  return showAccountActivity(selectedDispatcher, 'dispatchers')
+}
+
+async function showAccountActivity(account, collection, backToProfile) {
+  const dispatcher = account
   if (!dispatcher?.id) return
   const stamp = ++overlayRevision
   dialog.classList.remove('anchored-action-menu', 'centered-feedback', 'frame-feedback', 'viewport-filter-menu')
@@ -1718,7 +1722,9 @@ async function showDispatcherActivity() {
   title.textContent = 'Activity'
   card.classList.add('dispatcher-profile-activity')
   const subject = document.createElement('p')
-  subject.textContent = dispatcher.name + ' · ' + dispatcher.id
+  subject.textContent = collection === 'residents'
+    ? account.name + ' · Admin changes to this account today (PHT)'
+    : account.name + ' · ' + account.id
   const entries = document.createElement('ul')
   entries.setAttribute('aria-live', 'polite')
   const close = document.createElement('button')
@@ -1730,9 +1736,9 @@ async function showDispatcherActivity() {
   heading.append(title, close)
   card.append(heading, subject, entries)
   dialog.replaceChildren(card)
-  if (opener?.matches('.dispatcher-record')) wrapDispatcherPanelAction()
+  if (backToProfile || opener?.matches('.dispatcher-record')) wrapDispatcherPanelAction(backToProfile)
   try {
-    const response = await adminRequest('/dispatchers/' + encodeURIComponent(dispatcher.id) + '/activity')
+    const response = await adminRequest('/' + collection + '/' + encodeURIComponent(account.id) + '/activity')
     if (!response.ok) throw new Error('Activity request failed')
     const events = await response.json()
     if (!dialog.open || stamp !== overlayRevision) return
@@ -2057,13 +2063,15 @@ async function loadResidentDirectory(panel) {
           cell.textContent = value ?? '—'
           row.append(cell)
         }
-        const view = document.createElement('button')
-        view.type = 'button'
-        view.className = 'directory-action-button'
-        view.textContent = '⋯'
-        view.setAttribute('aria-label', 'Actions for ' + resident.name)
-        view.onclick = () => showResidentActions(resident, formatDate, view, draw)
-        row.append(view)
+        const nameCell = row.firstElementChild
+        const identity = document.createElement('div')
+        identity.className = 'dispatcher-directory-identity'
+        nameCell.replaceWith(identity)
+        identity.append(dispatcherAvatar(), nameCell)
+        row.tabIndex = 0
+        row.setAttribute('role', 'button')
+        row.setAttribute('aria-label', 'View profile for ' + resident.name)
+        row.onclick = () => showResidentRecord(resident, formatDate, draw)
         list.append(row)
       }
       renderDirectoryPager(footer, page, pages, 'Resident account pages', next => { page = next; draw() })
@@ -2151,49 +2159,6 @@ function renderDirectoryPager(footer, page, pages, ariaLabel, goToPage) {
     input.select()
   }
   footer.append(nav)
-}
-
-function showResidentActions(resident, formatDate, trigger, refreshRows) {
-  ++overlayRevision
-  opener = trigger
-  dialog.classList.remove('centered-feedback', 'frame-feedback')
-  dialog.classList.add('anchored-action-menu')
-  Object.assign(dialog.style, { width: '220px', height: 'auto', inset: '', margin: '' })
-  const menu = document.createElement('div')
-  menu.className = 'resident-access-menu'
-  menu.classList.toggle('light', light())
-  const add = (label, action) => {
-    const button = document.createElement('button')
-    button.type = 'button'
-    button.textContent = label
-    button.onclick = action
-    button.disabled = !action
-    if (!action) button.title = 'This action is not connected yet'
-    menu.append(button)
-  }
-  function showMainMenu() {
-    menu.replaceChildren()
-    add('View account', () => showResidentRecord(resident, formatDate))
-    add('Manage access', showAccessMenu)
-    add('Close', () => dialog.close())
-    positionActionMenu()
-  }
-  function showAccessMenu() {
-    menu.replaceChildren()
-    add(resident.admin_flagged_at ? 'Clear flag' : 'Flag for review',
-      () => confirmResidentReview(resident, refreshRows))
-    if (resident.account_status === 'active' || resident.account_status === 'deactivated') {
-      const restoring = resident.account_status === 'deactivated'
-      add(restoring ? 'Restore access' : 'Deactivate account', () => confirmResidentAccess(resident, restoring, refreshRows))
-    }
-    add('Back', showMainMenu)
-    positionActionMenu()
-    menu.querySelector('button:not(:disabled)')?.focus()
-  }
-  dialog.replaceChildren(menu)
-  showMainMenu()
-  if (!dialog.open) dialog.showModal()
-  positionActionMenu()
 }
 
 function confirmResidentReview(resident, refreshRows) {
@@ -2310,15 +2275,20 @@ function confirmResidentAccess(resident, restoring, refreshRows) {
   dialog.replaceChildren(card)
 }
 
-function showResidentRecord(resident, formatDate) {
+function showResidentRecord(resident, formatDate, refreshRows) {
   ++overlayRevision
   dialog.classList.remove('anchored-action-menu', 'centered-feedback', 'frame-feedback', 'viewport-filter-menu')
-  Object.assign(dialog.style, { width: '440px', height: 'auto', inset: '', margin: '' })
+  Object.assign(dialog.style, { width: '', height: '', inset: '', margin: '' })
   const card = document.createElement('div')
-  card.className = 'dispatcher-activity-card request-detail-card'
-  card.classList.toggle('light', light())
-  const title = document.createElement('h2')
+  card.className = 'dispatcher-profile-panel'
+  card.innerHTML = '<header><button type="button" aria-label="Back to Resident Accounts"><img alt="" src="https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/bold/arrow-left-bold.svg"></button><h2>Profile</h2></header>'
+  const close = card.querySelector('button')
+  close.onclick = () => dialog.close()
+  const summary = document.createElement('div')
+  summary.className = 'dispatcher-profile-summary'
+  const title = document.createElement('h3')
   title.textContent = resident.name
+  summary.append(dispatcherAvatar(), title)
   const details = document.createElement('dl')
   for (const [label, value] of [
     ['Mobile number', resident.mobile_number], ['Registered', formatDate(resident.created_at)],
@@ -2334,15 +2304,41 @@ function showResidentRecord(resident, formatDate) {
     const detail = document.createElement('dd')
     term.textContent = label
     detail.textContent = value ?? '—'
+    if (label === 'Account status') detail.dataset.residentStatus = value?.toLowerCase()
     details.append(term, detail)
   }
-  const close = document.createElement('button')
-  close.type = 'button'
-  close.textContent = 'Close'
-  close.onclick = () => dialog.close()
-  card.append(title, details, close)
+  const actions = document.createElement('div')
+  actions.className = 'dispatcher-profile-actions resident-profile-actions'
+  function addAction(label, handler, symbol, tone) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    const icon = document.createElement('img')
+    icon.alt = ''
+    icon.src = 'https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/' + symbol + '-fill.svg'
+    const text = document.createElement('span')
+    text.textContent = label
+    const chevron = document.createElement('span')
+    chevron.setAttribute('aria-hidden', 'true')
+    chevron.textContent = '›'
+    button.append(icon, text, chevron)
+    if (tone) button.dataset.tone = tone
+    button.onclick = handler
+    actions.append(button)
+  }
+  addAction('View Recent Logs', () => showAccountActivity(resident, 'residents',
+    () => showResidentRecord(resident, formatDate, refreshRows)), 'clock-counter-clockwise')
+  addAction(resident.admin_flagged_at ? 'Clear flag' : 'Flag for review',
+    () => confirmResidentReview(resident, refreshRows), 'flag', resident.admin_flagged_at ? 'positive' : 'warning')
+  if (['active', 'deactivated'].includes(resident.account_status)) {
+    const restoring = resident.account_status === 'deactivated'
+    addAction(restoring ? 'Restore access' : 'Deactivate account',
+      () => confirmResidentAccess(resident, restoring, refreshRows), restoring ? 'lock-open' : 'lock', restoring ? 'positive' : 'danger')
+  }
+  card.append(summary, details, actions)
   dialog.replaceChildren(card)
   if (!dialog.open) dialog.showModal()
+  dialog.scrollTop = 0
+  close.focus()
 }
 
 function addScrollMonth(list) {
@@ -2575,7 +2571,7 @@ async function loadAdminRequests(panel) {
             if (!response.ok) throw new Error('Session unavailable')
             const profile = await response.json()
             if (!profile.name) throw new Error('Admin name unavailable')
-            if (panel.isConnected) showRequestsPreview(matches, reportValues, { ...context, profile })
+            if (panel.isConnected) showRequestsPreview(matches, reportExportValues, { ...context, profile })
           } catch {
             if (panel.isConnected) showAuthMessage(desktop, 'Could not generate the report. Please try again.')
           } finally {
@@ -2600,6 +2596,14 @@ async function loadAdminRequests(panel) {
         report.assignee || (['Resolved', 'Closed', 'Escalated', 'Out of Scope'].includes(report.status) ? '—' : 'Unassigned'),
         report.urgency, report.status
       ]
+    }
+    function reportExportValues(report) {
+      const [reference, , location, , assignee, severity, status] = reportValues(report)
+      const complaint = report.category_other || report.category || report.report_type
+      const reported = report.created_at && new Date(report.created_at).toLocaleString('en-PH', {
+        dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Manila'
+      })
+      return [reference, complaint, report.resident, location, reported, assignee, severity, status]
     }
     function appendReport(report) {
       const row = document.createElement('button')
@@ -2687,9 +2691,9 @@ function showRequestsPreview(reports, reportValues, context) {
   summary.textContent = [`${context.totalLabel || 'Total reports'}: ${reports.length}`,
     ...[...counts].map(([status, count]) => status + ': ' + count)].join(' | ')
   const table = document.createElement('table')
-  if (context.columns) table.classList.add('custom-export-columns')
+  table.classList.add(context.columns ? 'custom-export-columns' : 'community-report-export')
   const headings = table.createTHead().insertRow()
-  for (const label of context.columns || ['Reference', 'Complaint / Resident', 'Location', 'Reported', 'Assigned dispatcher', 'Severity', 'Status']) {
+  for (const label of context.columns || ['Reference', 'Complaint', 'Resident', 'Location', 'Reported (PHT)', 'Assigned dispatcher', 'Severity', 'Status']) {
     const heading = document.createElement('th')
     heading.scope = 'col'
     heading.textContent = label
@@ -2865,7 +2869,7 @@ function renderDispatchers() {
   panel.append(list)
   alignDispatcherColumns()
 }
-function wrapDispatcherPanelAction() {
+function wrapDispatcherPanelAction(backToProfile) {
   const panel = document.createElement('section')
   panel.className = 'dispatcher-profile-panel dispatcher-profile-action-view'
   const back = document.createElement('button')
@@ -2873,7 +2877,7 @@ function wrapDispatcherPanelAction() {
   back.setAttribute('aria-label', 'Back to profile')
   back.innerHTML = '<img alt="" src="https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/bold/arrow-left-bold.svg">'
   back.className = 'dispatcher-profile-back'
-  back.onclick = () => showDispatcherProfile(selectedDispatcher, opener)
+  back.onclick = backToProfile || (() => showDispatcherProfile(selectedDispatcher, opener))
   const content = document.createElement('div')
   content.className = 'dispatcher-profile-action-content'
   content.append(...dialog.children)

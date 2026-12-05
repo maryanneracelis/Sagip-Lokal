@@ -223,6 +223,25 @@ app.get("/api/admin/activity", requireAdmin, async (req, res) => {
     }
 });
 
+app.get("/api/admin/residents/:id/activity", requireAdmin, async (req, res) => {
+    if (!/^[1-9][0-9]{0,18}$/.test(req.params.id)) return res.sendStatus(404);
+    try {
+        const { rows } = await pool.query(
+            `SELECT e.action, e.admin_name, e.created_at
+             FROM public.resident_account_activity e
+             JOIN public.users u ON u.id = e.resident_id
+             WHERE u.id::text = $1 AND u.role = 'resident'
+               AND lower(regexp_replace(trim(u.barangay), '^(brgy\\.?|barangay)[[:space:]]+', '', 'i')) = 'yakal'
+             ORDER BY e.id DESC LIMIT 100`,
+            [req.params.id]
+        );
+        res.json(rows);
+    } catch (error) {
+        logDatabaseError("Resident activity failed:", error);
+        res.status(503).json({ message: "Could not load account activity." });
+    }
+});
+
 app.get("/api/admin/dispatchers/:id/activity", requireAdmin, async (req, res) => {
     try {
         const { rows } = await pool.query(
