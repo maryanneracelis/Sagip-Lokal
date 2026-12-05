@@ -2740,6 +2740,8 @@ button[role="switch"][aria-checked="false"] {
 }
 .sidebar-profile > img {
   flex-shrink: 0;
+  border-radius: 50%;
+  object-fit: cover;
 }
 [data-name^="Sagip Lokal Sidebar"]:is(:hover, :focus-within)
   .sidebar-profile
@@ -4147,9 +4149,103 @@ dialog.anchored-action-menu::backdrop {
   width: 218px;
   margin-inline-start: 0;
 }
+[data-name="Main content"]:has(> [data-name="Profile and notifications"]) { overflow-y: auto; }
+.settings-advanced { width: 100%; display: grid; gap: 10px; color: #f0e8e0; --profile-card: #2e2928; }
+.settings-advanced h2 { font-size: 18px; }
+.settings-advanced button { width: 100%; }
+.settings-advanced img { filter: invert(1); }
+#desktop.admin-scroll-light .settings-advanced { color: #292421; --profile-card: #fff; }
+#desktop.admin-scroll-light .settings-advanced img { filter: none; }
+.settings-admin-directory {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  padding: 23px;
+  border: 1px solid #4f4a47;
+  border-radius: 23px;
+  background: #242121;
+  color: #f0e8e0;
+}
+#desktop.admin-scroll-light .settings-admin-directory { background: #fff; color: #292421; border-color: #e7e1dc; }
+.settings-admin-directory header, .settings-directory-filters {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.settings-admin-directory header h2 { margin-inline-end: auto; font-size: 22px; }
+.settings-admin-directory header > button { border-radius: 8px; background: #8882; padding: 8px 12px; }
+.settings-directory-add {
+  flex-shrink: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #c31a26;
+  color: #fff;
+}
+.settings-directory-add:hover { background: #a81721; }
+.settings-directory-filters input { width: min(100%, 380px); padding: 10px 14px; border-radius: 14px; border: 1px solid #8887; }
+.settings-directory-filters .live-request-tabs { border-radius: 20px; flex-wrap: wrap; background: #8882; }
+.settings-directory-filters .live-request-tabs button { color: inherit; padding-inline: 12px; }
+#desktop.admin-scroll-light .settings-directory-filters button[aria-pressed="true"] { background: white; }
+.settings-directory-records { overflow: auto; min-height: 0; flex: 1; }
+.settings-admin-directory table { width: 100%; border-collapse: collapse; text-align: left; table-layout: fixed; }
+.settings-admin-directory th:first-child { width: 32%; }
+.settings-admin-directory :is(th, td) { padding: 10px 8px; border-bottom: 1px solid #8884; overflow-wrap: anywhere; }
+.settings-admin-directory td { height: 60px; }
+.settings-admin-directory td button { display: flex; align-items: center; gap: 8px; text-align: start; }
+.settings-admin-directory tbody tr { cursor: pointer; }
+.settings-admin-directory tbody tr:is(:hover, :focus-within) { background: #8882; }
+.settings-admin-directory footer { display: flex; justify-content: flex-end; }
+.settings-admin-directory :is(footer, [role="status"]):empty { display: none; }
+.settings-admin-directory [role="status"] { padding: 16px 8px; }
+.settings-admin-directory [data-resident-status="active"] { color: #6addaa; }
+.settings-admin-directory [data-resident-status="suspended"],
+.dispatcher-profile-panel [data-resident-status="suspended"] { color: #f4ce62; }
+#desktop.admin-scroll-light .settings-admin-directory [data-resident-status="active"] { color: #008044; }
+#desktop.admin-scroll-light .settings-admin-directory [data-resident-status="suspended"],
+#overlay.admin-scroll-light .dispatcher-profile-panel [data-resident-status="suspended"] { color: #8a6800; }
+.settings-admin-create-form [role="status"]:empty { display: none; }
+.settings-admin-create-form button[type="button"] { background: var(--profile-card); color: inherit; }
+.settings-edit-profile {
+  padding: 8px 14px;
+  border: 1px solid #8887;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.settings-edit-profile:hover { background: #8882; }
+.settings-profile-photo {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex: none;
+}
+[data-name="Admin profile heading"] { min-height: 44px; gap: 10px; }
+[data-name="Admin profile heading"] > .settings-profile-photo { margin-inline-end: 8px; }
+.settings-profile-editor .settings-profile-photo { width: 80px; height: 80px; }
+.settings-profile-editor label { display: grid; gap: 6px; }
+.settings-profile-editor input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #8887;
+  border-radius: 8px;
+}
+.settings-profile-editor [role="status"]:empty { display: none; }
+.settings-profile-editor button[type="button"] { background: transparent; color: inherit; border: 1px solid #8887; }
 .activity-user-role {
   display: block;
   margin-top: 3px;
   font-size: 12px;
   opacity: .8;
 }
+.live-activity-row [data-activity-tone="positive"] { color: #6addaa; }
+.live-activity-row [data-activity-tone="danger"] { color: #ff9fa7; }
+.live-activity-row [data-activity-tone="warning"] { color: #f4ce62; }
+.live-activity-row [data-activity-tone="info"] { color: #91bcff; }
+.live-activity-rows.light [data-activity-tone="positive"] { color: #008044; }
+.live-activity-rows.light [data-activity-tone="danger"] { color: #b11d2a; }
+.live-activity-rows.light [data-activity-tone="warning"] { color: #8a6800; }
+.live-activity-rows.light [data-activity-tone="info"] { color: #235ca8; }

@@ -135,10 +135,13 @@ async function requireAdmin(req, res, next) {
     }
 }
 
+const superAdminId = process.env.SUPER_ADMIN_ID || "SL-A-0001";
+
 app.get("/api/admin/session", requireAdmin, (req, res) => res.json({
     name: req.adminName,
     loginId: req.adminAccount.login_id,
     email: req.adminAccount.recovery_email,
+    canCreateAdmins: req.adminAccount.login_id === superAdminId,
     preferences: req.adminAccount.notification_preferences || {},
     reportOrganization: {
         name: process.env.REPORT_ORGANIZATION_NAME || "Brgy. Yakal",
@@ -146,6 +149,212 @@ app.get("/api/admin/session", requireAdmin, (req, res) => res.json({
         contact: process.env.REPORT_ORGANIZATION_CONTACT || ""
     }
 }));
+
+app.get("/api/admin/accounts", requireAdmin, async (req, res) => {
+    try {
+        const { rows } = await pool.query(
+            `SELECT a.login_id AS "loginId", a.full_name AS name, a.account_status, a.flagged_at,
+                    to_jsonb(a)->>'review_reason' AS review_reason,
+                    (SELECT max(created_at) FROM public.staff_sessions WHERE staff_account_id = a.id) AS last_sign_in
+             FROM public.staff_accounts a
+             WHERE a.role = 'admin' ORDER BY a.full_name, a.login_id`
+        );
+        res.json(rows);
+    } catch (error) {
+        logDatabaseError("Admin directory load failed:", error);
+        res.status(503).json({ message: "Could not load the Admin Directory." });
+    }
+});
+
+app.get("/api/admin/accounts/:id/activity", requireAdmin, async (req, res) => {
+    const { id } = req.params;
+    if (req.adminAccount.login_id !== id && req.adminAccount.login_id !== superAdminId) {
+        return res.sendStatus(403);
+    }
+    try {
+        const { rows } = await pool.query(
+            `WITH target AS (
+                SELECT id, full_name FROM public.staff_accounts WHERE login_id = $1 AND role = 'admin'
+             ), events AS (
+                SELECT e.action, e.admin_name, e.created_at
+                FROM public.admin_profile_activity e JOIN target t ON t.id = e.admin_id
+                UNION ALL
+                SELECT v.action, t.full_name, v.created_at
+                FROM public.staff_sessions s JOIN target t ON t.id = s.staff_account_id
+                CROSS JOIN LATERAL (VALUES ('Admin signed in', s.created_at),
+                                           ('Admin session ended', s.revoked_at)) v(action, created_at)
+             )
+             SELECT action, admin_name, created_at FROM events
+             WHERE created_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Manila') AT TIME ZONE 'Asia/Manila'
+             ORDER BY created_at DESC LIMIT 100`,
+            [id]
+        );
+        res.json(rows);
+    } catch (error) {
+        logDatabaseError("Admin account activity failed:", error);
+        res.status(503).json({ message: "Could not load account activity." });
+    }
+});
+
+app.patch("/api/admin/accounts/:id/access", requireAdmin, async (req, res) => {
+    if (req.adminAccount.login_id !== superAdminId) return res.sendStatus(403);
+    const { id } = req.params;
+    const { operation, reason } = req.body || {};
+    const labels = new Map([["flag", "Admin account flagged"], ["unflag", "Admin account unflagged"],
+        ["suspend", "Admin account suspended"], ["restore", "Admin access restored"]]);
+    if (!/^SL-A-[0-9]{4}$/.test(id) || id === superAdminId || !labels.has(operation)) return res.sendStatus(400);
+    if (["flag", "suspend"].includes(operation) &&
+        (typeof reason !== "string" || !reason.trim() || reason.trim().length > 300)) {
+        return res.status(400).json({ message: "Enter a reason of up to 300 characters." });
+    }
+    const note = typeof reason === "string" ? reason.trim().slice(0, 300) : "";
+    try {
+        const result = await pool.query(
+            `WITH changed AS (
+                UPDATE public.staff_accounts SET
+                    account_status = CASE $2 WHEN 'suspend' THEN 'suspended' WHEN 'restore' THEN 'active' ELSE account_status END,
+                    flagged_at = CASE $2 WHEN 'flag' THEN now() WHEN 'unflag' THEN NULL ELSE flagged_at END,
+                    review_reason = CASE $2 WHEN 'flag' THEN $3 WHEN 'unflag' THEN NULL ELSE review_reason END,
+                    reviewed_by = CASE $2 WHEN 'flag' THEN $4 WHEN 'unflag' THEN NULL ELSE reviewed_by END
+                WHERE login_id = $1 AND role = 'admin' AND (
+                    ($2 = 'flag' AND flagged_at IS NULL) OR ($2 = 'unflag' AND flagged_at IS NOT NULL)
+                    OR ($2 = 'suspend' AND account_status = 'active') OR ($2 = 'restore' AND account_status = 'suspended')
+                )
+                RETURNING id
+             ), revoked AS (
+                UPDATE public.staff_sessions SET revoked_at = now()
+                WHERE $2 = 'suspend' AND revoked_at IS NULL AND staff_account_id IN (SELECT id FROM changed)
+             )
+             INSERT INTO public.admin_profile_activity (admin_id, admin_name, action)
+             SELECT $5, $4, $6 FROM changed`,
+            [id, operation, note, req.adminName, req.adminAccount.id,
+                labels.get(operation) + " · " + id + (note ? " · Reason: " + note : "")]
+        );
+        if (!result.rowCount) return res.status(409).json({ message: "The account was unavailable or its status changed." });
+        res.sendStatus(204);
+    } catch (error) {
+        logDatabaseError("Admin account management failed:", error);
+        res.status(503).json({ message: "Could not update the admin account." });
+    }
+});
+
+app.post("/api/admin/accounts", requireAdmin, async (req, res) => {
+    if (req.adminAccount.login_id !== superAdminId) return res.sendStatus(403);
+    const { name, email, password } = req.body || {};
+    if (typeof name !== "string" || !name.trim() || name.trim().length > 160 ||
+        typeof email !== "string" || email.trim().length > 254 ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ||
+        typeof password !== "string" || password.length < 10 || password.length > 1024) {
+        return res.status(400).json({ message: "Enter a name, a valid recovery email, and a password of 10 to 1024 characters." });
+    }
+    let client;
+    try {
+        const salt = crypto.randomBytes(16);
+        const hash = await new Promise((resolve, reject) => {
+            crypto.scrypt(password, salt, 64, (error, key) => error ? reject(error) : resolve(key));
+        });
+        client = await pool.connect();
+        await client.query("BEGIN");
+        await client.query("LOCK TABLE public.staff_accounts IN SHARE ROW EXCLUSIVE MODE");
+        const { rows: [{ number }] } = await client.query(
+            `SELECT COALESCE(MAX(substring(login_id from 6)::integer), 0) + 1 AS number
+             FROM public.staff_accounts WHERE login_id ~ '^SL-A-[0-9]{4}$'`
+        );
+        if (number > 9999) {
+            await client.query("ROLLBACK");
+            return res.status(409).json({ message: "No more Admin IDs are available." });
+        }
+        const loginId = "SL-A-" + String(number).padStart(4, "0");
+        const { rows: [account] } = await client.query(
+            `INSERT INTO public.staff_accounts (login_id, full_name, recovery_email, password_hash, role, account_status)
+             VALUES ($1, $2, $3, $4, 'admin', 'active') RETURNING login_id AS "loginId", full_name AS name`,
+            [loginId, name.trim(), email.trim().toLowerCase(), `scrypt:${salt.toString("hex")}:${hash.toString("hex")}`]
+        );
+        await client.query(
+            "INSERT INTO public.admin_profile_activity (admin_id, admin_name, action) VALUES ($1, $2, $3)",
+            [req.adminAccount.id, req.adminName, "Admin account created · " + loginId]
+        );
+        await client.query("COMMIT");
+        res.status(201).json(account);
+    } catch (error) {
+        if (client) await client.query("ROLLBACK").catch(() => {});
+        if (error.code === "23505") return res.status(409).json({ message: "That email or Admin ID is already in use." });
+        logDatabaseError("Admin account creation failed:", error);
+        res.status(503).json({ message: "Could not create the admin account." });
+    } finally {
+        client?.release();
+    }
+});
+
+app.get(["/api/admin/profile/photo", "/api/admin/accounts/:id/photo"], requireAdmin, async (req, res) => {
+    try {
+        const { rows: [image] } = await pool.query(
+            `SELECT p.content_type, p.photo FROM public.admin_profile_photos p
+             JOIN public.staff_accounts a ON a.id = p.admin_id
+             WHERE a.login_id = $1 AND a.role = 'admin'`,
+            [req.params.id || req.adminAccount.login_id]
+        );
+        if (!image) return res.sendStatus(404);
+        res.set("X-Content-Type-Options", "nosniff").type(image.content_type).send(image.photo);
+    } catch (error) {
+        logDatabaseError("Admin profile photo load failed:", error);
+        res.sendStatus(503);
+    }
+});
+
+const adminPhotoUpload = multer({ limits: { fileSize: 5242880, files: 1, fields: 2 } }).single("photo");
+app.patch("/api/admin/profile", requireAdmin, (req, res, next) => {
+    adminPhotoUpload(req, res, error => {
+        if (error) return res.status(400).json({ message: "Choose one photo up to 5 MB." });
+        next();
+    });
+}, async (req, res) => {
+    const { name, email } = req.body || {};
+    if (typeof name !== "string" || !name.trim() || name.trim().length > 160 ||
+        typeof email !== "string" || email.trim().length > 254 ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+        return res.status(400).json({ message: "Enter a name and a valid recovery email." });
+    }
+    if (req.file && !validProfilePhoto(req.file.buffer, req.file.mimetype)) {
+        return res.status(400).json({ message: "Choose a JPG, PNG, or WebP photo." });
+    }
+    try {
+        const { rows: [profile] } = await pool.query(
+            `WITH previous AS (
+                 SELECT id, full_name, recovery_email FROM public.staff_accounts
+                 WHERE id = $1 AND role = 'admin' AND account_status = 'active'
+                 FOR UPDATE
+             ), updated AS (
+                 UPDATE public.staff_accounts a SET full_name = $2, recovery_email = $3
+                 FROM previous p WHERE a.id = p.id
+                 RETURNING a.id, a.full_name AS name, a.recovery_email AS email
+             ), saved_photo AS (
+                 INSERT INTO public.admin_profile_photos AS existing (admin_id, content_type, photo)
+                 SELECT id, $4, $5::bytea FROM updated WHERE $5 IS NOT NULL
+                 ON CONFLICT (admin_id) DO UPDATE SET content_type = EXCLUDED.content_type, photo = EXCLUDED.photo
+                 WHERE (existing.content_type, existing.photo) IS DISTINCT FROM (EXCLUDED.content_type, EXCLUDED.photo)
+                 RETURNING admin_id
+             ), logged AS (
+                 INSERT INTO public.admin_profile_activity (admin_id, admin_name, action)
+                 SELECT u.id, u.name, 'Profile updated · ' || concat_ws(', ',
+                     CASE WHEN p.full_name IS DISTINCT FROM u.name THEN 'Full name' END,
+                     CASE WHEN p.recovery_email IS DISTINCT FROM u.email THEN 'Recovery email' END,
+                     CASE WHEN photo.admin_id IS NOT NULL THEN 'Profile photo' END)
+                 FROM updated u JOIN previous p ON p.id = u.id
+                 LEFT JOIN saved_photo photo ON photo.admin_id = u.id
+                 WHERE (p.full_name, p.recovery_email) IS DISTINCT FROM (u.name, u.email) OR photo.admin_id IS NOT NULL
+             )
+             SELECT name, email FROM updated`,
+            [req.adminAccount.id, name.trim(), email.trim(), req.file?.mimetype, req.file?.buffer]
+        );
+        if (!profile) return res.sendStatus(403);
+        res.json(profile);
+    } catch (error) {
+        if (error.code === "23505") return res.status(409).json({ message: "That recovery email is already in use." });
+        logDatabaseError("Admin profile update failed:", error);
+        res.status(503).json({ message: "Could not save your profile." });
+    }
+});
 
 app.patch("/api/admin/preferences", requireAdmin, async (req, res) => {
     const preferences = req.body;
@@ -172,6 +381,7 @@ app.get("/api/admin/activity", requireAdmin, async (req, res) => {
         const { rows: [schema] } = await pool.query(
             `SELECT to_regclass('public.resident_account_activity') IS NOT NULL AS has_resident_activity,
                     to_regclass('public.dispatcher_account_activity') IS NOT NULL AS has_dispatcher_account_activity,
+                    to_regclass('public.admin_profile_activity') IS NOT NULL AS has_admin_profile_activity,
                     to_regclass('public.dispatcher_activity') IS NOT NULL
                     AND to_regclass('public.dispatchers') IS NOT NULL AS has_dispatcher_activity,
                     to_regclass('public.dispatcher_handovers') IS NOT NULL
@@ -195,6 +405,10 @@ app.get("/api/admin/activity", requireAdmin, async (req, res) => {
                             (s.revoked_at, 'Admin session ended')
                  ) event(created_at, action)
                  WHERE a.role = 'admin' AND event.created_at IS NOT NULL
+                 ${schema.has_admin_profile_activity ? `UNION ALL
+                 SELECT e.created_at, e.admin_name, e.action, a.login_id, e.id, 'admin'
+                 FROM public.admin_profile_activity e
+                 JOIN public.staff_accounts a ON a.id = e.admin_id` : ""}
                  ${schema.has_resident_activity ? `UNION ALL
                  SELECT r.created_at, r.admin_name, r.action, 'Resident #' || r.resident_id, r.id, 'resident'
                  FROM public.resident_account_activity r` : ""}

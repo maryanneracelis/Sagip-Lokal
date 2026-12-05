@@ -631,10 +631,25 @@ async function render() {
   attachBehaviors(desktop)
   const settingsCards = desktop.querySelector('[data-name="Profile and notifications"]')
   if (settingsCards) {
+    const advanced = document.createElement('section')
+    advanced.className = 'settings-advanced'
+    advanced.innerHTML = `
+      <h2>Advanced</h2>
+      <div class="dispatcher-profile-actions">
+        <button type="button">
+          <img alt="" src="https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/users-fill.svg">
+          <span>Admin Directory</span><span aria-hidden="true">›</span>
+        </button>
+      </div>`
+    advanced.querySelector('button').onclick = showAdminDirectory
+    settingsCards.append(advanced)
     const saveButton = [...desktop.querySelectorAll('button')].find(button => button.textContent.trim() === 'Save settings')
-    if (saveButton) {
+    const notifications = settingsCards.querySelector('[data-name="Notifications"]')
+    if (saveButton && notifications) {
+      saveButton.querySelector('p').textContent = 'Save notifications'
+      saveButton.setAttribute('aria-label', 'Save notifications')
       saveButton.classList.add('settings-save-button')
-      settingsCards.append(saveButton)
+      notifications.append(saveButton)
     }
   }
   if (views[id].startsWith('admin-dashboard')) {
@@ -654,8 +669,20 @@ async function render() {
     name.title = name.textContent
   }
   if (email) email.textContent = adminProfile?.email || '—'
-  const accountStatus = desktop.querySelector('[data-name="Admin profile"] [data-name="Account status value"] p')
-  if (accountStatus) accountStatus.textContent = adminProfile ? 'Active' : '—'
+  const profileHeading = desktop.querySelector('[data-name="Admin profile heading"]')
+  if (profileHeading && adminProfile) {
+    const avatar = document.createElement('img')
+    avatar.className = 'settings-profile-photo'
+    setAdminProfilePhoto(avatar)
+    profileHeading.prepend(avatar)
+    const edit = document.createElement('button')
+    edit.type = 'button'
+    edit.className = 'settings-edit-profile'
+    edit.textContent = 'Edit profile'
+    edit.onclick = showAdminProfileEditor
+    profileHeading.append(edit)
+  }
+  desktop.querySelector('[data-name="Admin profile"] [data-name="Field · Account status"]')?.remove()
   const adminIdField = desktop.querySelector('[data-name="Admin profile"] [data-name="Field · Role"]')
   if (adminIdField) {
     adminIdField.querySelector('p').textContent = 'Admin ID'
@@ -677,6 +704,366 @@ async function render() {
   addNotificationInbox()
   moveThemeToggleToSidebar()
   if (adminProfile) pollAdminNotifications()
+}
+
+function showAddAdmin(refreshAccounts) {
+  const panel = openAdminDirectoryPanel('Add Admin')
+  const form = document.createElement('form')
+  form.className = 'tanod-profile-form settings-admin-create-form'
+  form.innerHTML = `
+    <label>Full name<input name="name" required maxlength="160"></label>
+    <label>Recovery email<input name="email" type="email" required maxlength="254"></label>
+    <label>Password<input name="password" type="password" required minlength="10" maxlength="1024" autocomplete="new-password"></label>
+    <label>Confirm password<input name="confirmation" type="password" required maxlength="1024" autocomplete="new-password"></label>
+    <p role="status"></p>
+    <div class="request-export-actions"><button type="button">Cancel</button><button type="submit">Add Admin</button></div>`
+  const save = form.querySelector('[type="submit"]')
+  const cancel = form.querySelector('[type="button"]')
+  const message = form.querySelector('[role="status"]')
+  cancel.onclick = () => dialog.close()
+  form.onsubmit = async event => {
+    event.preventDefault()
+    if (save.disabled) return
+    const { name, email, password, confirmation } = Object.fromEntries(new FormData(form))
+    if (password !== confirmation) {
+      message.textContent = 'Passwords do not match.'
+      form.elements.namedItem('confirmation').focus()
+      return
+    }
+    save.disabled = cancel.disabled = true
+    message.textContent = ''
+    try {
+      const response = await adminRequest('/accounts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, email, password })
+      })
+      const account = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(account.message || 'Could not create the admin account.')
+      if (typeof refreshAccounts === 'function') refreshAccounts()
+      if (dialog.open && form.isConnected) showStatusDialog('success', 'Admin account created', 'Admin ID: ' + account.loginId)
+    } catch (error) {
+      message.textContent = error.message
+    } finally {
+      save.disabled = cancel.disabled = false
+    }
+  }
+  panel.append(form)
+  form.elements.namedItem('name').focus()
+}
+
+async function showAdminDirectory() {
+  if (!await confirmSettingsExit()) return
+  const settings = desktop.querySelector('[data-name="Profile and notifications"]')
+  if (!settings || settings.parentElement.querySelector('.settings-admin-directory')) return
+  const directory = document.createElement('section')
+  directory.className = 'settings-admin-directory'
+  directory.innerHTML = `
+    <header><button type="button" aria-label="Back to Settings">‹</button><h2>Admin Directory</h2><span></span></header>
+    <div class="settings-directory-filters"><input type="search" aria-label="Search admins" placeholder="Search name or Admin ID">
+      <div class="live-request-tabs" role="group" aria-label="Account filters"></div>
+    </div>
+    <div class="settings-directory-records">
+      <table><thead><tr><th scope="col">Admin</th><th scope="col">Admin ID</th><th scope="col">Status</th><th scope="col">Last sign-in (PHT)</th></tr></thead><tbody></tbody></table>
+      <p role="status"></p>
+    </div>
+    <footer></footer>`
+  settings.style.display = 'none'
+  settings.after(directory)
+  const header = directory.querySelector('header')
+  const bell = desktop.querySelector('.admin-inbox-button')
+  let addButton
+  header.querySelector('button').onclick = () => {
+    addButton?.remove()
+    directory.remove()
+    settings.style.display = ''
+    settings.querySelector('.settings-advanced button')?.focus()
+  }
+  if (adminProfile.canCreateAdmins && bell) {
+    addButton = document.createElement('button')
+    addButton.type = 'button'
+    addButton.className = 'settings-directory-add'
+    addButton.textContent = '+ Add Admin'
+    addButton.onclick = () => showAddAdmin(loadAccounts)
+    bell.before(addButton)
+  }
+  const search = directory.querySelector('input')
+  const tabs = directory.querySelector('.live-request-tabs')
+  const body = directory.querySelector('tbody')
+  const message = directory.querySelector('[role="status"]')
+  const footer = directory.querySelector('footer')
+  const filters = {
+    All: () => true,
+    Active: account => account.account_status === 'active',
+    Suspended: account => account.account_status === 'suspended',
+    Flagged: account => Boolean(account.flagged_at)
+  }
+  let accounts = []
+  let selected = 'All'
+  let page = 1
+  for (const label of Object.keys(filters)) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.dataset.filter = label
+    button.onclick = () => { selected = label; draw(1) }
+    tabs.append(button)
+  }
+  function draw(nextPage) {
+    const query = search.value.trim().toLowerCase()
+    const found = accounts.filter(account => [account.name, account.loginId].join(' ').toLowerCase().includes(query))
+    for (const tab of tabs.children) {
+      const label = tab.dataset.filter
+      tab.textContent = label + ' ' + found.filter(filters[label]).length
+      tab.setAttribute('aria-pressed', String(label === selected))
+    }
+    const matches = found.filter(filters[selected])
+    const pages = Math.ceil(matches.length / directoryPageSize)
+    page = Math.min(nextPage, Math.max(1, pages))
+    const visible = matches.slice((page - 1) * directoryPageSize, page * directoryPageSize)
+    header.querySelector('span').textContent = visible.length + ' shown'
+    body.replaceChildren()
+    message.textContent = visible.length ? '' : 'No matching admin accounts.'
+    for (const account of visible) {
+      const row = body.insertRow()
+      const name = document.createElement('button')
+      name.type = 'button'
+      name.append(adminDirectoryAvatar(account.loginId), account.name)
+      row.insertCell().append(name)
+      row.insertCell().textContent = account.loginId
+      const status = row.insertCell()
+      status.dataset.residentStatus = account.account_status
+      status.textContent = adminAccountStatus(account)
+      row.insertCell().textContent = account.last_sign_in
+        ? new Date(account.last_sign_in).toLocaleString('en-PH', { timeZone: 'Asia/Manila' }) : '—'
+      row.onclick = () => showOtherAdminProfile(account, loadAccounts)
+    }
+    renderDirectoryPager(footer, page, pages, 'Admin Directory pages', draw)
+  }
+  async function loadAccounts() {
+    message.textContent = 'Loading admin accounts…'
+    try {
+      const response = await adminRequest('/accounts')
+      if (!response.ok) throw new Error('Admin directory unavailable')
+      accounts = await response.json()
+      if (directory.isConnected) draw(page)
+    } catch {
+      message.textContent = 'Could not load the Admin Directory. Reopen it to try again.'
+    }
+  }
+  search.oninput = () => draw(1)
+  search.focus()
+  await loadAccounts()
+}
+
+function adminDirectoryAvatar(loginId) {
+  const avatar = dispatcherAvatar()
+  const image = avatar.querySelector('img')
+  image.onerror = () => {
+    image.onerror = null
+    image.src = dispatcherPhotoPlaceholder
+  }
+  image.src = adminApi + '/accounts/' + encodeURIComponent(loginId) + '/photo'
+  return avatar
+}
+
+function adminAccountStatus(account) {
+  const status = account.account_status || 'unknown'
+  return status[0].toUpperCase() + status.slice(1) + (account.flagged_at ? ' · Flagged' : '')
+}
+
+function showOtherAdminProfile(account, refreshAccounts) {
+  const panel = openAdminDirectoryPanel('Admin profile')
+  const summary = document.createElement('div')
+  summary.className = 'dispatcher-profile-summary'
+  const name = document.createElement('h3')
+  name.textContent = account.name
+  const id = document.createElement('p')
+  id.textContent = account.loginId
+  const status = document.createElement('p')
+  status.dataset.residentStatus = account.account_status
+  status.textContent = adminAccountStatus(account)
+  summary.append(adminDirectoryAvatar(account.loginId), name, id, status)
+  if (account.flagged_at && account.review_reason) {
+    const reason = document.createElement('p')
+    reason.textContent = account.review_reason
+    summary.append(reason)
+  }
+  panel.append(summary)
+  const canManage = adminProfile.canCreateAdmins && account.loginId !== adminProfile.loginId
+  if (!canManage && account.loginId !== adminProfile.loginId) return
+  const actions = document.createElement('div')
+  actions.className = 'dispatcher-profile-actions'
+  const flagged = Boolean(account.flagged_at)
+  const suspended = account.account_status === 'suspended'
+  const options = [['activity', 'View Recent Logs', 'clock-counter-clockwise']]
+  if (canManage) options.push([flagged ? 'unflag' : 'flag', flagged ? 'Unflag account' : 'Flag for review', 'flag', flagged ? 'positive' : 'warning'])
+  if (canManage && (suspended || account.account_status === 'active')) {
+    options.push([suspended ? 'restore' : 'suspend', suspended ? 'Restore access' : 'Suspend account', suspended ? 'lock-open' : 'lock', suspended ? 'positive' : 'danger'])
+  }
+  for (const [operation, label, symbol, tone] of options) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    if (tone) button.dataset.tone = tone
+    button.innerHTML = `<img alt="" src="https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/${symbol}-fill.svg"><span>${label}</span><span aria-hidden="true">›</span>`
+    button.onclick = operation === 'activity'
+      ? () => showAccountActivity({ ...account, id: account.loginId }, 'accounts', () => showOtherAdminProfile(account, refreshAccounts))
+      : () => showAdminAccessForm(account, refreshAccounts, operation, label)
+    actions.append(button)
+  }
+  panel.append(actions)
+}
+
+function openAdminDirectoryPanel(title, back = () => dialog.close()) {
+  ++overlayRevision
+  dialog.classList.remove('anchored-action-menu', 'viewport-filter-menu', 'centered-feedback', 'frame-feedback')
+  Object.assign(dialog.style, { width: '', height: '', inset: '', margin: '' })
+  const panel = document.createElement('section')
+  panel.className = 'dispatcher-profile-panel'
+  panel.innerHTML = '<header><button type="button" aria-label="Back"><img alt="" src="https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/bold/arrow-left-bold.svg"></button><h2></h2></header>'
+  panel.querySelector('h2').textContent = title
+  panel.querySelector('button').onclick = back
+  dialog.replaceChildren(panel)
+  if (!dialog.open) dialog.showModal()
+  dialog.scrollTop = 0
+  panel.querySelector('button').focus()
+  return panel
+}
+
+function showAdminAccessForm(account, refreshAccounts, operation, label) {
+  const panel = openAdminDirectoryPanel(label, () => showOtherAdminProfile(account, refreshAccounts))
+  const form = document.createElement('form')
+  form.className = 'tanod-profile-form'
+  form.innerHTML = '<p></p><button type="submit">Confirm</button><p role="status"></p>'
+  form.firstElementChild.textContent = account.name + ' · ' + account.loginId
+  const reasonRequired = operation === 'flag' || operation === 'suspend'
+  if (reasonRequired) {
+    const reasonLabel = document.createElement('label')
+    reasonLabel.innerHTML = 'Reason<input name="reason" required maxlength="300">'
+    form.firstElementChild.after(reasonLabel)
+  }
+  panel.append(form)
+  const save = form.querySelector('button')
+  const message = form.querySelector('[role="status"]')
+  form.onsubmit = async event => {
+    event.preventDefault()
+    if (save.disabled) return
+    const reason = form.elements.namedItem('reason')?.value.trim() || ''
+    if (reasonRequired && !reason) { message.textContent = 'Enter a reason.'; return }
+    save.disabled = true
+    try {
+      const response = await adminRequest('/accounts/' + encodeURIComponent(account.loginId) + '/access', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ operation, reason })
+      })
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}))
+        throw new Error(error.message || 'Could not update the admin account.')
+      }
+      refreshAccounts()
+      if (dialog.open && panel.isConnected) {
+        dialog.close()
+        const banner = statusBanner('success', 'Admin account updated')
+        banner.classList.add('admin-auth-message')
+        banner.setAttribute('role', 'status')
+        desktop.append(banner)
+      }
+    } catch (error) {
+      message.textContent = error.message
+    } finally {
+      save.disabled = false
+    }
+  }
+}
+
+let adminPhotoVersion = 0
+function setAdminProfilePhoto(image) {
+  image.alt = 'Admin profile photo'
+  image.onerror = () => {
+    image.onerror = null
+    image.src = 'assets/admin-avatar.png'
+  }
+  image.src = adminApi + '/profile/photo?v=' + adminPhotoVersion
+}
+
+function showAdminProfileEditor() {
+  const stamp = ++overlayRevision
+  const profile = adminProfile
+  dialog.classList.remove('anchored-action-menu', 'viewport-filter-menu', 'centered-feedback', 'frame-feedback')
+  Object.assign(dialog.style, { width: '460px', height: 'auto', inset: '', margin: '' })
+  const form = document.createElement('form')
+  form.className = 'dispatcher-activity-card settings-profile-editor'
+  form.classList.toggle('light', light())
+  form.innerHTML = `
+    <h2>Edit profile</h2>
+    <img class="settings-profile-photo">
+    <label>Profile photo<input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
+    <label>Full name<input name="name" required maxlength="160" autocomplete="name"></label>
+    <label>Recovery email<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
+    <p role="status"></p>
+    <div class="request-export-actions"><button type="button">Cancel</button><button type="submit">Save profile</button></div>`
+  const name = form.elements.namedItem('name')
+  const email = form.elements.namedItem('email')
+  const photo = form.elements.namedItem('photo')
+  const avatar = form.querySelector('img')
+  setAdminProfilePhoto(avatar)
+  let preview
+  photo.onchange = () => {
+    if (preview) URL.revokeObjectURL(preview)
+    const file = photo.files[0]
+    photo.setCustomValidity(file?.size > 5242880 ? 'Choose a photo up to 5 MB.' : '')
+    preview = file && photo.validity.valid ? URL.createObjectURL(file) : null
+    if (preview) avatar.src = preview
+    else setAdminProfilePhoto(avatar)
+    photo.reportValidity()
+  }
+  const cleanup = new MutationObserver(() => {
+    if (form.isConnected && dialog.open) return
+    if (preview) URL.revokeObjectURL(preview)
+    cleanup.disconnect()
+  })
+  cleanup.observe(dialog, { childList: true, attributes: true, attributeFilter: ['open'] })
+  const message = form.querySelector('[role="status"]')
+  const save = form.querySelector('[type="submit"]')
+  name.value = profile.name || ''
+  email.value = profile.email || ''
+  form.querySelector('[type="button"]').onclick = () => dialog.close()
+  form.onsubmit = async event => {
+    event.preventDefault()
+    if (save.disabled) return
+    save.disabled = true
+    message.textContent = ''
+    try {
+      const body = new FormData(form)
+      if (!photo.files.length) body.delete('photo')
+      const response = await adminRequest('/profile', {
+        method: 'PATCH',
+        body
+      })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.message || 'Could not save your profile.')
+      if (adminProfile?.loginId !== profile.loginId) return
+      Object.assign(adminProfile, result)
+      const nameValue = desktop.querySelector('[data-name="Admin name value"] p')
+      if (nameValue) nameValue.title = nameValue.textContent = result.name
+      const emailValue = desktop.querySelector('[data-name="Admin email value"] p')
+      if (emailValue) emailValue.textContent = result.email
+      const sidebarName = desktop.querySelector('.sidebar-admin-name')
+      if (sidebarName) sidebarName.textContent = adminDisplayName()
+      if (body.has('photo')) {
+        adminPhotoVersion = Date.now()
+        for (const image of desktop.querySelectorAll('.settings-profile-photo, .sidebar-profile > img')) setAdminProfilePhoto(image)
+      }
+      if (dialog.open && stamp === overlayRevision && form.isConnected) showStatusDialog('success', 'Profile saved')
+    } catch (error) {
+      message.textContent = error.message
+    } finally {
+      save.disabled = false
+    }
+  }
+  dialog.replaceChildren(form)
+  if (!dialog.open) dialog.showModal()
+  name.focus()
 }
 
 function addTanodNavigation(selected) {
@@ -1340,6 +1727,7 @@ function attachBehaviors(root) {
     profile.classList.add('sidebar-profile')
     profile.innerHTML = '<img src="assets/admin-avatar.png" width="32" height="32" alt="Admin profile"><span><strong class="sidebar-admin-name"></strong>Administrator</span><button type="button" aria-label="Log out"><img src="assets/admin-sign-out.svg" width="24" height="24" alt=""></button>'
     const name = profile.querySelector('.sidebar-admin-name')
+    setAdminProfilePhoto(profile.querySelector('img'))
     name.textContent = adminDisplayName()
     profile.querySelector('button').onclick = event => showDialog(17421,event.currentTarget)
   }
@@ -1953,6 +2341,13 @@ async function loadAdminActivity(panel) {
       for (const [index, value] of eventValues(event).entries()) {
         const cell = document.createElement('span')
         cell.textContent = (index === 1 ? event.admin_name : value) || '—'
+        if (index === 2) {
+          const action = (event.action || '').split(' · Reason: ')[0]
+          if (/\b(?:restored|cleared|unflagged|created|signed in|resolved)\b/i.test(action)) cell.dataset.activityTone = 'positive'
+          else if (/\b(?:deactivated|suspended|failed|rejected|denied)\b/i.test(action)) cell.dataset.activityTone = 'danger'
+          else if (/\b(?:flagged|reset|referred)\b/i.test(action)) cell.dataset.activityTone = 'warning'
+          else if (/\b(?:updated|edited|assigned|dispatched|received|reviewed)\b/i.test(action)) cell.dataset.activityTone = 'info'
+        }
         if (index === 1 && activityRole(event)) {
           const role = document.createElement('small')
           role.className = 'activity-user-role'
