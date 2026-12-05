@@ -2181,6 +2181,13 @@ body {
   height: 72px;
   border-bottom: 1px solid #8884;
 }
+.tanod-table-scroll:has(.admin-empty-state) > table { height: 100%; }
+.tanod-table-scroll:has(.admin-empty-state) thead { height: 1px; }
+.tanod-directory td:has(> .admin-empty-state) {
+  border-bottom: 0;
+  padding-inline: 0;
+  vertical-align: middle;
+}
 .tanod-directory td[data-status="Available"] {
   color: var(--tanod-available);
 }
@@ -4209,6 +4216,35 @@ dialog.anchored-action-menu::backdrop {
 #overlay.admin-scroll-light .dispatcher-profile-panel [data-resident-status="suspended"] { color: #8a6800; }
 .settings-admin-create-form [role="status"]:empty { display: none; }
 .settings-admin-create-form button[type="button"] { background: var(--profile-card); color: inherit; }
+.admin-empty-state {
+  grid-column: 1 / -1;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 24px 12px;
+  text-align: center;
+  white-space: normal;
+}
+.admin-empty-state img { width: 128px; max-width: 100%; height: auto; }
+.admin-empty-state strong { font-size: 17px; }
+.admin-empty-state small { font-size: 13px; opacity: .78; }
+:is(.admin-request-records, .directory-records):has(> .admin-empty-state:only-child),
+.directory-records:has(> .directory-empty:only-child),
+.settings-directory-records:has(.admin-empty-state) {
+  display: grid;
+  align-content: center;
+}
+.settings-directory-records:has(.admin-empty-state) {
+  grid-template-rows: auto 1fr;
+}
+.settings-directory-records > [role="status"]:has(.admin-empty-state) { align-self: center; }
+.dispatcher-activity-card.dispatcher-profile-activity li.admin-empty-state {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 24px 12px;
+}
+:is(.inbox-empty, .dispatcher-presence-list, .attention-live-list) .admin-empty-state { padding-block: 8px; }
+:is(.inbox-empty, .dispatcher-presence-list, .attention-live-list) .admin-empty-state img { width: 76px; }
 .settings-edit-profile {
   padding: 8px 14px;
   border: 1px solid #8887;
@@ -4235,6 +4271,14 @@ dialog.anchored-action-menu::backdrop {
 }
 .settings-profile-editor [role="status"]:empty { display: none; }
 .settings-profile-editor button[type="button"] { background: transparent; color: inherit; border: 1px solid #8887; }
+.live-activity-row > .activity-user-cell {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.activity-user-cell > .dispatcher-presence-avatar { width: 32px; height: 32px; }
 .activity-user-role {
   display: block;
   margin-top: 3px;

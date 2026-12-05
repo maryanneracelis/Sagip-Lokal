@@ -388,16 +388,18 @@ app.get("/api/admin/activity", requireAdmin, async (req, res) => {
                     AND to_regclass('public.dispatchers') IS NOT NULL AS has_dispatcher_handovers`
         );
         const { rows } = await pool.query(
-            `SELECT activity.created_at, activity.admin_name, activity.action, activity.record, activity.source
+            `SELECT activity.created_at, activity.admin_name, activity.action, activity.record, activity.source,
+                    COALESCE(activity.actor_login_id, legacy_actor.login_id) AS actor_login_id
              FROM (
                  ${schema.has_dispatcher_account_activity ? `SELECT e.created_at, e.admin_name, e.action,
                         concat_ws(' · ', a.full_name, a.login_id) AS record, e.id AS event_id,
-                        'dispatcher' AS source
+                        'dispatcher' AS source, NULL::text AS actor_login_id
                  FROM public.dispatcher_account_activity e
                  JOIN public.staff_accounts a ON a.id = e.dispatcher_id
                  WHERE a.role = 'dispatcher'
                  UNION ALL` : ""}
-                 SELECT event.created_at, a.full_name, event.action, a.login_id, s.id, 'admin'
+                 SELECT event.created_at, a.full_name AS admin_name, event.action, a.login_id AS record,
+                        s.id AS event_id, 'admin' AS source, a.login_id AS actor_login_id
                  FROM public.staff_sessions s
                  JOIN public.staff_accounts a ON a.id = s.staff_account_id
                  CROSS JOIN LATERAL (
@@ -406,18 +408,18 @@ app.get("/api/admin/activity", requireAdmin, async (req, res) => {
                  ) event(created_at, action)
                  WHERE a.role = 'admin' AND event.created_at IS NOT NULL
                  ${schema.has_admin_profile_activity ? `UNION ALL
-                 SELECT e.created_at, e.admin_name, e.action, a.login_id, e.id, 'admin'
+                 SELECT e.created_at, e.admin_name, e.action, a.login_id, e.id, 'admin', a.login_id
                  FROM public.admin_profile_activity e
                  JOIN public.staff_accounts a ON a.id = e.admin_id` : ""}
                  ${schema.has_resident_activity ? `UNION ALL
-                 SELECT r.created_at, r.admin_name, r.action, 'Resident #' || r.resident_id, r.id, 'resident'
+                 SELECT r.created_at, r.admin_name, r.action, 'Resident #' || r.resident_id, r.id, 'resident', NULL::text
                  FROM public.resident_account_activity r` : ""}
                  ${schema.has_dispatcher_activity ? `UNION ALL
-                 SELECT d.created_at, p.name, d.action, p.dispatch_id, d.id, 'dispatcher-log'
+                 SELECT d.created_at, p.name, d.action, p.dispatch_id, d.id, 'dispatcher-log', p.dispatch_id
                  FROM public.dispatcher_activity d
                  JOIN public.dispatchers p ON p.id = d.dispatcher_id` : ""}
                  ${schema.has_dispatcher_handovers ? `UNION ALL
-                 SELECT h.created_at, p.name, 'Signed out', p.dispatch_id, h.id, 'dispatcher-log'
+                 SELECT h.created_at, p.name, 'Signed out', p.dispatch_id, h.id, 'dispatcher-log', p.dispatch_id
                  FROM public.dispatcher_handovers h
                  JOIN public.dispatchers p ON p.id = h.from_dispatcher
                  ${schema.has_dispatcher_activity ? `WHERE NOT EXISTS (
@@ -427,6 +429,13 @@ app.get("/api/admin/activity", requireAdmin, async (req, res) => {
                        AND d.created_at BETWEEN h.created_at AND h.created_at + interval '10 seconds'
                  )` : ""}` : ""}
              ) activity
+             LEFT JOIN LATERAL (
+                 SELECT min(a.login_id) AS login_id
+                 FROM public.staff_accounts a
+                 WHERE activity.actor_login_id IS NULL AND activity.source IN ('dispatcher', 'resident')
+                   AND a.role = 'admin' AND a.full_name = activity.admin_name
+                 HAVING count(*) = 1
+             ) legacy_actor ON true
              ORDER BY activity.created_at DESC, activity.event_id DESC, activity.action
              LIMIT 100`
         );

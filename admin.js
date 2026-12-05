@@ -145,6 +145,20 @@ function adminRequest(path, options) {
   )
 }
 
+function emptyState(title, detail, tag = 'span') {
+  const state = document.createElement(tag)
+  state.className = 'admin-empty-state'
+  const illustration = document.createElement('img')
+  illustration.src = 'assets/empty-image.png'
+  illustration.alt = ''
+  const label = document.createElement('strong')
+  label.textContent = title
+  const subtitle = document.createElement('small')
+  subtitle.textContent = detail
+  state.append(illustration, label, subtitle)
+  return state
+}
+
 function statusBanner(kind, title, detail, dismiss) {
   const banner = document.createElement('div')
   banner.className = 'admin-status-banner'
@@ -822,7 +836,8 @@ async function showAdminDirectory() {
     const visible = matches.slice((page - 1) * directoryPageSize, page * directoryPageSize)
     header.querySelector('span').textContent = visible.length + ' shown'
     body.replaceChildren()
-    message.textContent = visible.length ? '' : 'No matching admin accounts.'
+    message.replaceChildren()
+    if (!visible.length) message.append(emptyState('No matching admin accounts', 'Try a different name or filter.'))
     for (const account of visible) {
       const row = body.insertRow()
       const name = document.createElement('button')
@@ -1178,7 +1193,7 @@ async function renderTanodDirectory() {
     if (!body.rows.length) {
       const cell = body.insertRow().insertCell()
       cell.colSpan = 3
-      cell.textContent = tanodRoster.length ? 'No tanods match these filters.' : 'No tanods in the roster yet.'
+      cell.append(tanodRoster.length ? emptyState('No matching tanods', 'Try a different search or duty status.') : emptyState('No tanods yet', 'Add a tanod to start your roster.'))
     }
     renderDirectoryPager(footer, page, pages, 'Tanod pages', next => { page = next; updateRows() })
   }
@@ -1442,7 +1457,7 @@ function addNotificationInbox() {
     if (!list.children.length) {
       const empty = document.createElement('li')
       empty.className = 'inbox-empty'
-      empty.textContent = unreadOnly ? 'No unread notifications.' : 'No notifications yet.'
+      empty.append(unreadOnly ? emptyState('No unread notifications', 'You’re all caught up.') : emptyState('No notifications yet', 'New alerts will appear here.'))
       list.append(empty)
     }
     if (focusedId) {
@@ -1980,7 +1995,7 @@ function renderDispatcherPresence() {
     entry.append(avatar, identity, status)
     list.append(entry)
   }
-  if (!online.length) list.textContent = 'No dispatchers online.'
+  if (!online.length) list.append(emptyState('No dispatchers online', 'Dispatchers will appear here when they come online.'))
   card.append(list)
 }
 
@@ -2160,7 +2175,7 @@ async function showAccountActivity(account, collection, backToProfile) {
       entry.append(icon, content)
       entries.append(entry)
     }
-    if (!recentEvents.length) entries.textContent = 'No activity today.'
+    if (!recentEvents.length) entries.append(emptyState('No activity today', 'Today’s recorded events will appear here.', 'li'))
   } catch {
     if (dialog.open && stamp === overlayRevision) entries.textContent = 'Could not load activity. Close and try again.'
   }
@@ -2312,8 +2327,7 @@ async function loadAdminActivity(panel) {
       }
       activityBody.replaceChildren()
       list.scrollTop = 0
-      if (!filtered.length) activityBody.textContent = events.length
-        ? 'No activity matches these filters.' : 'No account activity recorded yet.'
+      if (!filtered.length) activityBody.append(events.length ? emptyState('No matching activity', 'Try changing your search or filters.') : emptyState('No activity yet', 'Recorded account activity will appear here.'))
       for (const event of filtered) appendEvent(event)
     }
     search?.addEventListener('input', draw)
@@ -2340,7 +2354,7 @@ async function loadAdminActivity(panel) {
       if (event.created_at) row.dataset.reportedAt = event.created_at
       for (const [index, value] of eventValues(event).entries()) {
         const cell = document.createElement('span')
-        cell.textContent = (index === 1 ? event.admin_name : value) || '—'
+        if (index !== 1) cell.textContent = value || '—'
         if (index === 2) {
           const action = (event.action || '').split(' · Reason: ')[0]
           if (/\b(?:restored|cleared|unflagged|created|signed in|resolved)\b/i.test(action)) cell.dataset.activityTone = 'positive'
@@ -2348,11 +2362,22 @@ async function loadAdminActivity(panel) {
           else if (/\b(?:flagged|reset|referred)\b/i.test(action)) cell.dataset.activityTone = 'warning'
           else if (/\b(?:updated|edited|assigned|dispatched|received|reviewed)\b/i.test(action)) cell.dataset.activityTone = 'info'
         }
-        if (index === 1 && activityRole(event)) {
-          const role = document.createElement('small')
-          role.className = 'activity-user-role'
-          role.textContent = activityRole(event)
-          cell.append(role)
+        if (index === 1) {
+          const roleLabel = activityRole(event)
+          const identity = document.createElement('span')
+          identity.textContent = event.admin_name || '—'
+          if (roleLabel) {
+            const role = document.createElement('small')
+            role.className = 'activity-user-role'
+            role.textContent = roleLabel
+            identity.append(role)
+          }
+          const actorId = event.actor_login_id || (event.source === 'admin' && /^SL-A-[0-9]{4}$/.test(event.record) ? event.record : null)
+          const avatar = roleLabel === 'Admin' && actorId
+            ? adminDirectoryAvatar(actorId)
+            : dispatcherAvatar(roleLabel === 'Dispatcher' ? actorId : null)
+          cell.classList.add('activity-user-cell')
+          cell.append(avatar, identity)
         }
         row.append(cell)
       }
@@ -2461,7 +2486,7 @@ async function loadResidentDirectory(panel) {
         if (/^\d+ shown$/.test(label.textContent.trim())) label.textContent = visible.length + ' shown'
       }
       list.replaceChildren()
-      if (!visible.length) list.textContent = 'No matching resident accounts.'
+      if (!visible.length) list.append(emptyState('No matching resident accounts', 'Try a different name, number, or filter.'))
       for (const resident of visible) {
         const row = document.createElement('div')
         row.className = 'resident-live-row'
@@ -2835,7 +2860,7 @@ async function loadNeedsAttention(tabs) {
       buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)))
       list.replaceChildren()
       list.scrollTop = 0
-      if (!groups[index].length) list.textContent = 'No reports in this category.'
+      if (!groups[index].length) list.append(emptyState('No reports in this category', 'Reports that need attention will appear here.'))
       for (const report of groups[index]) {
         const row = document.createElement('button')
         row.type = 'button'
@@ -2990,7 +3015,7 @@ async function loadAdminRequests(panel) {
       }
       for (const button of tabs?.children || []) button.setAttribute('aria-pressed', String(button.dataset.filter === active))
       list.replaceChildren()
-      if (!matches.length) list.textContent = 'No matching reports.'
+      if (!matches.length) list.append(emptyState('No matching reports', 'Try changing your search or filters.'))
       const totalPages = Math.ceil(matches.length / directoryPageSize)
       renderDirectoryPager(footer, page, totalPages, 'Request pages', next => { page = next; draw() })
       for (const report of matches.slice((page - 1) * directoryPageSize, page * directoryPageSize)) appendReport(report)
@@ -3184,7 +3209,7 @@ async function showRequestDetails(reference) {
     }
     if (!history.children.length) {
       const empty = document.createElement('li')
-      empty.textContent = 'No status changes recorded.'
+      empty.append(emptyState('No status changes yet', 'Updates to this report will appear here.'))
       history.append(empty)
     }
     body.replaceChildren(fields, historyTitle, history)
@@ -3250,7 +3275,7 @@ function renderDispatchers() {
   if (!records.length) {
     const empty = document.createElement('p')
     empty.className = 'directory-empty'
-    empty.textContent = 'No dispatchers match these filters.'
+    empty.append(emptyState('No matching dispatchers', 'Try a different search or account filter.'))
     list.append(empty)
   }
   for (const person of records) {
