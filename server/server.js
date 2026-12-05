@@ -1206,6 +1206,22 @@ app.post("/api/escalations", async (req, res) => {
 // =====================================================
 
 // the logged-in dispatcher
+app.get("/api/me/photo", async (req, res) => {
+  if (!req.user?.staffSession) return res.sendStatus(403);
+  try {
+    const { rows: [image] } = await pool.query(
+      `SELECT p.content_type, p.photo FROM public.dispatcher_profile_photos p
+       JOIN public.staff_accounts a ON a.id = p.staff_account_id AND a.role = 'dispatcher'
+       JOIN public.dispatchers d ON d.dispatch_id = a.login_id WHERE d.id = $1`, [req.user.id]
+    );
+    if (!image) return res.sendStatus(404);
+    res.set({ "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }).type(image.content_type).send(image.photo);
+  } catch (error) {
+    console.error("Dispatcher photo load failed:", error.code);
+    res.sendStatus(503);
+  }
+});
+
 app.get("/api/me", async (req, res) => {
   try {
     const { rows } = await pool.query(
@@ -1228,7 +1244,8 @@ app.get("/api/me", async (req, res) => {
       shift: d.shift,
       contact: d.contact,
       onDuty: d.on_duty,
-      avatar: d.avatar
+      avatar: d.avatar,
+      staffProfile: Boolean(req.user.staffSession)
     });
 
   } catch (e) {
@@ -1812,7 +1829,7 @@ const TANOD_LABELS = {
 app.get("/api/tanods", async (req, res) => {
   try {
     const { rows } = await pool.query(
-      `SELECT id, name, role, phase, shift, status, avatar
+      `SELECT id, name, role, phase, shift, status, avatar, profile_photo IS NOT NULL AS has_photo
        FROM public.tanods
        ORDER BY name`
     );
@@ -1824,12 +1841,29 @@ app.get("/api/tanods", async (req, res) => {
       phase: t.phase,
       shift: t.shift,
       status: t.status,
-      avatar: t.avatar
+      avatar: t.avatar,
+      hasPhoto: Boolean(req.user.staffSession && t.has_photo)
     })));
 
   } catch (e) {
     console.error("Load tanods error:", e.message);
     res.status(500).json({ ok: false, error: "Could not load the responders." });
+  }
+});
+
+app.get("/api/tanods/:id/photo", async (req, res) => {
+  if (!req.user?.staffSession) return res.sendStatus(403);
+  if (!/^[1-9][0-9]{0,18}$/.test(req.params.id)) return res.sendStatus(404);
+  try {
+    const { rows: [image] } = await pool.query(
+      "SELECT profile_photo, profile_photo_type FROM public.tanods WHERE id::text = $1 AND profile_photo IS NOT NULL",
+      [req.params.id]
+    );
+    if (!image) return res.sendStatus(404);
+    res.set({ "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }).type(image.profile_photo_type).send(image.profile_photo);
+  } catch (error) {
+    console.error("Tanod photo load failed:", error.code);
+    res.sendStatus(503);
   }
 });
 
