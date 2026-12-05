@@ -1851,7 +1851,10 @@ async function loadAdminActivity(panel) {
     'dispatcher-log': 'Dispatcher activity',
     resident: 'Resident account changes'
   }
-  const source = selectFilter('Activity type', [['', 'All activity types'], ...Object.entries(activityTypes)])
+  const source = selectFilter('Activity type', [
+    ['', 'All activity types'], ['admin', 'Admin'], ['dispatcher-log', 'Dispatcher'],
+    ['resident', 'Resident account changes']
+  ])
   const range = selectFilter('Date range', [
     ['', 'All dates'], ['7', 'Last 7 days'], ['30', 'Last 30 days']
   ])
@@ -1888,7 +1891,7 @@ async function loadAdminActivity(panel) {
       const rangeEnd = Date.now()
       const from = range.value ? rangeEnd - Number(range.value) * 86400000 : null
       const filtered = events.filter(event =>
-        (!source.value || event.source === source.value)
+        (!source.value || event.source === source.value || (source.value === 'admin' && event.source === 'dispatcher'))
         && (!from || (Date.parse(event.created_at) >= from && Date.parse(event.created_at) <= rangeEnd))
         && [event.admin_name, event.action, event.record].join(' ').toLowerCase().includes(query))
       if (exportButton) {
@@ -1932,19 +1935,30 @@ async function loadAdminActivity(panel) {
     function eventValues(event) {
       return [
         event.created_at ? date.format(new Date(event.created_at)) : '—',
-        event.admin_name,
+        [event.admin_name, activityRole(event)].filter(Boolean).join(' · '),
         event.action,
         event.record,
         event.created_at ? recordedTime.format(new Date(event.created_at)) : '—'
       ]
     }
+    function activityRole(event) {
+      if (event.source === 'dispatcher-log') return 'Dispatcher'
+      if (['admin', 'dispatcher', 'resident'].includes(event.source)) return 'Admin'
+      return ''
+    }
     function appendEvent(event) {
       const row = document.createElement('div')
       row.className = 'live-activity-row'
       if (event.created_at) row.dataset.reportedAt = event.created_at
-      for (const value of eventValues(event)) {
+      for (const [index, value] of eventValues(event).entries()) {
         const cell = document.createElement('span')
-        cell.textContent = value || '—'
+        cell.textContent = (index === 1 ? event.admin_name : value) || '—'
+        if (index === 1 && activityRole(event)) {
+          const role = document.createElement('small')
+          role.className = 'activity-user-role'
+          role.textContent = activityRole(event)
+          cell.append(role)
+        }
         row.append(cell)
       }
       activityBody.append(row)

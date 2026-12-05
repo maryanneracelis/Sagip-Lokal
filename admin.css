@@ -4147,3 +4147,9 @@ dialog.anchored-action-menu::backdrop {
   width: 218px;
   margin-inline-start: 0;
 }
+.activity-user-role {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  opacity: .8;
+}
