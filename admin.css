@@ -2392,6 +2392,9 @@ button[role="switch"][aria-checked="false"] {
   font: inherit;
 }
 .tanod-profile-form button { background: #c31a26; color: white; }
+.dispatcher-create-panel .tanod-profile-form { font-size: 18px; }
+.tanod-profile-form .tanod-create-photo { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.tanod-create-photo input[type="file"] { width: auto; max-width: 100%; min-height: 0; padding: 0; border: 0; background: transparent; }
 .dispatcher-profile-back {
   align-self: flex-start;
   margin-bottom: 18px;
@@ -2635,7 +2638,7 @@ button[role="switch"][aria-checked="false"] {
 .dispatcher-setup-card.light .dispatcher-password-mismatch {
   color: #a71926;
 }
-#overlay > .dispatcher-setup-card {
+#overlay .dispatcher-setup-card {
   --setup-accent: #fe8b43;
   --setup-track: #514947;
   height: auto;
@@ -2643,8 +2646,32 @@ button[role="switch"][aria-checked="false"] {
   padding: 30px;
   border-radius: 30px;
 }
-#overlay > .dispatcher-setup-card.light {
+#overlay .dispatcher-setup-card.light {
   --setup-track: #e9e2de;
+}
+#overlay .dispatcher-create-panel .dispatcher-setup-card {
+  width: 100%;
+  padding: 0;
+  gap: 14px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+}
+.dispatcher-create-panel > header > button { background: transparent; }
+.dispatcher-create-panel .dispatcher-setup-card [data-name^="Field ·"] > label,
+.dispatcher-create-panel .dispatcher-setup-card > [data-name$="buttons"],
+.dispatcher-create-panel .dispatcher-setup-card > [data-name$="buttons"] > button {
+  height: 52px;
+  border-radius: 10px;
+}
+.dispatcher-create-panel .dispatcher-setup-card > div,
+.dispatcher-create-panel .dispatcher-setup-card label {
+  max-width: 100%;
+}
+.dispatcher-create-panel .dispatcher-setup-card > [data-name$="buttons"] > button {
+  flex: 1 1 0;
+  min-width: 0;
 }
 .dispatcher-setup-card > div {
   width: 100%;
@@ -2898,14 +2925,32 @@ dialog.anchored-action-menu::backdrop {
 }
 .directory-pages {
   display: flex;
-  gap: 3px;
-  padding: 3px;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
   border-radius: 10px;
   background: rgb(128 128 128 / 15%);
 }
 .directory-pages button {
   min-width: 30px;
   height: 30px;
+  border-radius: 7px;
+  background: #8882;
+  padding-inline: 6px;
+}
+.directory-pages > span, .directory-pages .directory-page-jump {
+  color: inherit;
+  opacity: .8;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.directory-pages .directory-page-jump { background: transparent; }
+.directory-page-editor { display: flex; gap: 4px; align-items: center; }
+.directory-page-editor input {
+  width: 58px;
+  height: 30px;
+  padding-inline: 4px;
+  border: 1px solid #8888;
   border-radius: 7px;
 }
 .directory-pages button:hover:not(:disabled) {
@@ -2965,6 +3010,18 @@ dialog.anchored-action-menu::backdrop {
   align-items: center;
   gap: 4px;
   padding: 4px 8px;
+}
+[data-name="All community reports"] .live-request-tabs {
+  width: 850px;
+  max-width: calc(100% - 46px);
+  gap: 4px;
+  padding: 4px 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+[data-name="All community reports"] .live-request-tabs button {
+  flex: 1 0 auto;
+  padding-inline: 10px;
 }
 .live-request-tabs button {
   flex: 1;

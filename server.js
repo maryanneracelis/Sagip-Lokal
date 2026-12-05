@@ -539,15 +539,18 @@ app.get("/api/admin/dispatchers/:id/photo", requireAdmin, async (req, res) => {
 });
 
 const dispatcherPhotoTypes = ["image/jpeg", "image/png", "image/webp"];
+function validProfilePhoto(photo, type) {
+    return Buffer.isBuffer(photo) && (
+        type === "image/jpeg" && photo.subarray(0, 3).equals(Buffer.from([255, 216, 255])) ||
+        type === "image/png" && photo.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex")) ||
+        type === "image/webp" && photo.toString("ascii", 0, 4) === "RIFF" && photo.toString("ascii", 8, 12) === "WEBP"
+    );
+}
 app.put("/api/admin/dispatchers/:id/photo", requireAdmin,
     express.raw({ type: dispatcherPhotoTypes, limit: "5mb" }), async (req, res) => {
         const type = req.is(dispatcherPhotoTypes);
         const photo = req.body;
-        if (!Buffer.isBuffer(photo) || !(
-            type === "image/jpeg" && photo.subarray(0, 3).equals(Buffer.from([255, 216, 255])) ||
-            type === "image/png" && photo.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex")) ||
-            type === "image/webp" && photo.toString("ascii", 0, 4) === "RIFF" && photo.toString("ascii", 8, 12) === "WEBP"
-        )) return res.sendStatus(400);
+        if (!validProfilePhoto(photo, type)) return res.sendStatus(400);
         try {
             const result = await pool.query(
                 `INSERT INTO public.dispatcher_profile_photos (staff_account_id, content_type, photo)
@@ -563,6 +566,83 @@ app.put("/api/admin/dispatchers/:id/photo", requireAdmin,
         }
     }
 );
+
+app.get("/api/admin/tanods", requireAdmin, async (req, res) => {
+    try {
+        const { rows } = await pool.query("SELECT id::text, name, phase, status, contact_number, profile_photo IS NOT NULL AS has_photo FROM public.tanods ORDER BY name, id");
+        res.json(rows);
+    } catch (error) {
+        logDatabaseError("Tanod roster load failed:", error);
+        res.status(503).json({ message: "Could not load the tanod roster." });
+    }
+});
+
+const tanodPhotoUpload = multer({ limits: { fileSize: 5242880, files: 1, fields: 3 } }).single("photo");
+app.post("/api/admin/tanods", requireAdmin, (req, res, next) => {
+    tanodPhotoUpload(req, res, error => {
+        if (error) return res.status(400).json({ message: "Choose one photo up to 5 MB." });
+        next();
+    });
+}, async (req, res) => {
+    const { name, status, contact = "" } = req.body || {};
+    if (typeof contact !== "string" || (contact && !/^\+?[0-9][0-9 ()-]{6,19}$/.test(contact))) {
+        return res.status(400).json({ message: "Enter a valid contact number." });
+    }
+    if (req.file && !validProfilePhoto(req.file.buffer, req.file.mimetype)) {
+        return res.status(400).json({ message: "Choose a JPG, PNG, or WebP photo." });
+    }
+    if (typeof name !== "string" || !name.trim() || Array.from(name.trim()).length > 120 ||
+        !["Available", "On-Patrol", "Off-Duty"].includes(status)) {
+        return res.status(400).json({ message: "Enter a valid name and duty status." });
+    }
+    try {
+        const { rows: [tanod] } = await pool.query(
+            `INSERT INTO public.tanods (name, role, status, contact_number, profile_photo, profile_photo_type)
+             VALUES ($1, 'Tanod', $2, $3, $4, $5)
+             RETURNING id::text, name, phase, status, contact_number, profile_photo IS NOT NULL AS has_photo`,
+            [name.trim(), status, contact || null, req.file?.buffer, req.file?.mimetype]
+        );
+        res.status(201).json(tanod);
+    } catch (error) {
+        logDatabaseError("Tanod creation failed:", error);
+        res.status(503).json({ message: "Could not add the tanod." });
+    }
+});
+
+app.get("/api/admin/tanods/:id/photo", requireAdmin, async (req, res) => {
+    if (!/^[1-9][0-9]{0,18}$/.test(req.params.id)) return res.sendStatus(404);
+    try {
+        const { rows: [row] } = await pool.query(
+            "SELECT profile_photo, profile_photo_type FROM public.tanods WHERE id = $1 AND profile_photo IS NOT NULL",
+            [req.params.id]
+        );
+        if (!row) return res.sendStatus(404);
+        res.set("X-Content-Type-Options", "nosniff").type(row.profile_photo_type).send(row.profile_photo);
+    } catch (error) {
+        logDatabaseError("Tanod photo load failed:", error);
+        res.sendStatus(503);
+    }
+});
+
+app.patch("/api/admin/tanods/:id", requireAdmin, async (req, res) => {
+    const { name, status } = req.body || {};
+    if (!/^[1-9][0-9]{0,18}$/.test(req.params.id) || typeof name !== "string" ||
+        !name.trim() || Array.from(name.trim()).length > 120 ||
+        !["Available", "On-Patrol", "Off-Duty"].includes(status)) {
+        return res.status(400).json({ message: "Enter a valid name and duty status." });
+    }
+    try {
+        const { rows: [tanod] } = await pool.query(
+            "UPDATE public.tanods SET name = $2, status = $3 WHERE id = $1 RETURNING id::text, name, phase, status",
+            [req.params.id, name.trim(), status]
+        );
+        if (!tanod) return res.status(404).json({ message: "Tanod record not found." });
+        res.json(tanod);
+    } catch (error) {
+        logDatabaseError("Tanod roster update failed:", error);
+        res.status(503).json({ message: "Could not save the tanod profile." });
+    }
+});
 
 app.get("/api/admin/dispatchers", requireAdmin, async (req, res) => {
     try {

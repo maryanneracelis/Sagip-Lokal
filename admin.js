@@ -6,13 +6,6 @@ const sections = {'Dashboard':[13943,14429],'Dispatchers':[13076,14699],'Request
 const tanodViews = [20001, 20002]
 const directoryPageSize = 8
 sections.Tanods = tanodViews
-const tanodRoster = [
-  { name: 'Sample Tanod 1', status: 'Available' },
-  { name: 'Sample Tanod 2', status: 'Available' },
-  { name: 'Sample Tanod 3', status: 'Available' },
-  { name: 'Sample Tanod 4', status: 'On-Patrol' },
-  { name: 'Sample Tanod 5', status: 'Off-Duty' }
-]
 let current
 let revision = 0
 let overlayRevision = 0
@@ -703,7 +696,7 @@ function addTanodNavigation(selected) {
   dispatcher.after(button)
 }
 
-function renderTanodDirectory() {
+async function renderTanodDirectory() {
   const header = desktop.querySelector('[data-name="Page header"]')
   header.querySelector('[data-name="Title"] p').textContent = 'Tanods'
   header.querySelector('[data-name="Button"]')?.remove()
@@ -730,6 +723,34 @@ function renderTanodDirectory() {
   tabs.setAttribute('aria-label', 'Duty status')
   tabs.replaceChildren()
   const body = panel.querySelector('tbody')
+  const loadingCell = body.insertRow().insertCell()
+  loadingCell.colSpan = 3
+  loadingCell.textContent = 'Loading tanod roster…'
+  let tanodRoster
+  try {
+    const response = await adminRequest('/tanods')
+    if (!response.ok) throw new Error('Roster unavailable')
+    tanodRoster = await response.json()
+  } catch {
+    loadingCell.textContent = 'Could not load the tanod roster. Reopen Tanods to try again.'
+    return
+  }
+  if (!panel.isConnected) return
+  const add = document.createElement('button')
+  add.type = 'button'
+  add.className = 'bg-[#c31a26] rounded-[8px] px-[14px] py-[10px] text-white'
+  add.textContent = '+ Add tanod'
+  add.onclick = () => showTanodProfile(null, created => {
+    if (!created) { updateRows(); return }
+    tanodRoster.push(created)
+    tanodRoster.sort((a, b) => a.name.localeCompare(b.name))
+    selectedStatus = 'All'
+    search.value = ''
+    page = Math.floor(tanodRoster.indexOf(created) / directoryPageSize) + 1
+    for (const tab of tabs.children) tab.setAttribute('aria-pressed', String(tab.dataset.status === 'All'))
+    updateRows()
+  })
+  header.querySelector('[data-name="Header actions · pinned right"]')?.append(add)
   const footer = document.createElement('div')
   footer.className = 'tanod-directory-footer'
   panel.append(footer)
@@ -754,9 +775,15 @@ function renderTanodDirectory() {
       const name = document.createElement('button')
       name.type = 'button'
       name.textContent = tanod.name
-      row.insertCell().append(name)
+      const identity = row.insertCell()
+      identity.append(name)
+      if (tanod.contact_number) {
+        const contact = document.createElement('div')
+        contact.textContent = tanod.contact_number
+        identity.append(contact)
+      }
       row.onclick = () => showTanodProfile(tanod, updateRows)
-      row.insertCell().textContent = 'Brgy. Yakal'
+      row.insertCell().textContent = tanod.phase || 'Brgy. Yakal'
       const status = row.insertCell()
       status.textContent = tanod.status
       status.dataset.status = tanod.status
@@ -764,7 +791,7 @@ function renderTanodDirectory() {
     if (!body.rows.length) {
       const cell = body.insertRow().insertCell()
       cell.colSpan = 3
-      cell.textContent = 'No tanods match these filters.'
+      cell.textContent = tanodRoster.length ? 'No tanods match these filters.' : 'No tanods in the roster yet.'
     }
     renderDirectoryPager(footer, page, pages, 'Tanod pages', next => { page = next; updateRows() })
   }
@@ -787,34 +814,70 @@ function renderTanodDirectory() {
 }
 
 function showTanodProfile(tanod, refreshRows) {
+  const creating = !tanod
   ++overlayRevision
   overlayId = undefined
   dialog.classList.remove('anchored-action-menu', 'viewport-filter-menu', 'centered-feedback', 'frame-feedback')
   Object.assign(dialog.style, { width: '', height: '', inset: '', margin: '' })
   const panel = document.createElement('section')
-  panel.className = 'dispatcher-profile-panel'
+  panel.className = creating ? 'dispatcher-profile-panel dispatcher-create-panel' : 'dispatcher-profile-panel'
   panel.innerHTML = `
     <header><button type="button" aria-label="Back to Tanod Directory"><img alt="" src="https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/bold/arrow-left-bold.svg"></button><h2>Profile</h2></header>
     <div class="dispatcher-profile-summary"><h3></h3><p>Brgy. Yakal</p></div>
     <form class="tanod-profile-form">
-      <label>Full name<input name="name" required maxlength="160"></label>
+      <label>Full name<input name="name" required maxlength="120"></label>
       <label>Duty status<select name="status"><option>Available</option><option>On-Patrol</option><option>Off-Duty</option></select></label>
       <button type="submit">Save changes</button>
       <p role="status"></p>
     </form>`
   const summary = panel.querySelector('.dispatcher-profile-summary')
-  summary.prepend(dispatcherAvatar())
+  const avatar = dispatcherAvatar()
+  const image = avatar.querySelector('img')
+  if (tanod?.has_photo) image.src = adminApi + '/tanods/' + encodeURIComponent(tanod.id) + '/photo'
+  summary.prepend(avatar)
   const heading = summary.querySelector('h3')
-  heading.textContent = tanod.name
+  heading.textContent = tanod?.name || 'Add tanod'
+  if (tanod) {
+    const id = document.createElement('p')
+    id.textContent = 'SL-T-' + tanod.id.padStart(4, '0')
+    summary.append(id)
+  }
   const back = panel.querySelector('header button')
   back.onclick = () => dialog.close()
   const form = panel.querySelector('form')
   const name = form.elements.namedItem('name')
   const status = form.elements.namedItem('status')
-  name.value = tanod.name
-  status.value = tanod.status
+  name.value = tanod?.name || ''
+  status.value = tanod?.status || 'Off-Duty'
+  if (creating) {
+    const submit = form.querySelector('button[type="submit"]')
+    submit.textContent = 'Add tanod'
+    const photo = document.createElement('label')
+    photo.className = 'tanod-create-photo'
+    photo.innerHTML = 'Profile photo <input type="file" name="photo" accept="image/jpeg,image/png,image/webp">'
+    form.prepend(photo)
+    const contact = document.createElement('label')
+    contact.innerHTML = 'Contact number<input type="tel" name="contact" maxlength="21" placeholder="Contact number">'
+    form.querySelector('select').closest('label').before(contact)
+    const picker = photo.querySelector('input')
+    let preview
+    picker.onchange = () => {
+      const file = picker.files[0]
+      picker.setCustomValidity(file?.size > 5242880 ? 'Choose a photo up to 5 MB.' : '')
+      if (preview) URL.revokeObjectURL(preview)
+      preview = file && !picker.validationMessage ? URL.createObjectURL(file) : null
+      image.src = preview || dispatcherPhotoPlaceholder
+      if (!preview) picker.reportValidity()
+    }
+    const cleanup = new MutationObserver(() => {
+      if (panel.isConnected && dialog.open) return
+      if (preview) URL.revokeObjectURL(preview)
+      cleanup.disconnect()
+    })
+    cleanup.observe(dialog, { childList: true, attributes: true, attributeFilter: ['open'] })
+  }
   name.addEventListener('input', () => name.setCustomValidity(''))
-  form.addEventListener('submit', event => {
+  form.addEventListener('submit', async event => {
     event.preventDefault()
     const value = name.value.trim()
     if (!value) {
@@ -822,10 +885,39 @@ function showTanodProfile(tanod, refreshRows) {
       name.reportValidity()
       return
     }
-    tanod.name = heading.textContent = value
-    tanod.status = status.value
-    refreshRows()
-    form.querySelector('[role="status"]').textContent = 'Changes saved for this session.'
+    const save = form.querySelector('button[type="submit"]')
+    if (save.disabled) return
+    const message = form.querySelector('[role="status"]')
+    save.disabled = true
+    try {
+      const fields = { name: value, status: status.value }
+      const body = creating ? new FormData(form) : JSON.stringify(fields)
+      if (creating) {
+        body.set('name', value)
+        body.set('contact', form.elements.contact.value.trim())
+        if (!form.elements.photo.files.length) body.delete('photo')
+      }
+      const response = await adminRequest(creating ? '/tanods' : '/tanods/' + encodeURIComponent(tanod.id), {
+        method: creating ? 'POST' : 'PATCH',
+        headers: creating ? undefined : { 'Content-Type': 'application/json' },
+        body
+      })
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.message)
+      if (creating) {
+        refreshRows(result)
+        if (panel.isConnected) showTanodProfile(result, () => refreshRows())
+        return
+      }
+      Object.assign(tanod, result)
+      heading.textContent = tanod.name
+      refreshRows()
+      message.textContent = 'Changes saved.'
+    } catch (error) {
+      message.textContent = error.message || 'Could not save changes. Please try again.'
+    } finally {
+      save.disabled = false
+    }
   })
   dialog.replaceChildren(panel)
   if (!dialog.open) dialog.showModal()
@@ -1107,6 +1199,33 @@ async function showDialog(id, trigger) {
     card.prepend(progress)
   }
   if (/^(?:add-dispatcher-overlay|edit-dispatcher)/.test(views[id])) addDispatcherPhotoPicker()
+  if (/^add-dispatcher-(?:overlay|step-2-login-details)/.test(views[id])) {
+    const panel = document.createElement('section')
+    panel.className = 'dispatcher-profile-panel dispatcher-create-panel'
+    const form = dialog.firstElementChild
+    const header = document.createElement('header')
+    const back = form.querySelector('[data-name^="Close "]')
+    back.innerHTML = '<img alt="" src="https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/bold/arrow-left-bold.svg">'
+    back.setAttribute('aria-label', 'Back to Dispatcher Directory')
+    const title = document.createElement('h2')
+    title.textContent = 'Profile'
+    header.append(back, title)
+    const summary = document.createElement('div')
+    summary.className = 'dispatcher-profile-summary'
+    const pickerAvatar = form.querySelector('.dispatcher-photo-picker .dispatcher-presence-avatar')
+    summary.append(pickerAvatar || dispatcherAvatar())
+    const heading = document.createElement('h3')
+    heading.textContent = views[id].includes('step-2') ? 'Set login details' : 'Add dispatcher'
+    summary.append(heading)
+    form.querySelector('[data-name$="heading"]')?.remove()
+    panel.append(header, summary, form)
+    dialog.replaceChildren(panel)
+    Object.assign(dialog.style, { width: '', height: '', inset: '', margin: '' })
+    dialog.classList.remove('anchored-action-menu', 'viewport-filter-menu', 'centered-feedback', 'frame-feedback')
+    dialog.scrollTop = 0
+    panel.querySelector('input:not([type="file"]), button')?.focus()
+    return
+  }
   dialog.style.inset = ''
   dialog.style.margin = ''
   const anchoredMenu = actionMenuView.test(views[id]) && Boolean(opener?.isConnected)
@@ -1428,7 +1547,7 @@ async function loadDispatchers(stamp, quiet = false) {
       : await adminRequest('/dispatchers')
     if (!response.ok) throw new Error('Could not load dispatchers.')
     const rows = await response.json()
-    if (revision !== stamp || (quiet && dialog.open)) return
+    if (revision !== stamp || (quiet && (dialog.open || desktop.querySelector('.directory-page-editor')))) return
     dispatchers.splice(0, dispatchers.length, ...rows.map(row => ({ ...row, role: 'Dispatcher' })))
     renderDispatchers()
     renderDispatcherPresence()
@@ -1961,19 +2080,75 @@ function renderDirectoryPager(footer, page, pages, ariaLabel, goToPage) {
   const nav = document.createElement('nav')
   nav.className = 'directory-pages'
   nav.setAttribute('aria-label', ariaLabel)
-  for (const [label, target, title] of [['‹', page - 1, 'Previous page'], ...Array.from({ length: pages }, (_, index) => index + 1)
-      .map(target => [String(target), target, 'Page ' + target]), ['›', page + 1, 'Next page']]) {
+  function jump(target) {
+    goToPage(target)
+    footer.querySelector('[aria-current="page"]')?.focus()
+  }
+  for (const [label, target, title] of [
+    ['‹', page - 1, 'Previous page'],
+    [String(page), page, 'Current page'],
+    ['of'],
+    [String(pages), pages, 'Last page'],
+    ['›', page + 1, 'Next page']
+  ]) {
+    if (target === undefined) {
+      const separator = document.createElement('span')
+      separator.textContent = label
+      nav.append(separator)
+      continue
+    }
     const button = document.createElement('button')
     button.type = 'button'
     button.textContent = label
     button.setAttribute('aria-label', title)
     button.disabled = target < 1 || target > pages
-    if (target === page) button.setAttribute('aria-current', 'page')
+    if (title === 'Current page') button.setAttribute('aria-current', 'page')
     button.onclick = () => {
-      goToPage(target)
-      footer.querySelector('[aria-current="page"]')?.focus()
+      if (title === 'Current page') editPage()
+      else if (target !== page) jump(target)
     }
     nav.append(button)
+  }
+  const pageLabel = document.createElement('button')
+  pageLabel.type = 'button'
+  pageLabel.className = 'directory-page-jump'
+  pageLabel.textContent = `Page ${page} of ${pages}`
+  pageLabel.title = 'Type a page number'
+  pageLabel.onclick = editPage
+  nav.append(pageLabel)
+  function editPage() {
+    const existing = nav.querySelector('input')
+    if (existing) { existing.focus(); return }
+    const form = document.createElement('form')
+    form.className = 'directory-page-editor'
+    const input = document.createElement('input')
+    input.type = 'number'
+    input.min = '1'
+    input.max = String(pages)
+    input.required = true
+    input.value = String(page)
+    input.setAttribute('aria-label', `Page number, 1 to ${pages}`)
+    const submit = document.createElement('button')
+    submit.textContent = 'Go'
+    function cancel() {
+      form.replaceWith(pageLabel)
+      pageLabel.focus()
+    }
+    form.onsubmit = event => {
+      event.preventDefault()
+      if (!input.reportValidity()) return
+      if (input.valueAsNumber === page) cancel()
+      else jump(input.valueAsNumber)
+    }
+    form.onkeydown = event => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      cancel()
+    }
+    form.append(input, submit)
+    pageLabel.replaceWith(form)
+    input.focus()
+    input.select()
   }
   footer.append(nav)
 }
@@ -2294,7 +2469,7 @@ async function loadNeedsAttention(tabs) {
 }
 
 function pendingRequestStatus(report) {
-  return /^(submitted|received|reviewed|pending)$/i.test(report.status?.trim() || '')
+  return /^(submitted|received|reviewed|under review|pending)$/i.test(report.status?.trim() || '')
 }
 
 async function loadAdminRequests(panel) {
@@ -2327,10 +2502,16 @@ async function loadAdminRequests(panel) {
     const statuses = {
       All: () => true,
       Pending: pendingRequestStatus,
-      Assigned: r => /^(assigned|dispatched)$/i.test(r.status),
-      'In progress': r => /^(in progress|en route|on-site)$/i.test(r.status),
-      Resolved: r => /^resolved$/i.test(r.status)
+      Assigned: r => /^(assigned|dispatched)$/i.test(r.status?.trim()),
+      'In progress': r => /^(in progress|en route|on[- ]site)$/i.test(r.status?.trim()),
+      Resolved: r => /^resolved$/i.test(r.status?.trim()),
+      Closed: r => /^closed$/i.test(r.status?.trim()),
+      Escalated: r => /^escalated$/i.test(r.status?.trim()),
+      'Out of scope': r => /^out of scope$/i.test(r.status?.trim())
     }
+    const knownStatuses = Object.values(statuses).slice(1)
+    const isOther = report => !knownStatuses.some(matches => matches(report))
+    if (reports.some(isOther)) statuses.Other = isOther
     const categoryName = r => r.category || r.report_type || 'Other'
     function select(label, options) {
       const input = document.createElement('select')
@@ -2347,11 +2528,10 @@ async function loadAdminRequests(panel) {
     function resetPage() { page = 1; draw() }
     search?.addEventListener('input', resetPage)
     tabs?.classList.add('live-request-tabs')
-    for (const [label, matches] of Object.entries(statuses)) {
+    for (const label of Object.keys(statuses)) {
       const button = document.createElement('button')
       button.type = 'button'
       button.dataset.filter = label
-      button.textContent = label + ' ' + reports.filter(matches).length
       button.onclick = () => { active = label; resetPage() }
       tabs?.append(button)
     }
@@ -2359,11 +2539,15 @@ async function loadAdminRequests(panel) {
       const query = search?.value.trim().toLocaleLowerCase() || ''
       const rangeEnd = Date.now()
       const cutoff = date.value ? rangeEnd - Number(date.value) * 86400000 : null
-      const matches = reports.filter(r => statuses[active](r)
-        && (!category.value || categoryName(r) === category.value)
+      const filtered = reports.filter(r => (!category.value || categoryName(r) === category.value)
         && (!cutoff || (Date.parse(r.created_at) >= cutoff && Date.parse(r.created_at) <= rangeEnd))
         && [r.reference, r.category, r.category_other, r.report_type, r.resident, r.address, r.assignee]
           .join(' ').toLocaleLowerCase().includes(query))
+      for (const button of tabs?.children || []) {
+        const label = button.dataset.filter
+        button.textContent = label + ' ' + filtered.filter(statuses[label]).length
+      }
+      const matches = filtered.filter(statuses[active])
       if (download) {
         download.disabled = false
         download.onclick = async event => {
@@ -2390,9 +2574,9 @@ async function loadAdminRequests(panel) {
       for (const button of tabs?.children || []) button.setAttribute('aria-pressed', String(button.dataset.filter === active))
       list.replaceChildren()
       if (!matches.length) list.textContent = 'No matching reports.'
-      const totalPages = Math.ceil(matches.length / 5)
+      const totalPages = Math.ceil(matches.length / directoryPageSize)
       renderDirectoryPager(footer, page, totalPages, 'Request pages', next => { page = next; draw() })
-      for (const report of matches.slice((page - 1) * 5, page * 5)) appendReport(report)
+      for (const report of matches.slice((page - 1) * directoryPageSize, page * directoryPageSize)) appendReport(report)
     }
     draw()
     function reportValues(report) {
