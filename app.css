@@ -1629,8 +1629,9 @@ body, button, input, select, textarea {
     align-items: center;
     gap: 9px;
     margin: 0 0 14px;
+    width: 100%;
     padding-bottom: 10px;
-    border-bottom: 1px solid #eee;
+    border-bottom: 2px solid #eee !important;
     font-size: 17px;
 }
 

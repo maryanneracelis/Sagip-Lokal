@@ -17,7 +17,7 @@
         "Submitting your report...": "Isinusumite ang iyong ulat...",
         "Uploading attachment...": "Ina-upload ang kalakip na file...",
         "Restoring report...": "Ibinabalik ang ulat...",
-        "Removing report...": "Inaalis ang ulat...",
+        "Deleting report...": "Binubura ang ulat...",
         "Unable to open the camera or gallery. Check your device permissions.": "Hindi mabuksan ang camera o gallery. Suriin ang mga pahintulot ng device.",
         "Verifying credentials...": "Sinusuri ang iyong mga kredensyal...",
         "Checking account availability...": "Sinusuri kung maaari mong gamitin ang account...",
