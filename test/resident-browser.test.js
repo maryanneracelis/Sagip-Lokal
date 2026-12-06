@@ -625,3 +625,106 @@ test("login, notification persistence and Android push links against an isolated
     await page.evaluate(() => window.tapPush("message"));
     await page.waitForURL("**/chat.html?id=42");
 });
+
+test("confirmed logout clears Android and web sessions before the original startup screen", {
+    skip: !browserModule || !browserBinary, timeout: 75_000
+}, async t => {
+    const { chromium } = require(browserModule);
+    const browser = await chromium.launch({
+        executablePath: browserBinary,
+        args: ["--disable-background-networking", "--no-sandbox", "--disable-gpu"],
+        ignoreDefaultArgs: ["--disable-back-forward-cache"]
+    });
+    t.after(() => browser.close());
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const origin = "http://sagip-logout.test";
+    const root = path.resolve(__dirname, "..");
+    let logoutRequests = 0;
+    let revoked = false;
+    let finishLogout;
+    let reportLogout;
+    const logoutReceived = new Promise(resolve => { reportLogout = resolve; });
+    await context.addInitScript(() => {
+        window.SAGIP_API_BASE_URL = location.origin;
+        window.Capacitor = {
+            getPlatform: () => "android",
+            Plugins: { ResidentSession: {
+                read: async () => ({ token: localStorage.getItem("fixture-native-token") }),
+                clear: async () => localStorage.removeItem("fixture-native-token")
+            } }
+        };
+    });
+    await context.route("**/*", async route => {
+        const url = new URL(route.request().url());
+        if (url.origin !== origin) return route.abort();
+        const json = (body, status = 200) => route.fulfill({ status, json: body });
+        if (url.pathname === "/api/auth/logout") {
+            assert.equal(route.request().headers().authorization, "Bearer logout-fixture");
+            logoutRequests++;
+            await new Promise(resolve => {
+                finishLogout = resolve;
+                reportLogout();
+            });
+            revoked = true;
+            return json({ success: true });
+        }
+        if (url.pathname === "/api/auth/me") {
+            return !revoked && route.request().headers().authorization === "Bearer logout-fixture"
+                ? json({ success: true, user: { firstName: "Resident", lastName: "Fixture" } })
+                : json({ success: false }, 401);
+        }
+        if (url.pathname === "/api/reports") return json({ success: true, reports: [] });
+        if (url.pathname.startsWith("/api/")) return json({ success: true });
+        const file = path.resolve(root, "." + url.pathname);
+        if (!file.startsWith(root + path.sep)) return route.abort();
+        return route.fulfill({ path: file }).catch(() => route.abort());
+    });
+    const page = await context.newPage();
+    await page.goto(origin + "/login.html?view=get-started");
+    await page.evaluate(() => {
+        localStorage.setItem("fixture-native-token", "logout-fixture");
+        sessionStorage.setItem("sagip_session_token", "logout-fixture");
+        SagipLanguage.set("tl");
+    });
+
+    await page.goto(origin + "/login.html");
+    await page.locator("#title-page").waitFor({ state: "visible" });
+    await page.waitForURL("**/index.html");
+    await page.waitForFunction(() => !document.documentElement.classList.contains("auth-check-pending"));
+    await page.goto(origin + "/menu.html");
+    await page.locator("#logout-button").click();
+    await page.locator("#cancel-logout").click();
+    assert.equal(logoutRequests, 0);
+    assert.equal(await page.evaluate(() => SagipApi.getSession()), "logout-fixture");
+    await page.locator("#logout-button").click();
+    await page.locator("#confirm-logout").click();
+    await logoutReceived;
+    assert.equal(page.url(), origin + "/menu.html");
+    assert.equal(await page.locator("#cancel-logout").isDisabled(), true);
+    finishLogout();
+
+    await page.waitForURL(origin + "/login.html");
+    await page.locator("#title-page").waitFor({ state: "visible" });
+    assert.equal(await page.locator("#get-started-page").isVisible(), false);
+    assert.equal(await page.locator("#login-page").isVisible(), false);
+    assert.deepEqual(await page.evaluate(async () => ({
+        session: await SagipApi.getSession(),
+        native: localStorage.getItem("fixture-native-token"),
+        web: sessionStorage.getItem("sagip_session_token"),
+        language: SagipLanguage.get(),
+        backHandled: SagipApi.handleAndroidBack()
+    })), { session: null, native: null, web: null, language: "tl", backHandled: true });
+    await page.locator("#get-started-page").waitFor({ state: "visible" });
+    assert.ok(await page.evaluate(() => performance.now()) >= 2000);
+    assert.equal(logoutRequests, 1);
+
+    await page.goBack();
+    await page.waitForURL(origin + "/login.html");
+    await page.locator("#get-started-page").waitFor({ state: "visible" });
+    assert.equal(await page.evaluate(() => SagipApi.getSession()), null);
+    const reopened = await context.newPage();
+    await reopened.goto(origin + "/login.html");
+    await reopened.locator("#title-page").waitFor({ state: "visible" });
+    await reopened.locator("#get-started-page").waitFor({ state: "visible" });
+    assert.ok(await reopened.evaluate(() => performance.now()) >= 2000);
+});

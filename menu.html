@@ -175,23 +175,29 @@
         });
         document.getElementById("confirm-logout").addEventListener("click", async event => {
             const button = event.currentTarget;
+            if (button.disabled) return;
+            const cancel = document.getElementById("cancel-logout");
             button.disabled = true;
+            cancel.disabled = true;
             try {
                 await SagipApi.withLoading(async () => {
                     const response = await SagipApi.request("/api/auth/logout", {
-                        method: "POST", requireSession: true, loading: false
+                        method: "POST", loading: false
                     });
-                    if (!response.ok) throw new Error("Sign out failed. Please try again.");
+                    if (!response.ok && response.status !== 401) {
+                        throw new Error("Sign out failed. Please try again.");
+                    }
                     await SagipApi.clearSession();
-                    location.replace("login.html?view=get-started");
                 }, "Signing out...");
+                location.replace("login.html");
             } catch (error) {
                 document.getElementById("logout-message").textContent = error.message;
                 button.disabled = false;
+                cancel.disabled = false;
             }
         });
         logoutOverlay.addEventListener("click", event => {
-            if (event.target === logoutOverlay) logoutOverlay.hidden = true;
+            if (event.target === logoutOverlay && !document.getElementById("confirm-logout").disabled) logoutOverlay.hidden = true;
         });
     </script>
 

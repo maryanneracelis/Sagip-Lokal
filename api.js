@@ -66,7 +66,8 @@
     }
 
     function handleAndroidBack() {
-        if (loadingDialog?.open) return true;
+        const startup = document.getElementById("title-page");
+        if (loadingDialog?.open || (startup && !startup.classList.contains("hidden"))) return true;
         const sheet = document.querySelector("dialog[data-android-back][open]");
         if (!sheet) return false;
         sheet.requestClose ? sheet.requestClose() : sheet.close();
@@ -347,7 +348,7 @@
         if ((response.status === 401 || (response.status === 403 && path === "/api/auth/me")) &&
             options.requireSession && token && token === await getSession()) {
             await clearSession();
-            (embeddedConversation ? window.parent : window).location.replace("login.html?view=get-started");
+            (embeddedConversation ? window.parent : window).location.replace("login.html");
         }
 
         return response;
@@ -361,14 +362,14 @@
     async function validateSession() {
         const token = await getSession();
         if (!token) {
-            (embeddedConversation ? window.parent : window).location.replace("login.html?view=get-started");
+            (embeddedConversation ? window.parent : window).location.replace("login.html");
             return false;
         }
 
         try {
             const response = await request("/api/auth/me", { requireSession: true });
             if (response.status === 401 || response.status === 403) return false;
-            if (response.ok) {
+            if (response.ok && token === await getSession()) {
                 sessionRetry?.remove();
                 sessionRetry = undefined;
                 document.documentElement.classList.remove("auth-check-pending");
@@ -490,6 +491,15 @@
     if (document.body?.dataset.requireAuth === "true") {
         document.documentElement.classList.add("auth-check-pending");
         document.addEventListener("DOMContentLoaded", requireSession, { once: true });
+        // A page restored from history must check the current session before showing old data.
+        window.addEventListener("pagehide", () => {
+            document.documentElement.classList.add("auth-check-pending");
+        });
+        window.addEventListener("pageshow", event => {
+            if (!event.persisted) return;
+            restoredSession = undefined;
+            void requireSession();
+        });
         window.addEventListener("online", () => {
             if (document.documentElement.classList.contains("auth-check-pending")) void requireSession();
         });
