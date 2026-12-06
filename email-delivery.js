@@ -201,6 +201,10 @@ async function sendEmail({ to, subject, text, html }) {
         );
 
         safeError.code = "GMAIL_DELIVERY_FAILED";
+        const status = error.response?.status;
+        if (Number.isInteger(status)) safeError.response = { status };
+        safeError.retryable = status === 429 || ["rateLimitExceeded", "userRateLimitExceeded"].includes(reason) ||
+            (stage === "OAuth configuration" && (status >= 500 || knownCodes.includes(error.code)));
 
         throw safeError;
 

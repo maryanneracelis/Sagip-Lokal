@@ -763,7 +763,8 @@
                            class="full-input"
                            type="tel"
                            placeholder="Mobile Number"
-                           autocomplete="tel"
+                           inputmode="numeric"
+                           autocomplete="tel-national"
                            required>
 
                     <p id="mobile-message"
@@ -925,7 +926,7 @@
                     <h2>Create Your Passcode</h2>
 
                     <p>
-                        Enter a 5-digit passcode to secure your account.
+                        Enter a 6-digit passcode to secure your account.
                     </p>
 
                     <div class="passcode-input-wrapper">
@@ -935,10 +936,10 @@
                                type="password"
                                placeholder="Enter your new passcode"
                                inputmode="numeric"
-                               pattern="[0-9]{5}"
-                               maxlength="5"
+                               pattern="[0-9]{6}"
+                               maxlength="6"
                                autocomplete="new-password"
-                               aria-label="Create a five-digit passcode"
+                               aria-label="Create a six-digit passcode"
                                required>
 
                         <button type="button"
@@ -1020,10 +1021,10 @@
                                type="password"
                                placeholder="Confirm your passcode"
                                inputmode="numeric"
-                               pattern="[0-9]{5}"
-                               maxlength="5"
+                               pattern="[0-9]{6}"
+                               maxlength="6"
                                autocomplete="new-password"
-                               aria-label="Confirm your five-digit passcode"
+                               aria-label="Confirm your six-digit passcode"
                                required>
 
                         <button type="button"
@@ -1331,7 +1332,7 @@
                     <h2>Create Your New Passcode</h2>
 
                     <p>
-                        Enter a new 5-digit passcode to secure your account.
+                        Enter a new 6-digit passcode to secure your account.
                     </p>
 
                     <div class="reset-passcode-fields">
@@ -1345,8 +1346,8 @@
                                    type="password"
                                    placeholder="Enter new passcode"
                                    inputmode="numeric"
-                                   pattern="[0-9]{5}"
-                                   maxlength="5"
+                                   pattern="[0-9]{6}"
+                                   maxlength="6"
                                    autocomplete="new-password"
                                    aria-label="New passcode">
 
@@ -1381,8 +1382,8 @@
                                    type="password"
                                    placeholder="Confirm new passcode"
                                    inputmode="numeric"
-                                   pattern="[0-9]{5}"
-                                   maxlength="5"
+                                   pattern="[0-9]{6}"
+                                   maxlength="6"
                                    autocomplete="new-password"
                                    aria-label="Confirm new passcode">
 
@@ -1481,12 +1482,12 @@
 
                         <input id="login-passcode"
                                type="password"
-                               placeholder="Enter your 5-digit passcode"
+                               placeholder="Enter your passcode"
                                inputmode="numeric"
-                               pattern="[0-9]{5}"
-                               maxlength="5"
+                               pattern="[0-9]{5,6}"
+                               maxlength="6"
                                autocomplete="current-password"
-                               aria-label="Enter your five-digit passcode">
+                               aria-label="Enter your passcode">
 
                         <button type="button"
                                 id="toggle-login-passcode"

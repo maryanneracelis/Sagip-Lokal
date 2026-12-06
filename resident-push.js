@@ -30,7 +30,9 @@ function pushPayload(event) {
     const title = message
         ? (tagalog ? "Bagong mensahe mula sa Dispatch" : "New message from Dispatch")
         : (tagalog ? "Na-update ang katayuan ng ulat" : "Report status updated");
-    const body = message
+    const body = event.status === "Submitted"
+        ? (tagalog ? "Natanggap ng Dispatch ang iyong ulat." : "Dispatch received your report.")
+        : message
         ? (tagalog ? "May bagong mensahe tungkol sa iyong reklamo." : "You have received a new message regarding your complaint.")
         : (tagalog ? "May bagong update sa katayuan ng iyong ulat." : "The status of your report has changed.");
     return {
@@ -53,39 +55,70 @@ function createPushWorker(pool, send) {
         if (running) return;
         running = true;
         try {
-            const { rows } = await pool.query(`
+            const { rows: jobs } = await pool.query(`
                 WITH pending AS (
-                    SELECT id FROM public.resident_push_events WHERE claimed_at IS NULL
-                    ORDER BY id LIMIT 20 FOR UPDATE SKIP LOCKED
-                ), claimed AS (
-                    UPDATE public.resident_push_events e SET claimed_at = now() FROM pending p WHERE e.id = p.id
-                    RETURNING e.*
+                    SELECT id FROM public.resident_push_events
+                    WHERE completed_at IS NULL AND available_at <= now()
+                      AND created_at > now() - interval '5 minutes'
+                      AND (claimed_at IS NULL OR claimed_at < now() - interval '2 minutes')
+                    ORDER BY id LIMIT 10 FOR UPDATE SKIP LOCKED
                 )
-                SELECT e.*, u.settings_language AS language, d.token, d.session_hash
-                FROM claimed e JOIN public.reports r ON r.id = e.report_id
-                JOIN public.users u ON u.id = r.resident_id AND u.account_status = 'active'
-                JOIN public.account_sessions s ON s.user_id = u.id AND s.expires_at > now()
-                JOIN public.resident_push_devices d ON d.session_hash = s.token_hash
-                WHERE e.created_at > now() - interval '5 minutes' AND r.deleted_at IS NULL
-                    AND (CASE WHEN e.kind = 'message' THEN u.notify_messages ELSE u.notify_report_status END)
+                UPDATE public.resident_push_events e SET claimed_at = now()
+                FROM pending p WHERE e.id = p.id RETURNING e.*, e.claimed_at::text AS lease
             `);
-            for (const event of rows) {
-                try {
-                    const current = await pool.query(`
-                        SELECT 1 FROM public.resident_push_devices d
-                        JOIN public.account_sessions s ON s.token_hash = d.session_hash AND s.expires_at > now()
-                        JOIN public.users u ON u.id = s.user_id AND u.account_status = 'active'
-                        JOIN public.reports r ON r.id = $3 AND r.resident_id = u.id AND r.deleted_at IS NULL
-                        WHERE d.token = $1 AND d.session_hash = $2
-                            AND CASE WHEN $4 = 'message' THEN u.notify_messages ELSE u.notify_report_status END
-                    `, [event.token, event.session_hash, event.report_id, event.kind]);
-                    if (!current.rowCount) continue;
-                    await send(pushPayload(event));
-                } catch (error) {
-                    if (["messaging/registration-token-not-registered", "messaging/invalid-registration-token"].includes(error.code)) {
-                        await pool.query("DELETE FROM public.resident_push_devices WHERE token = $1 AND session_hash = $2", [event.token, event.session_hash]);
-                    } else console.error("Resident push delivery failed.", error.code || "unknown");
+            for (const job of jobs) {
+                const { rows: devices } = await pool.query(`
+                    SELECT u.settings_language AS language, d.token, d.session_hash
+                    FROM public.reports r
+                    JOIN public.users u ON u.id = r.resident_id AND u.account_status = 'active'
+                    JOIN public.account_sessions s ON s.user_id = u.id AND s.expires_at > now()
+                    JOIN public.resident_push_devices d ON d.session_hash = s.token_hash
+                    WHERE r.id = $1 AND r.deleted_at IS NULL
+                      AND CASE WHEN $2 = 'message' THEN u.notify_messages
+                               ELSE r.followup = 'Notification' AND u.notify_report_status END
+                `, [job.report_id, job.kind]);
+                let retry = devices.length === 0;
+                for (const device of devices) {
+                    const deviceHash = createHash("sha256").update(device.token).digest("hex");
+                    if (job.sent_device_hashes.includes(deviceHash)) continue;
+                    try {
+                        const current = await pool.query(`
+                            SELECT 1 FROM public.resident_push_devices d
+                            JOIN public.account_sessions s ON s.token_hash = d.session_hash AND s.expires_at > now()
+                            JOIN public.users u ON u.id = s.user_id AND u.account_status = 'active'
+                            JOIN public.reports r ON r.id = $3 AND r.resident_id = u.id AND r.deleted_at IS NULL
+                            WHERE d.token = $1 AND d.session_hash = $2
+                              AND CASE WHEN $4 = 'message' THEN u.notify_messages
+                                       ELSE r.followup = 'Notification' AND u.notify_report_status END
+                        `, [device.token, device.session_hash, job.report_id, job.kind]);
+                        if (!current.rowCount) {
+                            retry = true;
+                            continue;
+                        }
+                        await send(pushPayload({ ...job, ...device }));
+                        await pool.query(`
+                            UPDATE public.resident_push_events
+                            SET sent_device_hashes = array_append(sent_device_hashes, $2)
+                            WHERE id = $1 AND claimed_at = $3
+                        `, [job.id, deviceHash, job.lease]);
+                    } catch (error) {
+                        if (["messaging/registration-token-not-registered", "messaging/invalid-registration-token"].includes(error.code)) {
+                            await pool.query("DELETE FROM public.resident_push_devices WHERE token = $1 AND session_hash = $2",
+                                [device.token, device.session_hash]);
+                        } else {
+                            retry = true;
+                            console.error("Resident push delivery failed.", {
+                                eventId: job.id, code: /^messaging\/[a-z-]+$/.test(error.code) ? error.code : "unknown"
+                            });
+                        }
+                    }
                 }
+                await pool.query(`
+                    UPDATE public.resident_push_events
+                    SET completed_at = CASE WHEN $2 THEN NULL ELSE now() END,
+                        available_at = now() + interval '20 seconds', claimed_at = NULL
+                    WHERE id = $1 AND claimed_at = $3
+                `, [job.id, retry, job.lease]);
             }
         } catch {
             console.error("Resident push queue unavailable.");

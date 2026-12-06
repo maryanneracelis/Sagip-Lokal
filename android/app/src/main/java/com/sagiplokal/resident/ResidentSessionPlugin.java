@@ -2,6 +2,7 @@ package com.sagiplokal.resident;
 
 import android.app.NotificationManager;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
@@ -107,6 +108,20 @@ public class ResidentSessionPlugin extends Plugin {
             hex.append(Character.forDigit(b & 0xf, 16));
         }
         return hex.toString();
+    }
+
+    @PluginMethod
+    public void takePushTarget(PluginCall call) {
+        getActivity().runOnUiThread(() -> {
+            Intent intent = ((MainActivity) getActivity()).takeLaunchPushIntent();
+            JSObject target = new JSObject();
+            if (intent != null && matchesPushSession(getContext(),
+                    intent.getStringExtra(ResidentMessagingService.SESSION_BINDING))) {
+                target.put("reportId", intent.getStringExtra("reportId"));
+                target.put("kind", intent.getStringExtra("kind"));
+            }
+            call.resolve(target);
+        });
     }
 
     @PluginMethod

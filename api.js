@@ -174,20 +174,25 @@
         const listen = (event, callback) => {
             void Promise.resolve().then(() => push.addListener(event, callback)).catch(() => {});
         };
-        listen("pushNotificationActionPerformed", ({ notification }) => {
-            const { reportId, kind } = notification.data || {};
+        function queuePushTarget({ reportId, kind } = {}) {
             if (!/^\d{1,19}$/.test(reportId) || !["message", "status"].includes(kind)) return;
             pendingPush = { reportId, kind };
             if (document.body?.dataset.requireAuth === "true") void openPushTarget();
             else sessionStorage.setItem("sagip_push_target", JSON.stringify(pendingPush));
-        });
+        }
+        listen("pushNotificationActionPerformed", ({ notification }) => queuePushTarget(notification.data));
+        if (nativeSession?.takePushTarget) {
+            void nativeSession.takePushTarget().then(queuePushTarget).catch(() => {});
+        }
+
         listen("registration", async ({ value }) => {
             try {
                 const session = await getSession();
                 if (!session) return;
                 const previousToken = localStorage.getItem("sagip_push_token");
                 const response = await request("/api/resident/push-device", {
-                    method: "PUT", body: JSON.stringify({ token: value, previousToken })
+                    method: "PUT", expectedSession: session, requireSession: true,
+                    body: JSON.stringify({ token: value, previousToken })
                 });
                 if (response.ok && session === await getSession()) {
                     localStorage.setItem("sagip_push_token", value);
@@ -303,11 +308,12 @@
             : send();
     }
 
-    async function sendRequest(path, { signal, timeoutMs = 45000, ...options }) {
+    async function sendRequest(path, { signal, expectedSession, timeoutMs = 45000, ...options }) {
         if (navigator.onLine === false) throw new ConnectionError("You’re offline. Reconnect and try again.");
         const headers = new Headers(options.headers || {});
         const token = await getSession();
 
+        if (expectedSession && token !== expectedSession) throw new ConnectionError("The session has changed.");
         if (token) headers.set("Authorization", `Bearer ${token}`);
 
         if (

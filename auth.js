@@ -167,7 +167,7 @@ if (!directViews.includes(requestedView)) {
     if (!input) return;
 
     input.addEventListener("input", function () {
-      onlyDigits(input, 5);
+      onlyDigits(input, 6);
       setMessage(messageId, "");
     });
   }
@@ -559,10 +559,10 @@ if (!directViews.includes(requestedView)) {
     createPasscodeNext.addEventListener("click", function () {
       const passcode = createPasscodeInput.value;
 
-      if (!/^\d{5}$/.test(passcode)) {
+      if (!/^[0-9]{6}$/.test(passcode)) {
         setMessage(
           "create-passcode-message",
-          "Please enter exactly five digits."
+          "Please enter exactly six digits."
         );
         createPasscodeInput.focus();
         return;
@@ -600,10 +600,10 @@ if (!directViews.includes(requestedView)) {
 
       const confirmPasscode = confirmPasscodeInput.value;
 
-      if (!/^\d{5}$/.test(confirmPasscode)) {
+      if (!/^[0-9]{6}$/.test(confirmPasscode)) {
         setMessage(
           "confirm-passcode-message",
-          "Please enter exactly five digits."
+          "Please enter exactly six digits."
         );
         confirmPasscodeInput.focus();
         return;
@@ -687,6 +687,8 @@ if (!directViews.includes(requestedView)) {
 
   if (mobileInput && mobileMessage) {
     mobileInput.addEventListener("input", function () {
+      const normalized = window.normalizeRegistrationMobile(mobileInput.value);
+      mobileInput.value = normalized || mobileInput.value.replace(/[^0-9]/g, "").slice(0, 11);
       mobileMessage.textContent = "";
     });
   }
@@ -775,7 +777,7 @@ if (!directViews.includes(requestedView)) {
         mobileMessage.textContent =
           error instanceof window.SagipApi.ConnectionError
                     ? error.message
-                    : "SAGIP LOKAL could not log you in. Please try again.";
+                    : "Could not request a verification code. Please try again.";
       } finally {
         mobileNext.disabled = false;
       }
@@ -1117,7 +1119,7 @@ if (!directViews.includes(requestedView)) {
 
   if (loginPasscodeInput) {
     loginPasscodeInput.addEventListener("input", function () {
-      onlyDigits(loginPasscodeInput, 5);
+      onlyDigits(loginPasscodeInput, 6);
       setMessage("login-message", "");
     });
   }
@@ -1144,13 +1146,13 @@ if (loginSubmitButton) {
 
         // Invalid mobile number
         if (!/^09\d{9}$/.test(mobileNumber)) {
-            showAppAlert("Please enter a valid 11-digit mobile number and a 5-digit passcode.");
+            showAppAlert("Please enter a valid 11-digit mobile number and your passcode.");
             return;
         }
 
         // Invalid passcode
-        if (!/^\d{5}$/.test(passcode)) {
-            showAppAlert("Please enter your five-digit passcode.");
+        if (!/^[0-9]{5,6}$/.test(passcode)) {
+            showAppAlert("Please enter your passcode.");
             return;
         }
 
@@ -2042,7 +2044,7 @@ togglePassword(
 
 
 // =========================================
-// RESTRICT NEW PASSCODE INPUTS TO 5 DIGITS
+// RESTRICT NEW PASSCODE INPUTS TO 6 DIGITS
 // =========================================
 
 connectPasscodeInput(
@@ -2087,11 +2089,11 @@ if (submitResetPasscodeButton) {
             }
 
 
-            // Check if the new passcode contains 5 digits
-            if (!/^\d{5}$/.test(newPasscode)) {
+            // Check if the new passcode contains 6 digits
+            if (!/^[0-9]{6}$/.test(newPasscode)) {
 
                 showAppAlert(
-                    "Your new passcode must contain 5 digits."
+                    "Your new passcode must contain 6 digits."
                 );
 
                 return;

@@ -1,6 +1,9 @@
 const normalizeMobile = require("./registration-mobile");
 
 const filipinoStatus = {
+    Received: "Natanggap",
+    "Under Review": "Sinusuri",
+    Pending: "Nakabinbin",
     Submitted: "Naisumite",
     Reviewed: "Nasuri",
     Dispatched: "Naipadala",
@@ -13,25 +16,48 @@ const filipinoStatus = {
 
 function reportNotice(event) {
     const filipino = event.language === "tl";
-    const status = filipino ? filipinoStatus[event.status] : event.status;
+    const status = filipino ? filipinoStatus[event.status] || event.status : event.status;
     const label = filipino ? "Katayuan" : "Status";
     const subject = `SAGIP LOKAL — ${event.reference}`;
     const detail = event.status === "Submitted"
         ? (filipino ? "Naisumite ang iyong ulat at naghihintay ng pagsusuri." : "Your report was submitted and is awaiting review.")
         : (filipino ? "Buksan ang app para sa mga detalye." : "Open the app for details.");
-    return { subject, text: `${subject}. ${label}: ${status}. ${detail}` };
+    const category = event.categoryOther || event.category || (filipino ? "Ulat" : "Report");
+    const summary = `${category} (${event.reference})`;
+    return {
+        subject,
+        text: `SAGIP LOKAL: ${summary}. ${label}: ${status}. ${detail}`,
+        emailText: filipino
+            ? `Kumusta,
+
+${summary}
+${label}: ${status}
+
+${detail}
+
+Barangay Yakal Dispatch`
+            : `Dear Resident,
+
+Report Category: ${category}
+Reference Number: ${event.reference}
+Status: ${status}
+
+${detail}
+
+Barangay Yakal Dispatch`
+    };
 }
 
 async function deliverReportFollowup(event, { sendSms, sendEmail }) {
     if (event.accountStatus !== "active" || event.notifyReportStatus === false) return "skipped";
-    const { subject, text } = reportNotice(event);
+    const { subject, text, emailText } = reportNotice(event);
     if (event.followup === "SMS") {
         const mobile = event.mobileVerified && normalizeMobile(event.mobile);
-        if (!mobile || !event.notifySms) return "skipped";
+        if (!mobile) return "skipped";
         await sendSms(mobile, text);
     } else if (event.followup === "Email") {
         if (!event.emailVerified || !event.email) return "skipped";
-        await sendEmail({ to: event.email, subject, text, html: undefined });
+        await sendEmail({ to: event.email, subject, text: emailText });
     } else {
         return "skipped";
     }
@@ -59,9 +85,9 @@ function startReportFollowupWorker(pool, delivery) {
                     FROM job WHERE e.id = job.id
                     RETURNING e.*
                 )
-                SELECT e.*, r.reference, u.account_status AS "accountStatus",
+                SELECT e.*, r.reference, r.category, r.category_other AS "categoryOther", u.account_status AS "accountStatus",
                        u.settings_language AS language, u.notify_report_status AS "notifyReportStatus",
-                       u.notify_sms AS "notifySms", u.mobile_number AS mobile,
+                       u.mobile_number AS mobile,
                        u.is_mobile_verified AS "mobileVerified", u.recovery_email AS email,
                        u.is_recovery_email_verified AS "emailVerified"
                 FROM claimed e JOIN public.reports r ON r.id = e.report_id
@@ -73,12 +99,13 @@ function startReportFollowupWorker(pool, delivery) {
                     state = await deliverReportFollowup(event, delivery);
                 } catch (error) {
                     const status = error.response?.status;
-                    if (status === 429 && event.attempts < 3) state = "pending";
+                    if ((status === 429 || error.retryable) && event.attempts < 3) state = "pending";
                     else if ([400, 401, 403, 422, 429].includes(status)) state = "failed";
                     else state = "uncertain";
+                    console.error("Report follow-up delivery failed.", { eventId: event.id, state, status: Number.isInteger(status) ? status : undefined });
                 }
                 await pool.query(`
-                    UPDATE public.report_followup_events SET state = $2, available_at = now() + interval '1 minute'
+                    UPDATE public.report_followup_events SET state = $2, available_at = now() + interval '1 minute' * attempts
                     WHERE id = $1 AND state = 'sending'
                 `, [event.id, state]);
             }

@@ -267,7 +267,7 @@
 
         "Create Your Passcode": "Gumawa ng Passcode",
 
-        "Enter a 5-digit passcode to secure your account.": "Ilagay ang 5-digit na passcode upang protektahan ang account.",
+        "Enter a 6-digit passcode to secure your account.": "Ilagay ang 6-digit na passcode upang protektahan ang account.",
 
         "Confirm Your Passcode": "Kumpirmahin ang Passcode",
 
@@ -327,14 +327,14 @@
 
         "Create Your New Passcode": "Gumawa ng Bagong Passcode",
 
-        "Enter a new 5-digit passcode to secure your account.": "Ilagay ang bagong 5-digit na passcode upang protektahan ang account.",
+        "Enter a new 6-digit passcode to secure your account.": "Ilagay ang bagong 6-digit na passcode upang protektahan ang account.",
 
         "Enter new passcode": "Ilagay ang bagong passcode",
         "Confirm new passcode": "Kumpirmahin ang bagong passcode",
         "Reset Passcode": "I-reset ang Passcode",
 
         "Enter your mobile number": "Ilagay ang numero ng mobile",
-        "Enter your 5-digit passcode": "Ilagay ang 5-digit na passcode",
+        "Enter your passcode": "Ilagay ang passcode",
 
         "Sign-In": "Mag-sign in",
         "Log in": "Mag-log in",
@@ -362,11 +362,11 @@
 
         "Authentication required.": "Kailangan mag-log in.",
 
-        "Enter your current 5-digit passcode.": "Ilagay ang kasalukuyang 5-digit na passcode.",
+        "Enter your current passcode.": "Ilagay ang kasalukuyang passcode.",
 
         "Your current passcode is incorrect.": "Mali ang kasalukuyang passcode.",
 
-        "Enter a new 5-digit passcode.": "Ilagay ang bagong 5-digit na passcode.",
+        "Enter a new 6-digit passcode.": "Ilagay ang bagong 6-digit na passcode.",
 
         "Passcodes do not match.": "Hindi magkatugma ang mga passcode.",
 
@@ -629,10 +629,10 @@
 
         "Add Your Recovery Email": "Idagdag ang Iyong Recovery Email",
         "Barangay": "Barangay",
-        "Confirm your five-digit passcode": "Kumpirmahin ang limang digit na passcode",
-        "Create a five-digit passcode": "Gumawa ng limang digit na passcode",
+        "Confirm your six-digit passcode": "Kumpirmahin ang anim na digit na passcode",
+        "Create a six-digit passcode": "Gumawa ng anim na digit na passcode",
         "Enter an active email address to help recover your account if you forget your passcode.": "Ilagay ang aktibong email address para mabawi ang account kung makalimutan mo ang passcode.",
-        "Enter your five-digit passcode": "Ilagay ang limang digit na passcode",
+        "Enter your passcode": "Ilagay ang iyong passcode",
         "Mobile number": "Numero ng mobile",
         "New passcode": "Bagong passcode",
         "Open calendar": "Buksan ang kalendaryo",
@@ -654,7 +654,7 @@
         "Invalid mobile number or passcode.": "Hindi wastong numero ng mobile o passcode.",
         "Invalid verification code. Please try again.": "Hindi wastong verification code. Subukan muli.",
         "Please complete all registration steps first.": "Kumpletuhin muna ang lahat ng hakbang ng rehistrasyon.",
-        "Please enter a valid 11-digit mobile number and a 5-digit passcode.": "Ilagay ang wastong 11-digit na numero ng mobile at 5-digit na passcode.",
+        "Please enter a valid 11-digit mobile number and your passcode.": "Ilagay ang wastong 11-digit na numero ng mobile at ang iyong passcode.",
         "Please enter a valid 11-digit mobile number.": "Ilagay ang wastong 11-digit na numero ng mobile.",
         "Please enter a valid birthdate.": "Ilagay ang wastong petsa ng kapanganakan.",
         "Age Requirement": "Kinakailangang Edad",
@@ -673,12 +673,12 @@
         "Please enter a valid email address.": "Ilagay ang wastong email address.",
         "Please enter a valid location.": "Ilagay ang wastong lokasyon.",
         "Please enter and confirm your new passcode.": "Ilagay at kumpirmahin ang bagong passcode.",
-        "Please enter exactly five digits.": "Maglagay ng eksaktong limang digit.",
+        "Please enter exactly six digits.": "Maglagay ng eksaktong anim na digit.",
         "Please enter the 5-digit verification code.": "Ilagay ang 5-digit na verification code.",
         "Please enter the 6-digit verification code.": "Ilagay ang 6-digit na verification code.",
         "Please enter your birthdate.": "Ilagay ang petsa ng kapanganakan.",
         "Please enter your first and last name.": "Ilagay ang iyong pangalan at apelyido.",
-        "Please enter your five-digit passcode.": "Ilagay ang limang digit na passcode.",
+        "Please enter your passcode.": "Ilagay ang iyong passcode.",
         "Please request a new verification code.": "Humiling ng bagong verification code.",
         "Please verify your identity before resetting your passcode.": "I-verify muna ang pagkakakilanlan bago i-reset ang passcode.",
         "Requesting a new verification code...": "Humihiling ng bagong verification code...",
@@ -703,7 +703,11 @@
         "Verifying your email...": "Bine-verify ang email mo...",
         "We will send a verification code to your registered email address.": "Magpapadala kami ng verification code sa nakarehistro mong email address.",
         "Your email setup session has expired. Please sign in again.": "Nag-expire ang session sa pag-set up ng email. Mag-sign in muli.",
-        "Your new passcode must contain 5 digits.": "Dapat may 5 digit ang bago mong passcode.",
+        "Your new passcode must contain 6 digits.": "Dapat may 6 na digit ang bago mong passcode.",
+        "Passcode must be exactly 6 digits.": "Dapat eksaktong 6 na digit ang passcode.",
+        "Enter an 11-digit mobile number beginning with 09.": "Maglagay ng 11-digit na numero ng mobile na nagsisimula sa 09.",
+        "Enter a numeric Block Number and Lot Number.": "Gumamit ng mga digit sa Block Number at Lot Number.",
+        "Select Notification, SMS, or Email for report follow-up.": "Pumili ng Notification, SMS, o Email para sa mga update sa ulat.",
         "Your passcode has been successfully updated. You may now sign in using your new passcode.": "Matagumpay na na-update ang passcode mo. Maaari ka nang mag-sign in gamit ang bago mong passcode.",
         "Your passcodes do not match.": "Hindi magkatugma ang mga passcode mo.",
         "Your registration information is incomplete. Please go back and try again.": "Hindi kumpleto ang impormasyon ng rehistrasyon mo. Bumalik at subukan muli.",
@@ -717,7 +721,7 @@
         "Could not request a verification code. Please try again.": "Hindi makahiling ng verification code. Subukan muli.",
         "Enter a message or attach a file. Messages must be 2,000 characters or fewer.": "Maglagay ng mensahe o maglakip ng file. Hanggang 2,000 character ang bawat mensahe.",
         "Enter a valid mobile number and 5-digit verification code.": "Ilagay ang wastong numero ng mobile at 5-digit na verification code.",
-        "Enter a valid mobile number and five-digit passcode.": "Ilagay ang wastong numero ng mobile at limang digit na passcode.",
+        "Enter a valid mobile number and passcode.": "Ilagay ang wastong numero ng mobile at passcode.",
         "If an eligible account exists, you can continue with verification.": "Kung may kwalipikadong account, maaari kang magpatuloy sa pag-verify.",
         "Invalid JSON format. Please check your request body.": "Hindi wastong JSON format. Suriin ang nilalaman ng kahilingan.",
         "Invalid attachment request.": "Hindi wastong kahilingan para sa kalakip.",
@@ -776,7 +780,7 @@
         "If your account details match, a verification code will be sent.": "Kung tugma ang impormasyon ng account mo, magpapadala ng verification code.",
         "Incorrect verification code. Please try again.": "Mali ang verification code. Subukan muli.",
         "Invalid or expired verification code. Please request a new one.": "Hindi wasto o nag-expire na ang verification code. Humiling ng panibago.",
-        "Please enter a valid 5-digit passcode.": "Ilagay ang wastong 5-digit na passcode.",
+        "Please enter a valid 6-digit passcode.": "Ilagay ang wastong 6-digit na passcode.",
         "Please enter a valid 6-digit verification code.": "Ilagay ang wastong 6-digit na verification code.",
         "Please enter a valid mobile number.": "Ilagay ang wastong numero ng mobile.",
         "Please select a valid verification method.": "Pumili ng wastong paraan ng pag-verify.",

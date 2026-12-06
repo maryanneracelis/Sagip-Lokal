@@ -2,6 +2,8 @@ package com.sagiplokal.resident;
 
 import android.Manifest;
 import android.app.NotificationManager;
+import android.app.NotificationChannel;
+import android.content.SharedPreferences;
 import android.app.PendingIntent;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -54,7 +56,22 @@ public class ResidentMessagingService extends MessagingService {
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(true)
                 .setContentIntent(tap);
-            getSystemService(NotificationManager.class).notify("sagip-" + eventId, 0, notification.build());
+            NotificationManager manager = getSystemService(NotificationManager.class);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.getNotificationChannel(CHANNEL) == null) {
+                manager.createNotificationChannel(new NotificationChannel(
+                    CHANNEL, getString(R.string.resident_updates_channel), NotificationManager.IMPORTANCE_HIGH));
+            }
+            SharedPreferences delivered = getSharedPreferences("resident-push-delivered", MODE_PRIVATE);
+            if (delivered.contains(eventId)) return;
+            manager.notify("sagip-" + eventId, 0, notification.build());
+            long now = System.currentTimeMillis();
+            SharedPreferences.Editor history = delivered.edit().putLong(eventId, now);
+            for (Map.Entry<String, ?> entry : delivered.getAll().entrySet()) {
+                if (entry.getValue() instanceof Long && now - (Long) entry.getValue() > 86400000L) {
+                    history.remove(entry.getKey());
+                }
+            }
+            history.apply();
         }
     }
 }

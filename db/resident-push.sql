@@ -14,6 +14,23 @@ CREATE TABLE IF NOT EXISTS public.resident_push_events (
     created_at timestamptz NOT NULL DEFAULT now(),
     claimed_at timestamptz
 );
+-- Keep historical claims closed and track acknowledgments for new events.
+ALTER TABLE public.resident_push_events
+    ADD COLUMN IF NOT EXISTS available_at timestamptz,
+    ADD COLUMN IF NOT EXISTS completed_at timestamptz,
+    ADD COLUMN IF NOT EXISTS sent_device_hashes text[] NOT NULL DEFAULT '{}';
+
+UPDATE public.resident_push_events SET completed_at = claimed_at
+WHERE claimed_at IS NOT NULL AND completed_at IS NULL
+  AND available_at IS NULL;
+
+UPDATE public.resident_push_events SET available_at = now() WHERE available_at IS NULL;
+ALTER TABLE public.resident_push_events ALTER COLUMN available_at SET DEFAULT now(),
+    ALTER COLUMN available_at SET NOT NULL;
+
+CREATE INDEX IF NOT EXISTS resident_push_ready_idx ON public.resident_push_events(available_at, id)
+    WHERE completed_at IS NULL;
+
 CREATE INDEX IF NOT EXISTS resident_push_unclaimed_idx ON public.resident_push_events(id) WHERE claimed_at IS NULL;
 
 CREATE OR REPLACE FUNCTION public.enqueue_resident_push()
@@ -27,8 +44,7 @@ BEGIN
         IF TG_OP = 'UPDATE' THEN
             IF NEW.status IS NOT DISTINCT FROM OLD.status THEN RETURN NEW; END IF;
         END IF;
-        IF NEW.resident_id IS NOT NULL AND NEW.status IN ('Submitted', 'Reviewed', 'Dispatched', 'On-Site',
-             'Resolved', 'Escalated', 'Out of Scope', 'Closed') THEN
+        IF NEW.resident_id IS NOT NULL AND NEW.followup = 'Notification' AND NEW.status IS NOT NULL THEN
             INSERT INTO public.resident_push_events (report_id, kind, status) VALUES (NEW.id, 'status', NEW.status);
         END IF;
     END IF;

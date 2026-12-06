@@ -22,7 +22,7 @@ test("resident registration and conversation on mobile and desktop browser", {
         history: [{ status: "Submitted", timestamp: "2026-12-01T01:00:00Z", notes: "Fixture status note." }]
     };
     const secondReport = { ...report, id: "43", dispatcherName: "Second dispatcher" };
-    const messages = [{ id: "102", message: report.lastMessage, senderRole: "dispatch",
+    const messages = [{ id: "102", message: "  Status update: Reviewed\nDetails on line two.  ", senderRole: "dispatch",
         dispatcherName: report.dispatcherName, timestamp: report.lastMessageAt }];
     let sends = 0;
     let pictureWrites = 0;
@@ -122,6 +122,38 @@ test("resident registration and conversation on mobile and desktop browser", {
         assert.equal(await page.locator("#resident-lot-number").getAttribute("inputmode"), "numeric");
 
         await page.evaluate(() => sessionStorage.setItem("sagip_session_token", "browser-fixture"));
+        await page.goto(origin + "/create-complaint.html");
+        await page.waitForFunction(() => document.querySelector("#contact").value === "09123456789");
+        const contact = page.locator("#contact");
+        await contact.fill("09abcdefgh9");
+        assert.equal(await contact.inputValue(), "099");
+        await contact.fill("08123456789");
+        assert.equal(await contact.evaluate(input => input.checkValidity()), false);
+        await contact.fill("09987654321");
+        assert.equal(await contact.evaluate(input => input.checkValidity()), true);
+        const [block, lot] = await Promise.all(["#block-number", "#lot-number"].map(selector =>
+            page.locator(selector).boundingBox()
+        ));
+        assert.equal(block.y, lot.y);
+        assert.equal(block.height, lot.height);
+        assert.ok(Math.abs(block.width - lot.width) < 1 && block.x + block.width < lot.x);
+        await page.locator("#block-number").fill("003");
+        await page.locator("#lot-number").fill("04");
+        await page.locator("#description").fill("Synthetic report");
+        await page.evaluate(() => {
+            for (const [id, value] of [["category", "Noise Complaint"], ["followup", "Notification"]]) {
+                const select = document.getElementById(id);
+                select.value = value;
+                select.dispatchEvent(new Event("change", { bubbles: true }));
+            }
+        });
+        await page.locator("#next-complaint").click();
+        await page.waitForURL("**/confirmation.html");
+        assert.equal(await page.locator("#review-address").textContent(), "Block 003 Lot 04");
+        assert.equal(await page.evaluate(() =>
+            JSON.parse(sessionStorage.getItem("sagip_current_complaint")).followup
+        ), "Notification");
+
         await page.goto(origin + "/index.html");
         await page.locator("a.report-item").first().waitFor();
         if (viewport.width === 390) {
@@ -185,6 +217,9 @@ test("resident registration and conversation on mobile and desktop browser", {
         await page.locator("a.report-item").click();
         const chat = viewport.width >= 1024 ? page.frameLocator("#desktop-conversation-frame") : page;
         await chat.locator('[data-message-id="102"]').waitFor();
+        const incoming = chat.locator('[data-message-id="102"] .chat-bubble p');
+        assert.equal(await incoming.textContent(), "Status update: Reviewed\nDetails on line two.");
+        assert.equal(await incoming.locator("strong").textContent(), "Status update");
         if (process.env.SAGIP_SCREENSHOT_DIR && viewport.width >= 1024) {
             await page.screenshot({ path: path.join(process.env.SAGIP_SCREENSHOT_DIR, "desktop-conversation.png") });
         }
@@ -220,7 +255,7 @@ test("resident registration and conversation on mobile and desktop browser", {
         await chat.locator(".remove-selected-attachment").click();
         assert.equal(await chat.locator("#message-input").inputValue(), "Preserved draft");
         await chat.locator("#open-report-media-info").click();
-        await chat.locator("#media-search-input").fill("INCOMING");
+        await chat.locator("#media-search-input").fill("REVIEWED");
         await chat.locator(".conversation-search-result mark").waitFor();
         await chat.locator(".conversation-search-result").click();
         await chat.locator('[data-message-id="102"].search-message-highlight').waitFor();
@@ -312,6 +347,9 @@ test("resident registration and conversation on mobile and desktop browser", {
             await chat.locator("#conversation-reference").getByText("Second dispatcher").waitFor();
             await page.goBack();
             await chat.locator('[data-message-id="102"]').waitFor();
+        const incoming = chat.locator('[data-message-id="102"] .chat-bubble p');
+        assert.equal(await incoming.textContent(), "Status update: Reviewed\nDetails on line two.");
+        assert.equal(await incoming.locator("strong").textContent(), "Status update");
             assert.equal(await chat.locator("#message-input").inputValue(), "Draft for the first conversation");
             assert.equal(await page.locator('a[data-conversation="42"]').getAttribute("aria-current"), "true");
             await page.goForward();

@@ -109,7 +109,7 @@ test("registration preserves both proofs until matching passcodes and recovers f
         }
         if (endpoint === "/api/auth/verify-otp") {
             assert.deepEqual(body, {
-                mobileNumber, registrationProof: mobileProof, passcode: "56789",
+                mobileNumber, registrationProof: mobileProof, passcode: "056789",
                 emailEnrollmentToken: verifiedEmailToken, termsVersion, language: "en"
             });
             completionRequests++;
@@ -161,11 +161,12 @@ test("registration preserves both proofs until matching passcodes and recovers f
                 placement: block.right < lot.left && block.top === lot.top,
                 labels: homeLabel.bottom < blockLabel.top && blockLabel.bottom < block.top && lotLabel.bottom < lot.top,
                 style: inputStyle("#resident-block-number"),
-                reference: inputStyle("#first-name")
+                reference: inputStyle("#resident-lot-number")
             };
         });
         assert.deepEqual([layout.size, layout.placement, layout.labels], [true, true, true], `Field size, placement, and labels at ${viewport.width}px`);
         assert.deepEqual(layout.style, layout.reference);
+        assert.equal(layout.style.fontSize, "15px");
     }
     await page.setViewportSize({ width: 390, height: 844 });
     await fill("#resident-block-number", "invalid");
@@ -233,19 +234,19 @@ test("registration preserves both proofs until matching passcodes and recovers f
     assert.equal(completionRequests, 0);
 
     const confirmPasscode = async () => {
-        await fill("#create-passcode-input", "56789");
+        await fill("#create-passcode-input", "056789");
         await click("#create-passcode-next");
-        await fill("#confirm-passcode-input", "56789");
+        await fill("#confirm-passcode-input", "056789");
     };
     await confirmPasscode();
-    await fill("#confirm-passcode-input", "56780");
+    await fill("#confirm-passcode-input", "056780");
     await click("#confirm-passcode-next");
     assert.match(await page.locator("#confirm-passcode-message").innerText(), /do not match/);
     assert.equal(completionRequests, 0);
-    await fill("#confirm-passcode-input", "56789");
+    await fill("#confirm-passcode-input", "056789");
     await back("confirm-passcode");
     await click("#create-passcode-next");
-    assert.equal(await page.locator("#confirm-passcode-input").inputValue(), "56789");
+    assert.equal(await page.locator("#confirm-passcode-input").inputValue(), "056789");
     await click("#confirm-passcode-next");
     await sendEmail();
     await verifyEmail();
@@ -299,13 +300,13 @@ test("forgot passcode, email recovery, login and existing-account enrollment", b
     await click("#send-recovery-otp");
     await enterCode(page, "#recovery-otp-page .recovery-otp-digit", "123456");
     await click("#verify-recovery-otp");
-    await fill("#reset-new-passcode", "56789");
-    await fill("#reset-confirm-passcode", "56789");
+    await fill("#reset-new-passcode", "056789");
+    await fill("#reset-confirm-passcode", "056789");
     await click("#submit-reset-passcode");
     await dismissAlert(page, /Passcode Updated/);
 
     await fill("#login-mobile-number", mobileNumber);
-    await fill("#login-passcode", "56789");
+    await fill("#login-passcode", "056789");
     await click("#login-submit");
     await fill("#register-email-address", email);
     assert.equal(await page.locator("#register-email-back").isVisible(), false);
@@ -318,8 +319,8 @@ test("forgot passcode, email recovery, login and existing-account enrollment", b
     assert.deepEqual(requests.slice(0, 6), [
         ["/api/auth/recovery/send-otp", { method: "email", destination: email }],
         ["/api/auth/recovery/verify-otp", { challengeId: "recovery-challenge", otp: "123456" }],
-        ["/api/auth/recovery/reset-passcode", { resetToken: "recovery-reset", newPasscode: "56789" }],
-        ["/api/auth/login", { mobileNumber, passcode: "56789" }],
+        ["/api/auth/recovery/reset-passcode", { resetToken: "recovery-reset", newPasscode: "056789" }],
+        ["/api/auth/login", { mobileNumber, passcode: "056789" }],
         ["/api/auth/email/send-otp", { email, enrollmentToken, registration: false }],
         ["/api/auth/email/verify-otp", { enrollmentToken, otp: "123456" }]
     ]);

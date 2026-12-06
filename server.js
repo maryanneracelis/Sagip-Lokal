@@ -218,7 +218,14 @@ async function sendUniSms(mobileNumber, content, senderId = process.env.UNISMS_S
         auth: { username: process.env.UNISMS_API_KEY, password: "" },
         timeout: 10000
     });
-    return response.data;
+    const message = response.data?.message;
+    if (response.status !== 201 || !message?.reference_id ||
+        !["pending", "retrying", "sent"].includes(message.status)) {
+        const error = new Error("UniSMS did not confirm acceptance.");
+        error.code = "UNISMS_ACCEPTANCE_UNCONFIRMED";
+        throw error;
+    }
+    return message.reference_id;
 }
 
 const smsDelivery = createSmsDelivery({
@@ -1245,8 +1252,7 @@ app.post(
                 console.error(
 
                     "SMS delivery failed:",
-
-                    smsError.message
+                    { status: smsError.response?.status, code: smsError.code }
 
                 );
 
@@ -1277,8 +1283,7 @@ app.post(
             console.error(
 
                 "Send OTP error:",
-
-                error.message
+                error.code || "unknown"
 
             );
 
@@ -1360,7 +1365,7 @@ app.post(
         // =========================================
 
         if (
-            !confirmation && (typeof passcode !== "string" || !/^\d{5}$/.test(passcode))
+            !confirmation && (typeof passcode !== "string" || !/^[0-9]{6}$/.test(passcode))
         ) {
 
             return res.status(400).json({
@@ -1368,7 +1373,7 @@ app.post(
                 success: false,
 
                 message:
-                    "Passcode must be exactly 5 digits."
+                    "Passcode must be exactly 6 digits."
 
             });
 
@@ -1889,14 +1894,14 @@ app.post(
             !/^09\d{9}$/.test(mobileNumber) ||
 
             typeof passcode !== "string" ||
-            !/^\d{5}$/.test(passcode)
+            !/^[0-9]{5,6}$/.test(passcode)
         ) {
 
             return res.status(400).json({
                 success: false,
 
                 message:
-                    "Enter a valid mobile number and five-digit passcode."
+                    "Enter a valid mobile number and passcode."
             });
 
         }
@@ -2161,7 +2166,8 @@ app.post(
             category,
             categoryOther,
             description,
-            address,
+            blockNumber,
+            lotNumber,
             barangay,
             requestId
         } = req.body;
@@ -2235,20 +2241,24 @@ app.post(
 
 
         // =========================================
-        // VALIDATE STREET ADDRESS
+        // VALIDATE REPORT CONTACT AND HOME ADDRESS
         // =========================================
 
-        if (
-            typeof address !== "string" ||
-            !address.trim()
-        ) {
-
+        if (!normalizeRegistrationMobile.isLocal(contact)) {
             return res.status(400).json({
                 success: false,
-                message: "Please enter your street address."
+                message: "Enter an 11-digit mobile number beginning with 09."
             });
-
         }
+
+        const isAddressNumber = value => typeof value === "string" && /^[0-9]{1,12}$/.test(value);
+        if (!isAddressNumber(blockNumber) || !isAddressNumber(lotNumber)) {
+            return res.status(400).json({
+                success: false,
+                message: "Enter a numeric Block Number and Lot Number."
+            });
+        }
+        const address = `Block ${blockNumber} Lot ${lotNumber}`;
 
 
         // =========================================
@@ -2427,9 +2437,9 @@ app.post(
             // =========================================
 
             const followupMethod = typeof followup === "string" ? followup.trim() : "";
-            if (!["SMS", "Email"].includes(followupMethod)) {
+            if (!["SMS", "Email", "Notification"].includes(followupMethod)) {
                 await client.query("ROLLBACK");
-                return res.status(400).json({ success: false, message: "Select SMS or Email for report follow-up." });
+                return res.status(400).json({ success: false, message: "Select Notification, SMS, or Email for report follow-up." });
             }
             if (followupMethod === "Email") {
                 const { rows } = await client.query(
@@ -2466,6 +2476,8 @@ app.post(
                         description,
                         address,
                         barangay,
+                        block_number,
+                        lot_number,
                         status
                     )
 
@@ -2482,6 +2494,8 @@ app.post(
                     $8,
                     $9,
                     $10,
+                    $11,
+                    $12,
                     'Submitted'
 
                  )
@@ -2501,7 +2515,7 @@ app.post(
 
                     `${req.auth.firstName} ${req.auth.lastName}`.trim(),
 
-                    req.auth.mobileNumber,
+                    contact,
 
                     followupMethod,
 
@@ -2511,9 +2525,13 @@ app.post(
 
                     description.trim(),
 
-                    address.trim(),
+                    address,
 
-                    LOCATION_SETTINGS.barangay
+                    LOCATION_SETTINGS.barangay,
+
+                    blockNumber,
+
+                    lotNumber
 
                 ]
 
@@ -2720,6 +2738,8 @@ app.get("/api/reports", requireAuth, async (req, res) => {
                 r.category_other AS "categoryOther",
                 r.description,
                 r.address,
+                r.block_number AS "blockNumber",
+                r.lot_number AS "lotNumber",
                 r.barangay,
                 r.status,
                 r.created_at AS timestamp,
@@ -2913,6 +2933,8 @@ app.get("/api/reports/:id", requireAuth, async (req, res) => {
                 r.category_other AS "categoryOther",
                 r.description,
                 r.address,
+                r.block_number AS "blockNumber",
+                r.lot_number AS "lotNumber",
                 r.barangay,
                 r.status,
                 r.created_at AS timestamp,

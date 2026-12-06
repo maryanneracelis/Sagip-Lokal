@@ -286,7 +286,7 @@
 
         // RENDER CONVERSATION
         function messageText(item) {
-            const text = item.message || "";
+            const text = (item.message || "").trim();
 
             const attachmentPlaceholder =
                 item.attachmentId &&
@@ -403,9 +403,7 @@ return `
             ${hasText ? `
                 <div class="chat-bubble ${senderClass} chat-message-content">
 
-                    <p data-no-translate>
-                        ${messageContent}
-                    </p>
+                    <p data-no-translate>${messageContent}</p>
 
                 </div>
             ` : ""}
@@ -420,11 +418,7 @@ return `
 
             <div class="chat-bubble ${senderClass} chat-message-content${attachmentOnly ? " attachment-only-bubble" : ""}">
 
-                ${text ? `
-                    <p data-no-translate>
-                        ${messageContent}
-                    </p>
-                ` : ""}
+                ${text ? `<p data-no-translate>${messageContent}</p>` : ""}
 
                 ${attachmentMarkup}
 

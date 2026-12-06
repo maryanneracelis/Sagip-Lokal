@@ -149,7 +149,7 @@
 
                     <div class="confirm-field">
 
-                        <h3>Street Address</h3>
+                        <h3>Home Address</h3>
 
                         <p id="review-address"></p>
 
@@ -412,8 +412,8 @@
                 typeof data.description === "string" &&
                 data.description.trim() &&
 
-                typeof data.address === "string" &&
-                data.address.trim()
+                /^[0-9]{1,12}$/.test(data.blockNumber ?? "") &&
+                /^[0-9]{1,12}$/.test(data.lotNumber ?? "")
 
             );
 
@@ -449,7 +449,7 @@
 
             document.getElementById(
                 "review-followup"
-            ).textContent = "SMS";
+            ).textContent = complaint.followup || "SMS";
 
 
             // =========================================
@@ -782,7 +782,7 @@
 
                         formData.append(
                             "followup",
-                            "SMS"
+                            complaint.followup
                         );
 
 
@@ -812,10 +812,8 @@
                         );
 
 
-                        formData.append(
-                            "address",
-                            complaint.address.trim()
-                        );
+                        formData.append("blockNumber", complaint.blockNumber);
+                        formData.append("lotNumber", complaint.lotNumber);
 
 
                         // Preserve backend barangay value

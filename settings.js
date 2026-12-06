@@ -640,7 +640,7 @@
         {
             type: "password",
             numeric: true,
-            max: 5,
+            max: 6,
             autocomplete: "current-password"
         }
 
@@ -776,8 +776,8 @@
             screen(
                 tr("Change Passcode", "Palitan ang Passcode"),
                 tr(
-                    "Enter your current passcode and create a new 5-digit passcode.",
-                    "Ilagay ang kasalukuyang passcode at gumawa ng bagong 5-digit na passcode."
+                    "Enter your current passcode and create a new 6-digit passcode.",
+                    "Ilagay ang kasalukuyang passcode at gumawa ng bagong 6-digit na passcode."
                 ),
                 save()
             );
@@ -790,7 +790,7 @@
                 {
                     type: "password",
                     numeric: true,
-                    max: 5,
+                    max: 6,
                     autocomplete: "new-password"
                 }
             );
@@ -801,7 +801,7 @@
                 {
                     type: "password",
                     numeric: true,
-                    max: 5,
+                    max: 6,
                     autocomplete: "new-password"
                 }
             );
@@ -1436,7 +1436,7 @@
 
             event.target.value = event.target.value
                 .replace(/\D/g, "")
-                .slice(0, 5);
+                .slice(0, 6);
 
         }
     );

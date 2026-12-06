@@ -24,8 +24,7 @@ BEGIN
     END IF;
 
     IF NEW.resident_id IS NOT NULL AND NEW.followup IN ('SMS', 'Email')
-        AND NEW.status IN ('Submitted', 'Reviewed', 'Dispatched', 'On-Site',
-                           'Resolved', 'Escalated', 'Out of Scope', 'Closed') THEN
+        AND NEW.status IS NOT NULL THEN
         INSERT INTO public.report_followup_events (report_id, resident_id, followup, status)
         VALUES (NEW.id, NEW.resident_id, NEW.followup, NEW.status);
     END IF;

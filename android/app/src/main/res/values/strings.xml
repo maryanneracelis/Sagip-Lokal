@@ -4,4 +4,5 @@
     <string name="title_activity_main">SAGIP LOKAL</string>
     <string name="package_name">com.sagiplokal.resident</string>
     <string name="custom_url_scheme">com.sagiplokal.resident</string>
+    <string name="resident_updates_channel">SAGIP LOKAL updates</string>
 </resources>

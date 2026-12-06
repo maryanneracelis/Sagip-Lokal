@@ -101,7 +101,10 @@
                             type="tel"
                             id="contact"
                             name="contact"
-                            aria-label="Signed-in resident mobile number"
+                            inputmode="numeric"
+                            maxlength="11"
+                            autocomplete="tel-national"
+                            pattern="09[0-9]{9}"
                             required
                         >
 
@@ -126,6 +129,7 @@
                                 SMS
                             </option>
                             <option value="Email">Email</option>
+                            <option value="Notification">Notification</option>
 
                         </select>
 
@@ -223,23 +227,20 @@
                     </div>
 
 
-                    <!-- Street Address -->
-
-                    <div class="complaint-field">
-
-                        <label for="incident-address">
-                            Street Address
-                        </label>
-
-                        <textarea
-                            id="incident-address"
-                            name="incident-address"
-                            rows="2"
-                            maxlength="10000"
-                            placeholder="Enter street address"
-                            required
-                        ></textarea>
-
+                    <div class="complaint-field" role="group" aria-labelledby="complaint-home-address">
+                        <span id="complaint-home-address">Home Address</span>
+                        <div class="complaint-home-address-row">
+                            <div class="complaint-field">
+                                <label for="block-number">Block Number</label>
+                                <input id="block-number" name="blockNumber" type="text" inputmode="numeric"
+                                       pattern="[0-9]{1,12}" maxlength="12" placeholder="Block Number" required>
+                            </div>
+                            <div class="complaint-field">
+                                <label for="lot-number">Lot Number</label>
+                                <input id="lot-number" name="lotNumber" type="text" inputmode="numeric"
+                                       pattern="[0-9]{1,12}" maxlength="12" placeholder="Lot Number" required>
+                            </div>
+                        </div>
                     </div>
 
 
@@ -447,6 +448,7 @@
 
 
     <script src="api.js"></script>
+    <script src="registration-mobile.js"></script>
     <script src="settings-language.js"></script>
 
     <script>
@@ -481,8 +483,8 @@
             description:
                 document.getElementById("description"),
 
-            address:
-                document.getElementById("incident-address")
+            blockNumber: document.getElementById("block-number"),
+            lotNumber: document.getElementById("lot-number")
 
         };
 
@@ -579,8 +581,10 @@
 
                     const user = session.value;
                     complaintFields.fullname.value = `${user.firstName} ${user.lastName}`.trim();
-                    complaintFields.contact.value = user.mobileNumber || "";
-                    residentLoaded = Boolean(complaintFields.fullname.value && complaintFields.contact.value);
+                    const draftContact = getCurrentComplaint().contact;
+                    complaintFields.contact.value = window.normalizeRegistrationMobile.isLocal(draftContact)
+                        ? draftContact : window.normalizeRegistrationMobile(user.mobileNumber) || "";
+                    residentLoaded = Boolean(complaintFields.fullname.value);
                     if (!residentLoaded) throw new Error("Unable to load your resident information.");
                 }, "Loading complaint form...");
             } catch (error) {
@@ -700,8 +704,9 @@
             complaint.description =
                 complaintFields.description.value.trim();
 
-            complaint.address =
-                complaintFields.address.value.trim();
+            complaint.blockNumber = complaintFields.blockNumber.value;
+            complaint.lotNumber = complaintFields.lotNumber.value;
+            complaint.address = `Block ${complaint.blockNumber} Lot ${complaint.lotNumber}`;
 
             complaint.barangay =
                 designatedBarangay;
@@ -1259,9 +1264,8 @@
 
                 savedComplaint.description || "";
 
-            complaintFields.address.value =
-
-                savedComplaint.address || "";
+            complaintFields.blockNumber.value = savedComplaint.blockNumber || "";
+            complaintFields.lotNumber.value = savedComplaint.lotNumber || "";
 
         } else {
 
@@ -1659,6 +1663,12 @@
 
         // Initialize both animated dropdowns.
 
+        for (const [field, max] of [[complaintFields.contact, 11], [complaintFields.blockNumber, 12], [complaintFields.lotNumber, 12]]) {
+            field.addEventListener("input", () => {
+                field.value = field.value.replace(/[^0-9]/g, "").slice(0, max);
+            });
+        }
+
         createComplaintDropdown("followup");
 
         createComplaintDropdown("category");
@@ -1778,18 +1788,18 @@
 
                 }
 
-                if (
-                    !complaintFields.address.value.trim()
-                ) {
-
-                    alert(
-                        "Please enter a street address."
-                    );
-
-                    complaintFields.address.focus();
-
+                if (!window.normalizeRegistrationMobile.isLocal(complaintFields.contact.value)) {
+                    alert("Enter an 11-digit mobile number beginning with 09.");
+                    complaintFields.contact.focus();
                     return;
+                }
 
+                for (const field of [complaintFields.blockNumber, complaintFields.lotNumber]) {
+                    if (!field.checkValidity()) {
+                        alert("Enter a numeric Block Number and Lot Number.");
+                        field.focus();
+                        return;
+                    }
                 }
 
                 if (!complaintFields.category.value) {

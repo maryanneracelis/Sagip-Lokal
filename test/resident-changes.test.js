@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
+const { createHash } = require("node:crypto");
 const { test } = require("node:test");
 const { jsPDF } = require("jspdf");
 const { latestEligibleBirthday, validateBirthday } = require("../registration-birthday");
@@ -28,7 +29,12 @@ test("push worker rechecks device ownership, deactivates invalid tokens and avoi
     const active = { id: 1, report_id: 42, token: "active", kind: "message", session_hash: "first" };
     const revoked = { ...active, id: 2, token: "revoked" };
     const invalid = { ...active, id: 3, token: "invalid" };
-    let queued = [active, revoked, invalid];
+    const transient = { ...active, id: 4, token: "transient" };
+    const jobs = [{ ...active, lease: "fixture-lease", sent_device_hashes: [] }];
+    let queued = [...jobs];
+    const finished = new Map();
+    let timedOut = false;
+    let revokedRemoved = false;
     const removed = [];
     const sent = [];
     const tick = createPushWorker({
@@ -38,11 +44,23 @@ test("push worker rechecks device ownership, deactivates invalid tokens and avoi
                 queued = [];
                 return { rows };
             }
+            if (sql.includes("SELECT u.settings_language")) {
+                return { rows: [active, ...(revokedRemoved ? [] : [revoked]), ...(removed.length ? [] : [invalid]), transient] };
+            }
+            if (sql.includes("array_append")) {
+                jobs.find(job => job.id === params[0]).sent_device_hashes.push(params[1]);
+                return {};
+            }
+            if (sql.includes("SET completed_at")) return finished.set(params[0], !params[1]);
             if (sql.includes("DELETE")) return removed.push(params);
             return { rowCount: Number(params[0] !== "revoked") };
         }
     }, async payload => {
         sent.push(payload.token);
+        if (payload.token === "transient" && !timedOut) {
+            timedOut = true;
+            throw Object.assign(new Error("Mock temporary outage"), { code: "messaging/server-unavailable" });
+        }
         if (payload.token === "invalid") {
             throw Object.assign(new Error("invalid fixture token"), {
                 code: "messaging/registration-token-not-registered"
@@ -50,8 +68,13 @@ test("push worker rechecks device ownership, deactivates invalid tokens and avoi
         }
     });
     await Promise.all([tick(), tick()]);
+    assert.equal(finished.get(active.id), false);
+    assert.deepEqual(jobs[0].sent_device_hashes, [createHash("sha256").update("active").digest("hex")]);
+    queued = [...jobs];
+    revokedRemoved = true;
     await tick();
-    assert.deepEqual(sent, ["active", "invalid"]);
+    assert.equal(finished.get(active.id), true);
+    assert.deepEqual(sent, ["active", "invalid", "transient", "transient"]);
     assert.deepEqual(removed, [["invalid", "first"]]);
 });
 
@@ -85,14 +108,14 @@ test("report follow-ups use one verified destination and localized status withou
     });
     const delivery = { sendSms, sendEmail };
 
-    for (const status of ["Submitted", "Reviewed", "Dispatched", "On-Site", "Resolved", "Escalated", "Out of Scope", "Closed"]) {
+    for (const status of ["Submitted", "Received", "Under Review", "Pending", "Reviewed", "Dispatched", "On-Site", "Resolved", "Escalated", "Out of Scope", "Closed"]) {
         assert.equal(await deliverReportFollowup({ ...event, followup: "SMS", status }, delivery), "accepted");
         assert.ok(sendSms.mock.calls.at(-1).arguments[1].includes(status));
     }
     assert.equal(await deliverReportFollowup({ ...event, followup: "Email", status: "Reviewed", language: "tl" }, delivery), "accepted");
-    assert.equal(await deliverReportFollowup({ ...event, followup: "SMS", notifySms: false }, delivery), "skipped");
+    assert.equal(await deliverReportFollowup({ ...event, followup: "SMS", status: "Submitted", notifySms: false }, delivery), "accepted");
     assert.equal(await deliverReportFollowup({ ...event, followup: "Email", emailVerified: false }, delivery), "skipped");
-    assert.equal(sendSms.mock.callCount(), 8);
+    assert.equal(sendSms.mock.callCount(), 12);
     assert.equal(sendEmail.mock.callCount(), 1);
     await assert.rejects(deliverReportFollowup({ ...event, followup: "SMS", status: "Closed" }, {
         ...delivery, sendSms: async () => { throw new Error("Mock delivery failure"); }

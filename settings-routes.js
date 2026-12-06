@@ -188,9 +188,9 @@ module.exports = function registerSettingsRoutes({
 
         if (
             typeof passcode !== "string" ||
-            !/^\d{5}$/.test(passcode)
+            !/^[0-9]{5,6}$/.test(passcode)
         ) {
-            fail(400, "Enter your current 5-digit passcode.");
+            fail(400, "Enter your current passcode.");
         }
 
         const { rows } = await db.query(`
@@ -456,9 +456,9 @@ module.exports = function registerSettingsRoutes({
 
             if (
                 typeof body.newPasscode !== "string" ||
-                !/^\d{5}$/.test(body.newPasscode)
+                !/^[0-9]{6}$/.test(body.newPasscode)
             ) {
-                fail(400, "Enter a new 5-digit passcode.");
+                fail(400, "Enter a new 6-digit passcode.");
             }
 
             if (

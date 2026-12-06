@@ -17,6 +17,14 @@ test("browser registration accepts only complete Philippine mobile formats", () 
     for (const value of rejected) assert.equal(window.normalizeRegistrationMobile(value), null);
 });
 
+test("complaint contact requires exactly 11 local digits, including the leading zero", () => {
+    const { isLocal } = require("../registration-mobile");
+    for (const number of ["09123456789", "09987654321"]) assert.equal(isLocal(number), true);
+    for (const number of ["0912345678", "091234567890", "08123456789", "09abcdefgh9", "", 9123456789, "+639123456789"]) {
+        assert.equal(isLocal(number), false);
+    }
+});
+
 test("registration OTP requests, resend and verification share one canonical number", async t => {
     t.mock.method(require("dotenv"), "config", () => ({}));
     const databaseUrl = "postgresql://127.0.0.1/registration_test";
@@ -128,7 +136,7 @@ test("registration OTP requests, resend and verification share one canonical num
     }, 200);
     await post("email/verify-otp", { enrollmentToken, otp: emailOtp }, 200);
     const verify = (mobileNumber, code, status) => post("verify-otp", {
-        mobileNumber, otp: code, passcode: "12345", emailEnrollmentToken: enrollmentToken, termsVersion
+        mobileNumber, otp: code, passcode: "012345", emailEnrollmentToken: enrollmentToken, termsVersion
     }, status);
 
     const incorrect = await verify("+639123456789", otp === "00000" ? "00001" : "00000", 400);
@@ -140,7 +148,7 @@ test("registration OTP requests, resend and verification share one canonical num
     assert.equal(registered.has(canonical), false);
     await post("verify-otp", {
         mobileNumber: "+639123456789", registrationProof: confirmation.registrationProof,
-        passcode: "12345", emailEnrollmentToken: enrollmentToken, termsVersion
+        passcode: "012345", emailEnrollmentToken: enrollmentToken, termsVersion
     }, 201);
     assert.equal(pending, undefined);
     assert.equal(registered.has(canonical), true);

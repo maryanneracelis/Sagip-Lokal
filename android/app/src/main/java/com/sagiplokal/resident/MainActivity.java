@@ -30,6 +30,15 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
+    Intent takeLaunchPushIntent() {
+        Intent intent = getIntent();
+        if (intent == null || !intent.hasExtra(ResidentMessagingService.SESSION_BINDING)) return null;
+        Intent notification = new Intent(intent);
+        intent.removeExtra(ResidentMessagingService.SESSION_BINDING);
+        intent.removeExtra("google.message_id");
+        return notification;
+    }
+
     @Override
     protected void onNewIntent(Intent intent) {
         String key = ResidentMessagingService.SESSION_BINDING;

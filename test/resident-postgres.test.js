@@ -46,7 +46,7 @@ test("resident archive, follow-up triggers and attachment ownership in PostgreSQ
         const token = crypto.randomBytes(32).toString("base64url");
         await pool.query("INSERT INTO account_sessions VALUES ($1,$2,now(),now()+interval '10 minutes')",
             [crypto.createHash("sha256").update(token).digest("hex"), user.id]);
-        users.push({ id: user.id, token });
+        users.push({ id: user.id, token, mobile });
     }
     const { rows: [report] } = await pool.query(`
         INSERT INTO reports (reference, report_type, category, description, barangay, resident_id, followup)
@@ -66,6 +66,27 @@ test("resident archive, follow-up triggers and attachment ownership in PostgreSQ
     const server = app.listen(0, "127.0.0.1");
     t.after(() => new Promise(resolve => server.close(resolve)));
     await once(server, "listening");
+    const rawRequest = (url, body, token, method = "POST") => fetch(
+        `http://127.0.0.1:${server.address().port}/api${url}`,
+        { method, headers: { "Content-Type": "application/json", ...(token && { Authorization: `Bearer ${token}` }) },
+          body: JSON.stringify(body) }
+    );
+    const salt = crypto.randomBytes(16);
+    const legacyPasscode = "01234";
+    const hash = crypto.scryptSync(legacyPasscode, salt, 64);
+    await pool.query("UPDATE users SET passcode_hash = $2 WHERE id = $1",
+        [users[1].id, `${salt.toString("hex")}:${hash.toString("hex")}`]);
+    const login = passcode => rawRequest("/auth/login", { mobileNumber: users[1].mobile, passcode });
+    assert.equal((await login(legacyPasscode)).status, 200);
+    const change = (newPasscode, confirmPasscode = newPasscode) => rawRequest("/settings/passcode",
+        { currentPasscode: legacyPasscode, newPasscode, confirmPasscode }, users[1].token, "PATCH");
+    for (const invalid of ["12345", "1234567", "123abc", "12 345", ""]) {
+        assert.equal((await change(invalid)).status, 400);
+    }
+    assert.equal((await change("098765", "123456")).status, 400);
+    assert.equal((await change("098765")).status, 200);
+    assert.equal((await login(legacyPasscode)).status, 401);
+    assert.equal((await login("098765")).status, 200);
     const pictureUrl = `http://127.0.0.1:${server.address().port}/api/resident/profile-picture`;
     const pictureRequest = (token, method = "GET", body) => fetch(pictureUrl, {
         method, headers: token ? { Authorization: `Bearer ${token}` } : {}, body
@@ -178,7 +199,7 @@ test("resident archive, follow-up triggers and attachment ownership in PostgreSQ
     assert.deepEqual((await devices()).rows, [{ token: replaced }]);
     const complaint = {
         reportType: "Complaint", category: "Noise Complaint", description: "Synthetic retry fixture",
-        address: "Fixture address", barangay: "Yakal", followup: "SMS", requestId: "2026-" + crypto.randomUUID()
+        blockNumber: "003", lotNumber: "04", contact: users[0].mobile, barangay: "Yakal", followup: "Notification", requestId: "2026-" + crypto.randomUUID()
     };
     const submits = await Promise.all([1, 2].map(() =>
         request("/reports", { method: "POST", body: complaint })
@@ -189,11 +210,21 @@ test("resident archive, follow-up triggers and attachment ownership in PostgreSQ
     const queued = await pool.query("SELECT id FROM resident_push_events WHERE report_id = $1",
         [savedComplaints[0].report.id]);
     assert.equal(queued.rowCount, 1);
+    const stored = await pool.query("SELECT contact, address, block_number, lot_number, followup FROM reports WHERE id = $1",
+        [savedComplaints[0].report.id]);
+    assert.deepEqual(stored.rows, [{ contact: users[0].mobile, address: "Block 003 Lot 04", block_number: "003", lot_number: "04", followup: "Notification" }]);
+    const pushStatus = await request("/reports/" + savedComplaints[0].report.id);
+    const { report: savedReport } = await pushStatus.json();
+    assert.equal(savedReport.blockNumber, "003");
+    assert.equal(savedReport.lotNumber, "04");
+    await pool.query("UPDATE reports SET status = 'Received' WHERE id = $1", [savedReport.id]);
+    await pool.query("UPDATE reports SET status = 'Received' WHERE id = $1", [savedReport.id]);
+    const statusEvents = await pool.query("SELECT status FROM resident_push_events WHERE report_id = $1 ORDER BY id", [savedReport.id]);
+    assert.deepEqual(statusEvents.rows.map(event => event.status), ["Submitted", "Received"]);
     assert.equal((await request("/auth/logout", { method: "POST" })).status, 200);
     assert.equal((await devices()).rowCount, 0);
     const pushes = await pool.query("SELECT kind, status FROM resident_push_events WHERE report_id = $1 ORDER BY id", [report.id]);
     assert.deepEqual(pushes.rows, [
-        { kind: "status", status: "Submitted" }, { kind: "status", status: "Reviewed" },
         { kind: "message", status: null }, { kind: "message", status: null }
     ]);
 });

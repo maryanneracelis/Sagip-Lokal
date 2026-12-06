@@ -810,7 +810,7 @@ please ignore this email.
                 typeof resetToken !== "string" ||
                 !/^[a-f0-9]{64}$/.test(resetToken) ||
                 typeof newPasscode !== "string" ||
-                !/^\d{5}$/.test(newPasscode)
+                !/^[0-9]{6}$/.test(newPasscode)
             ) {
 
                 return res.status(400).json({
@@ -818,7 +818,7 @@ please ignore this email.
                     success: false,
 
                     message:
-                        "Please enter a valid 5-digit passcode."
+                        "Please enter a valid 6-digit passcode."
 
                 });
 

@@ -91,11 +91,11 @@
                 <input
                     type="password"
                     id="switch-passcode"
-                    placeholder="Enter your 5-digit passcode"
+                    placeholder="Enter your passcode"
                     aria-label="Passcode"
                     inputmode="numeric"
                     autocomplete="current-password"
-                    maxlength="5"
+                    maxlength="6"
                     required
                 >
 
@@ -260,7 +260,7 @@
                 passcodeInput.value =
                     passcodeInput.value
                         .replace(/\D/g, "")
-                        .slice(0, 5);
+                        .slice(0, 6);
 
             }
         );
@@ -332,7 +332,7 @@
 
                 if (
                     !/^09\d{9}$/.test(mobileNumber) ||
-                    !/^\d{5}$/.test(passcode)
+                    !/^[0-9]{5,6}$/.test(passcode)
                 ) {
 
                     showAppAlert(
