@@ -1381,12 +1381,12 @@ app.post(
         }
 
 
-        const client = await pool.connect();
-
-
+        let client;
+        let operation = "connect";
         try {
-
+            client = await pool.connect();
             await client.query("BEGIN");
+            operation = "verify-mobile-proof";
 
 
             // =========================================
@@ -1427,6 +1427,7 @@ app.post(
                 return res.status(400).json({
 
                     success: false,
+                    code: completing ? "REGISTRATION_PROOF_REQUIRED" : undefined,
 
                     message:
                         "No pending verification was found. Please request a new code."
@@ -1524,6 +1525,7 @@ app.post(
                 return res.status(429).json({
 
                     success: false,
+                    code: completing ? "REGISTRATION_PROOF_REQUIRED" : undefined,
 
                     message:
                         "Too many attempts. Please request a new code."
@@ -1554,6 +1556,7 @@ app.post(
                 return res.status(400).json({
 
                     success: false,
+                    code: completing ? "REGISTRATION_PROOF_REQUIRED" : undefined,
 
                     message:
                         "Your code has expired. Please request a new one."
@@ -1634,6 +1637,7 @@ app.post(
                 return res.status(400).json({
 
                     success: false,
+                    code: completing ? "REGISTRATION_PROOF_REQUIRED" : undefined,
 
                     message:
                         `Incorrect code. Attempts remaining: ${attemptsLeft}.`
@@ -1659,15 +1663,16 @@ app.post(
             // HASH RESIDENT PASSCODE
             // =========================================
 
-            const passcodeHash =
-                await hashPasscode(passcode);
+            operation = "hash-passcode";
+            const passcodeHash = await hashPasscode(passcode);
 
 
             // =========================================
             // CREATE COMPLETE RESIDENT ACCOUNT
             // =========================================
 
-            const createdUser = await client.query(
+            operation = "insert-resident";
+            await client.query(
 
                 `INSERT INTO public.users
 
@@ -1742,6 +1747,7 @@ app.post(
             // REMOVE USED REGISTRATION OTP
             // =========================================
 
+            operation = "consume-mobile-proof";
             await client.query(
 
                 `DELETE FROM public.registration_otps
@@ -1780,8 +1786,7 @@ app.post(
 
         } catch (error) {
 
-            await client.query("ROLLBACK");
-
+            await client?.query("ROLLBACK").catch(() => {});
 
             // Duplicate mobile number or recovery email
 
@@ -1799,28 +1804,21 @@ app.post(
             }
 
 
-            console.error(
-
-                "OTP verification error:",
-
-                error.code || "database error"
-
-            );
-
-
-            return res.status(500).json({
-
+            const sqlState = /^[A-Z0-9]{5}$/.test(error.code || "") ? error.code : undefined;
+            const unavailable = operation === "connect" || sqlState === "42703" ||
+                sqlState?.startsWith("08") || sqlState === "57P01";
+            console.error("Registration request failed.", { operation, sqlState });
+            return res.status(unavailable ? 503 : 500).json({
                 success: false,
-
-                message:
-                    "Verification failed due to a server error. Please try again."
-
+                code: unavailable ? "REGISTRATION_UNAVAILABLE" :
+                    confirmation ? "OTP_VERIFICATION_FAILED" : "ACCOUNT_CREATION_FAILED",
+                message: confirmation ? "Unable to verify your code. Please try again." :
+                    "Unable to create your account. Please try again."
             });
-
 
         } finally {
 
-            client.release();
+            client?.release();
 
         }
 

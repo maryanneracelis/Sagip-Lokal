@@ -1545,10 +1545,22 @@ button:focus-visible {
   font: inherit;
 }
 
-/* Keep the registration passcode fields consistent */
-#create-passcode-page .passcode-input-wrapper,
-#confirm-passcode-page .passcode-input-wrapper {
-  width: 100%;
+/* Leave room beside the existing OTP row for the shared visibility control. */
+.registration-passcode {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.registration-passcode .otp-boxes {
+  min-width: 0;
+  margin-top: 0;
+}
+
+.registration-passcode .passcode-toggle {
+  position: static;
+  flex: 0 0 30px;
+  transform: none;
 }
 
 
@@ -2550,16 +2562,28 @@ html.keyboard-lock .screen::-webkit-scrollbar {
 }
 
 #registration-terms-content {
-    max-height: 42dvh;
+    max-height: 50dvh;
     overflow-y: auto;
     text-align: start;
-    margin-block: 12px;
+    margin-block: 16px 12px;
 }
 
 #registration-terms {
-    max-height: calc(100dvh - 32px);
+    width: calc(100% - 32px);
+    max-width: 380px;
+    min-height: min(740px, calc(45dvh + 240px), 86dvh, calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+    max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
     overflow: auto;
     padding: 20px;
+}
+
+#registration-terms[open] {
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+}
+
+#registration-terms > .info-logo {
+    justify-self: center;
 }
 #registration-terms-content h3 { margin: 12px 0 4px; }
 #registration-terms-content p { margin: 0 0 8px; }
@@ -2609,8 +2633,7 @@ html.keyboard-lock .screen::-webkit-scrollbar {
 
 
 #registration-terms h2 {
-    position: relative;
-    top: 11px;
+    margin-top: 19px;
 }
 
 /* Warning icon */

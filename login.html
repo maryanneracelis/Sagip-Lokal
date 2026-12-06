@@ -923,24 +923,29 @@
 
                 <div class="register-form-content">
 
-                    <h2>Create Your Passcode</h2>
+                    <h2 id="create-passcode-heading">Create Your Passcode</h2>
 
                     <p>
                         Enter a 6-digit passcode to secure your account.
                     </p>
 
-                    <div class="passcode-input-wrapper">
+                    <div class="passcode-input-wrapper registration-passcode">
 
-                        <input id="create-passcode-input"
-                               class="full-input"
-                               type="password"
-                               placeholder="Enter your new passcode"
-                               inputmode="numeric"
-                               pattern="[0-9]{6}"
-                               maxlength="6"
-                               autocomplete="new-password"
-                               aria-label="Create a six-digit passcode"
-                               required>
+                        <div id="create-passcode-input" class="otp-boxes"
+                             role="group" aria-labelledby="create-passcode-heading">
+                            <input class="otp-digit" type="password" inputmode="numeric"
+                                   maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="Digit 1 of 6">
+                            <input class="otp-digit" type="password" inputmode="numeric"
+                                   maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="Digit 2 of 6">
+                            <input class="otp-digit" type="password" inputmode="numeric"
+                                   maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="Digit 3 of 6">
+                            <input class="otp-digit" type="password" inputmode="numeric"
+                                   maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="Digit 4 of 6">
+                            <input class="otp-digit" type="password" inputmode="numeric"
+                                   maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="Digit 5 of 6">
+                            <input class="otp-digit" type="password" inputmode="numeric"
+                                   maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="Digit 6 of 6">
+                        </div>
 
                         <button type="button"
                                 id="toggle-create-passcode"
@@ -1010,22 +1015,27 @@
 
                 <div class="register-form-content">
 
-                    <h2>Confirm Your Passcode</h2>
+                    <h2 id="confirm-passcode-heading">Confirm Your Passcode</h2>
 
                     <p>Enter your new passcode again to confirm.</p>
 
-                    <div class="passcode-input-wrapper">
+                    <div class="passcode-input-wrapper registration-passcode">
 
-                        <input id="confirm-passcode-input"
-                               class="full-input"
-                               type="password"
-                               placeholder="Confirm your passcode"
-                               inputmode="numeric"
-                               pattern="[0-9]{6}"
-                               maxlength="6"
-                               autocomplete="new-password"
-                               aria-label="Confirm your six-digit passcode"
-                               required>
+                        <div id="confirm-passcode-input" class="otp-boxes"
+                             role="group" aria-labelledby="confirm-passcode-heading">
+                            <input class="otp-digit" type="password" inputmode="numeric"
+                                   maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="Digit 1 of 6">
+                            <input class="otp-digit" type="password" inputmode="numeric"
+                                   maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="Digit 2 of 6">
+                            <input class="otp-digit" type="password" inputmode="numeric"
+                                   maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="Digit 3 of 6">
+                            <input class="otp-digit" type="password" inputmode="numeric"
+                                   maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="Digit 4 of 6">
+                            <input class="otp-digit" type="password" inputmode="numeric"
+                                   maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="Digit 5 of 6">
+                            <input class="otp-digit" type="password" inputmode="numeric"
+                                   maxlength="1" pattern="[0-9]" autocomplete="off" aria-label="Digit 6 of 6">
+                        </div>
 
                         <button type="button"
                                 id="toggle-confirm-passcode"

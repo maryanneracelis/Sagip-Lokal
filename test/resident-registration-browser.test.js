@@ -117,6 +117,9 @@ test("registration preserves both proofs until matching passcodes and recovers f
                 return fail(400, "Please verify your recovery email again.", { code: "EMAIL_VERIFICATION_REQUIRED" });
             }
             if (completionRequests === 2) return fail(400, "Your code has expired. Please request a new one.");
+            if (completionRequests === 3) {
+                return fail(503, "Unable to create your account. Please try again.", { code: "REGISTRATION_UNAVAILABLE" });
+            }
             await new Promise(resolve => setTimeout(resolve, 100));
             accountsCreated++;
             return ok();
@@ -132,6 +135,48 @@ test("registration preserves both proofs until matching passcodes and recovers f
         await click("#registration-terms-continue");
     };
     await click("#register-button");
+    assert.equal(await page.locator("#registration-terms-continue").isDisabled(), true);
+    await click('#registration-terms button[value="cancel"]');
+    await page.locator("#registration-terms").waitFor({ state: "hidden" });
+    await click("#register-button");
+    for (const viewport of [{ width: 360, height: 780 }, { width: 834, height: 1194 }, { width: 1366, height: 900 }]) {
+        await page.setViewportSize(viewport);
+        const bounds = await page.locator("#registration-terms").evaluate(dialog => {
+            const measure = () => {
+                const rect = dialog.getBoundingClientRect();
+                const logo = dialog.querySelector(".info-logo").getBoundingClientRect();
+                const title = document.getElementById("registration-terms-title").getBoundingClientRect();
+                return { width: rect.width, height: rect.height, gap: title.top - logo.bottom,
+                    x: rect.x, y: rect.y, within: rect.bottom <= innerHeight && rect.right <= innerWidth,
+                    logoHeight: logo.height, logoTop: logo.top - rect.top };
+            };
+            const previousCss = document.createElement("style");
+            previousCss.textContent = `
+                #registration-terms[open] {display:block;width:calc(100% - 48px);max-width:320px;min-height:0;max-height:calc(100dvh - 32px)}
+                #registration-terms-content {max-height:42dvh;margin-block:12px}
+                #registration-terms h2 {position:relative;top:11px;margin-top:0}
+            `;
+            dialog.style.animation = "none";
+            const current = measure();
+            document.head.append(previousCss);
+            const previous = measure();
+            previousCss.remove();
+            const content = document.getElementById("registration-terms-content");
+            content.scrollTop = content.scrollHeight;
+            return { current, previous, scrolled: content.scrollTop > 0 || content.scrollHeight <= content.clientHeight,
+                width: innerWidth, height: innerHeight };
+        });
+        assert.ok(bounds.current.width > bounds.previous.width);
+        assert.ok(bounds.current.height > bounds.previous.height, JSON.stringify(bounds));
+        assert.ok(bounds.current.gap > bounds.previous.gap);
+        if (process.env.SAGIP_REPORT_LAYOUT) t.diagnostic(JSON.stringify({ viewport, ...bounds }));
+        assert.equal(bounds.current.logoHeight, bounds.previous.logoHeight);
+        assert.ok(Math.abs(bounds.current.logoTop - bounds.previous.logoTop) < 1);
+        assert.ok(bounds.current.within && bounds.scrolled);
+        assert.ok(Math.abs(bounds.current.x - (bounds.width - bounds.current.width) / 2) < 1);
+        assert.ok(Math.abs(bounds.current.y - (bounds.height - bounds.current.height) / 2) < 1);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
     await agree();
     await back("language");
     await agree();
@@ -221,10 +266,10 @@ test("registration preserves both proofs until matching passcodes and recovers f
         await click("#verify-otp");
     };
     await verifyMobile("11111");
-    await page.locator("#otp-message").filter({ hasText: "Incorrect code" }).waitFor();
+    await dismissAlert(page, /Incorrect code/);
     await page.clock.runFor(61_000);
     await verifyMobile("22222");
-    await page.locator("#otp-message").filter({ hasText: "Your code has expired" }).waitFor();
+    await dismissAlert(page, /Your code has expired/);
     await click("#resend-otp");
     await page.locator("#otp-message").filter({ hasText: "A new verification code was sent" }).waitFor();
     await verifyMobile("12345");
@@ -233,21 +278,51 @@ test("registration preserves both proofs until matching passcodes and recovers f
     assert.equal(mobileVerifications, 1);
     assert.equal(completionRequests, 0);
 
+    const createBoxes = "#create-passcode-input input";
+    const confirmBoxes = "#confirm-passcode-input input";
+    const readBoxes = selector => page.locator(selector).evaluateAll(boxes => boxes.map(box => box.value).join(""));
     const confirmPasscode = async () => {
-        await fill("#create-passcode-input", "056789");
+        await enterCode(page, createBoxes, "056789");
         await click("#create-passcode-next");
-        await fill("#confirm-passcode-input", "056789");
+        await enterCode(page, confirmBoxes, "056789");
     };
+    await click("#create-passcode-next");
+    await dismissAlert(page, /exactly 6 digits/);
+    const first = page.locator(createBoxes).nth(0);
+    const second = page.locator(createBoxes).nth(1);
+    assert.equal(await first.getAttribute("type"), "password");
+    await first.press("x");
+    assert.equal(await first.inputValue(), "");
+    await first.press("0");
+    assert.equal(await second.evaluate(box => document.activeElement === box), true);
+    await second.press("Backspace");
+    assert.equal(await first.evaluate(box => document.activeElement === box), true);
+    await click("#toggle-create-passcode");
+    assert.equal(await page.locator(createBoxes + '[type="text"]').count(), 6);
+    await click("#toggle-create-passcode");
+    assert.equal(await page.locator(createBoxes + '[type="password"]').count(), 6);
+    for (const viewport of [{ width: 320, height: 640 }, { width: 834, height: 1194 }, { width: 1366, height: 900 }]) {
+        await page.setViewportSize(viewport);
+        const layout = await page.locator("#create-passcode-input").evaluate(group => {
+            const boxes = [...group.querySelectorAll("input")].map(box => box.getBoundingClientRect());
+            const eye = document.getElementById("toggle-create-passcode").getBoundingClientRect();
+            return boxes.every(box => box.width >= 20 && box.top === boxes[0].top && box.right <= eye.left)
+                && eye.right <= innerWidth;
+        });
+        assert.equal(layout, true, String(viewport.width));
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
     await confirmPasscode();
-    await fill("#confirm-passcode-input", "056780");
+    await enterCode(page, confirmBoxes, "056780");
     await click("#confirm-passcode-next");
-    assert.match(await page.locator("#confirm-passcode-message").innerText(), /do not match/);
+    await dismissAlert(page, /do not match/i);
     assert.equal(completionRequests, 0);
-    await fill("#confirm-passcode-input", "056789");
+    await enterCode(page, confirmBoxes, "056789");
     await back("confirm-passcode");
     await click("#create-passcode-next");
-    assert.equal(await page.locator("#confirm-passcode-input").inputValue(), "056789");
+    assert.equal(await readBoxes(confirmBoxes), "056789");
     await click("#confirm-passcode-next");
+    await dismissAlert(page, /verify your recovery email again/i);
     await sendEmail();
     await verifyEmail();
     await click("#mobile-next");
@@ -257,17 +332,23 @@ test("registration preserves both proofs until matching passcodes and recovers f
     await confirmPasscode();
     await click("#confirm-passcode-next");
     await page.locator("#mobile-number").waitFor();
-    assert.match(await page.locator("#mobile-message").innerText(), /expired/);
+    await dismissAlert(page, /expired/i);
     await click("#mobile-next");
     await verifyMobile("12345");
     await confirmPasscode();
+    await click("#confirm-passcode-next");
+    await page.locator("#app-alert-modal").waitFor();
+    assert.match(await page.locator("#app-alert-title").innerText(), /Server Unavailable/);
+    assert.equal(await page.locator("dialog.sagip-loading[open]").count(), 0);
+    await dismissAlert(page, /unable to create your account/i);
+    assert.equal(await readBoxes(confirmBoxes), "056789");
     await page.locator("#confirm-passcode-next").evaluate(button => {
         button.click();
         button.click();
     });
     await page.locator("#confirmation-overlay").waitFor();
     assert.equal(accountsCreated, 1);
-    assert.equal(completionRequests, 3);
+    assert.equal(completionRequests, 4);
     assert.equal(mobileSends, 3);
     assert.equal(emailSends, 3);
     await click("#confirmation-login");

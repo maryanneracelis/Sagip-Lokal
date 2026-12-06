@@ -543,139 +543,174 @@ if (!directViews.includes(requestedView)) {
     );
   }
 
-  // Create passcode
-  const createPasscodeInput =
-    document.getElementById("create-passcode-input");
-  const createPasscodeNext =
-    document.getElementById("create-passcode-next");
+  function setupRegistrationPasscode(groupId, toggleId) {
+    const boxes = Array.from(document.querySelectorAll("#" + groupId + " input"));
+    const toggle = document.getElementById(toggleId);
+    let activeBox = boxes[0];
 
-  connectPasscodeInput(
-    "create-passcode-input",
-    "create-passcode-message"
-  );
+    function setVisible(visible) {
+      boxes.forEach(box => { box.type = visible ? "text" : "password"; });
+      toggle.setAttribute("aria-pressed", String(visible));
+      toggle.setAttribute("aria-label", visible ? "Hide passcode" : "Show passcode");
+    }
 
-  togglePassword(
-    "create-passcode-input",
-    "toggle-create-passcode"
-  );
+    function fillCode(value) {
+      boxes.forEach((box, index) => { box.value = value[index]; });
+      boxes.at(-1).focus();
+    }
 
-  if (createPasscodeNext && createPasscodeInput) {
-    createPasscodeNext.addEventListener("click", function () {
-      const passcode = createPasscodeInput.value;
-
-      if (!/^[0-9]{6}$/.test(passcode)) {
-        setMessage(
-          "create-passcode-message",
-          "Please enter exactly six digits."
-        );
-        createPasscodeInput.focus();
-        return;
-      }
-
-      if (passcode !== registeredPasscode && confirmPasscodeInput) {
-        confirmPasscodeInput.value = "";
-      }
-      registeredPasscode = passcode;
-
-      setMessage("confirm-passcode-message", "");
-      showPage("registerConfirmPasscode");
-    });
-  }
-
-  // Confirm passcode and complete registration
-  const confirmPasscodeInput =
-    document.getElementById("confirm-passcode-input");
-  const confirmPasscodeNext =
-    document.getElementById("confirm-passcode-next");
-
-  connectPasscodeInput(
-    "confirm-passcode-input",
-    "confirm-passcode-message"
-  );
-
-  togglePassword(
-    "confirm-passcode-input",
-    "toggle-confirm-passcode"
-  );
-
-  if (confirmPasscodeNext && confirmPasscodeInput) {
-    confirmPasscodeNext.addEventListener("click", async function () {
-      if (confirmPasscodeNext.disabled || pages.registerConfirmPasscode.classList.contains("hidden")) return;
-
-      const confirmPasscode = confirmPasscodeInput.value;
-
-      if (!/^[0-9]{6}$/.test(confirmPasscode)) {
-        setMessage(
-          "confirm-passcode-message",
-          "Please enter exactly six digits."
-        );
-        confirmPasscodeInput.focus();
-        return;
-      }
-
-      if (confirmPasscode !== registeredPasscode) {
-        setMessage(
-          "confirm-passcode-message",
-          "The passcodes do not match. Please try again."
-        );
-        confirmPasscodeInput.focus();
-        return;
-      }
-
-      if (!registeredEmailToken) {
-        openEmailEnrollment("", "registration");
-        return;
-      }
-
-      if (!registrationProof || registrationMobileDetails !== registrationDetails()) {
-        showPage("registerMobile");
-        return;
-      }
-
-      setMessage("confirm-passcode-message", "");
-      confirmPasscodeNext.disabled = true;
-
-      try {
-        const response = await window.SagipApi.request("/api/auth/verify-otp", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            mobileNumber: registeredMobileNumber,
-            registrationProof,
-            passcode: registeredPasscode,
-            emailEnrollmentToken: registeredEmailToken,
-            termsVersion: acceptedTermsVersion,
-            language: window.SagipLanguage.get()
-          })
-        });
-        const result = await response.json();
-
-        if (response.ok && result.success) {
-          registrationProof = "";
-          registeredEmailToken = "";
-          emailEnrollmentToken = "";
-          resetEmailForm();
-          showPage("registerOtp");
-          document.getElementById("confirmation-overlay")?.classList.remove("hidden");
-        } else if (result.code === "EMAIL_VERIFICATION_REQUIRED") {
-          registeredEmailToken = "";
-          openEmailEnrollment("", "registration");
-          setMessage("register-email-message", result.message);
-        } else if (/^(No pending verification was found|Your code has expired|Too many attempts|Incorrect code\.)/.test(result.message)) {
-          registrationProof = "";
-          registrationMobileDetails = "";
-          showPage("registerMobile");
-          setMessage("mobile-message", result.message);
-        } else {
-          setMessage("confirm-passcode-message", result.message || "Unable to complete registration.");
+    boxes.forEach((box, index) => {
+      box.addEventListener("focus", () => {
+        activeBox = box;
+        box.select();
+      });
+      box.addEventListener("beforeinput", event => {
+        if (event.data && !/^[0-9]+$/.test(event.data)) event.preventDefault();
+      });
+      box.addEventListener("input", () => {
+        if (/^[0-9]{6}$/.test(box.value)) {
+          fillCode(box.value);
+          return;
         }
-      } catch (error) {
-        setMessage("confirm-passcode-message", error.message || "Unable to complete registration.");
-      } finally {
-        confirmPasscodeNext.disabled = false;
-      }
+        if (!/^[0-9]$/.test(box.value)) {
+          box.value = "";
+          return;
+        }
+        boxes[index + 1]?.focus();
+      });
+      box.addEventListener("keydown", event => {
+        if (event.key === "Backspace" && !box.value && index > 0) {
+          event.preventDefault();
+          boxes[index - 1].focus();
+        }
+      });
+      box.addEventListener("paste", event => {
+        const value = event.clipboardData?.getData("text/plain") || "";
+        event.preventDefault();
+        if (/^[0-9]{6}$/.test(value)) fillCode(value);
+        else if (/^[0-9]$/.test(value)) {
+          box.value = value;
+          boxes[index + 1]?.focus();
+        }
+      });
     });
+    toggle.addEventListener("click", () => {
+      setVisible(toggle.getAttribute("aria-pressed") !== "true");
+      activeBox.focus();
+    });
+    setVisible(false);
+
+    return {
+      value: () => boxes.map(box => box.value).join(""),
+      focus: () => (boxes.find(box => !box.value) || boxes[0]).focus(),
+      clear() {
+        boxes.forEach(box => { box.value = ""; });
+        activeBox = boxes[0];
+        setVisible(false);
+      }
+    };
   }
+
+  function showRegistrationWarning(title, message, focus) {
+    const modal = document.getElementById("app-alert-modal");
+    if (focus) modal.addEventListener("close", focus, { once: true });
+    showAppAlert(message, title);
+  }
+
+  const createPasscodeInput = setupRegistrationPasscode("create-passcode-input", "toggle-create-passcode");
+  const confirmPasscodeInput = setupRegistrationPasscode("confirm-passcode-input", "toggle-confirm-passcode");
+  const createPasscodeNext = document.getElementById("create-passcode-next");
+  const confirmPasscodeNext = document.getElementById("confirm-passcode-next");
+
+  function readRegistrationPasscode(group) {
+    const value = group.value();
+    if (/^[0-9]{6}$/.test(value)) return value;
+    showRegistrationWarning("Invalid Passcode", "Your passcode must contain exactly 6 digits.", group.focus);
+    return null;
+  }
+
+  createPasscodeNext.addEventListener("click", () => {
+    if (pages.registerCreatePasscode.classList.contains("hidden")) return;
+    const passcode = readRegistrationPasscode(createPasscodeInput);
+    if (!passcode) return;
+    if (passcode !== registeredPasscode) confirmPasscodeInput.clear();
+    registeredPasscode = passcode;
+    showPage("registerConfirmPasscode");
+  });
+
+  confirmPasscodeNext.addEventListener("click", async () => {
+    if (confirmPasscodeNext.disabled || pages.registerConfirmPasscode.classList.contains("hidden")) return;
+    const passcode = readRegistrationPasscode(confirmPasscodeInput);
+    if (!passcode) return;
+    if (passcode !== registeredPasscode) {
+      showRegistrationWarning("Passcodes Do Not Match", "Your passcodes do not match. Please try again.", confirmPasscodeInput.focus);
+      return;
+    }
+
+    if (!registeredEmailToken) {
+      openEmailEnrollment("", "registration");
+      return;
+    }
+    if (!registrationProof || registrationMobileDetails !== registrationDetails()) {
+      showPage("registerMobile");
+      return;
+    }
+
+    confirmPasscodeNext.disabled = true;
+    try {
+      const response = await window.SagipApi.request("/api/auth/verify-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mobileNumber: registeredMobileNumber,
+          registrationProof,
+          passcode,
+          emailEnrollmentToken: registeredEmailToken,
+          termsVersion: acceptedTermsVersion,
+          language: window.SagipLanguage.get()
+        })
+      });
+
+      if (response.status >= 500) {
+        const unavailable = response.status !== 500;
+        showRegistrationWarning(unavailable ? "Server Unavailable" : "Registration Failed",
+          unavailable ? "Unable to create your account right now. Please try again later." :
+            "Unable to create your account. Please try again.", confirmPasscodeInput.focus);
+        return;
+      }
+
+      const result = await response.json();
+      if (response.ok && result.success) {
+        registrationProof = "";
+        registeredEmailToken = "";
+        emailEnrollmentToken = "";
+        registeredPasscode = "";
+        createPasscodeInput.clear();
+        confirmPasscodeInput.clear();
+        resetEmailForm();
+        showPage("registerOtp");
+        document.getElementById("confirmation-overlay")?.classList.remove("hidden");
+      } else if (result.code === "EMAIL_VERIFICATION_REQUIRED") {
+        registeredEmailToken = "";
+        openEmailEnrollment("", "registration");
+        showRegistrationWarning("Verification Expired", "Please verify your recovery email again.");
+      } else if (result.code === "REGISTRATION_PROOF_REQUIRED" ||
+          /^(No pending verification was found|Your code has expired|Too many attempts|Incorrect code\.)/.test(result.message || "")) {
+        registrationProof = "";
+        registrationMobileDetails = "";
+        showPage("registerMobile");
+        showRegistrationWarning("Verification Expired", "Your verification has expired. Please verify your mobile number again.", () => mobileInput.focus());
+      } else {
+        showRegistrationWarning("Registration Failed", result.message || "Unable to create your account. Please try again.", confirmPasscodeInput.focus);
+      }
+    } catch (error) {
+      const offline = error instanceof window.SagipApi.ConnectionError;
+      showRegistrationWarning(offline ? "Connection Unavailable" : "Registration Failed",
+        offline ? error.message : "Unable to create your account. Please try again.", confirmPasscodeInput.focus);
+    } finally {
+      confirmPasscodeNext.disabled = false;
+    }
+  });
 
   function registrationDetails() {
     return JSON.stringify([
@@ -981,17 +1016,15 @@ if (!directViews.includes(requestedView)) {
             showPage("registerCreatePasscode");
 
         } else {
-          setMessage(
-            "otp-message",
-            result.message || "The verification code could not be verified."
-          );
+          const message = result.message || "Unable to verify your code. Please try again.";
+          const title = response.status >= 500 ? "Server Unavailable" :
+            /expired/i.test(message) ? "Verification Expired" : "Verification Failed";
+          showRegistrationWarning(title, message);
         }
       } catch (error) {
-        console.error("OTP verification request failed:", error);
-        setMessage(
-          "otp-message",
-          "Unable to verify the code. Check your connection and try again."
-        );
+        const offline = error instanceof window.SagipApi.ConnectionError;
+        showRegistrationWarning(offline ? "Connection Unavailable" : "Verification Failed",
+          offline ? error.message : "Unable to verify your code. Please try again.");
       } finally {
         verifyOtpButton.disabled = false;
       }
@@ -1074,8 +1107,8 @@ if (!directViews.includes(requestedView)) {
       if (birthdayInput) birthdayInput.value = "";
       if (firstNameInput) firstNameInput.value = "";
       if (lastNameInput) lastNameInput.value = "";
-      if (createPasscodeInput) createPasscodeInput.value = "";
-      if (confirmPasscodeInput) confirmPasscodeInput.value = "";
+      createPasscodeInput.clear();
+      confirmPasscodeInput.clear();
       if (phaseInput) phaseInput.value = "Phase III";
       if (blockNumberInput) blockNumberInput.value = "";
       if (lotNumberInput) lotNumberInput.value = "";
