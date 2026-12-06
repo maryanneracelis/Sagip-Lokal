@@ -272,7 +272,7 @@
             const retrieve = async () => {
                 const result = await archiveRequest("/api/archive");
                 if (!Array.isArray(result.reports)) {
-                    throw new Error("Unable to load archived reports.");
+                    throw new Error("Unable to load your archived items. Please try again.");
                 }
                 if (isProcessing || archiveModal.open || archivedReports !== previousReports ||
                     (hasLoaded && JSON.stringify(result.reports) === JSON.stringify(previousReports))) return;
@@ -288,7 +288,7 @@
                 else await retrieve();
             } catch (error) {
                 if (!hasLoaded) {
-                    archiveStatus.textContent = error.message || "Unable to load archived reports.";
+                    archiveStatus.textContent = error.message || "Unable to load your archived items. Please try again.";
                     archiveRetry.hidden = false;
                 }
             }
@@ -592,8 +592,8 @@
 
             archiveStatus.textContent =
                 action === "restore"
-                    ? "Report successfully restored."
-                    : "Report permanently removed from your account.";
+                    ? (kind === "conversation" ? "Conversation successfully restored." : "Report successfully restored.")
+                    : (kind === "conversation" ? "Conversation permanently removed from your account." : "Report permanently removed from your account.");
 
             archiveStatusTimeout = setTimeout(() => {
                 archiveStatus.textContent = "";
@@ -603,8 +603,11 @@
             } catch (error) {
 
                 modalError.textContent =
-                    error.message ||
-                    "Something went wrong. Please try again.";
+                    error instanceof window.SagipApi.ConnectionError ? error.message :
+                        action === "restore" ? (kind === "conversation" ?
+                            "Unable to restore your conversation. Please try again." : "Unable to restore your report. Please try again.") :
+                            (kind === "conversation" ? "Unable to permanently remove this conversation from your account." :
+                                "Unable to permanently remove this report from your account.");
 
             } finally {
 

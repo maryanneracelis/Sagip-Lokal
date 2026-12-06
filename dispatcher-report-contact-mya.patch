@@ -1,0 +1,83 @@
+--- a/server/server.js
++++ b/server/server.js
+@@ -357,6 +357,7 @@
+         resident: r.name,
+         residentId: r.resident_id == null ? "" : String(r.resident_id),
+         contact: r.contact,
++        contactEmail: r.followup === "Email" ? r.contact_email : null,
+ 
+         report:
+           r.category_other ||
+@@ -636,7 +637,7 @@
+     const { rows } = await pool.query(
+       `SELECT d.unit, d.unit_detail, d.status, d.eta, d.dispatched_at,
+               d.arrived_at, d.response_minutes,
+-              r.id AS report_id, r.reference, r.name, r.resident_id, r.contact,
++              r.id AS report_id, r.reference, r.name, r.resident_id, r.contact, r.followup, r.contact_email,
+               r.category, r.report_type, r.category_other, r.address,
+               r.barangay, r.urgency, dp.name AS officer
+        FROM public.dispatches d
+@@ -652,6 +653,7 @@
+       resident: r.name,
+       residentId: r.resident_id == null ? "" : String(r.resident_id),
+       contact: r.contact,
++        contactEmail: r.followup === "Email" ? r.contact_email : null,
+       incident: r.category_other || r.category || r.report_type,
+       location: [r.address, r.barangay].filter(Boolean).join(", "),
+       phase: phaseOf(r),
+@@ -918,7 +920,7 @@
+ app.get("/api/archive/:reference", async (req, res) => {
+   try {
+     const found = await pool.query(
+-      `SELECT r.id, r.reference, r.name, r.contact, r.report_type, r.category,
++      `SELECT r.id, r.reference, r.name, r.contact, r.followup, r.contact_email, r.report_type, r.category,
+               r.category_other, r.description, r.address, r.barangay, r.status,
+               r.urgency, r.created_at,
+               d.unit, d.unit_detail, d.notes, d.status AS dispatch_status,
+@@ -973,6 +975,7 @@
+       description: r.description,
+       resident: r.name,
+       contact: r.contact,
++        contactEmail: r.followup === "Email" ? r.contact_email : null,
+       location: [r.address, r.barangay].filter(Boolean).join(", "),
+       phase: phaseOf(r),
+       filedAt: new Date(r.created_at).getTime(),
+--- a/CDRMS---SagipLokal-Application-System/script.js
++++ b/CDRMS---SagipLokal-Application-System/script.js
+@@ -913,7 +913,7 @@
+ 
+             complaintData[d.reference] = complaintData[d.reference] || {
+                 id: d.reportId, resident: d.resident, residentId: d.residentId,
+-                contact: d.contact, report: d.incident, location: d.location,
++                contact: d.contact, contactEmail: d.contactEmail, report: d.incident, location: d.location,
+                 category: d.category, urgency: d.urgency, phase: d.phase,
+                 receivedBy: d.receivedBy, timestamp: "", receivedAt: d.dispatchedAt
+             };
+@@ -1352,7 +1352,8 @@
+ 
+     set("modalReference", complaintID);
+     set("modalResident", "Resident: " + complaint.resident);
+-    set("modalContact", "Contact: " + complaint.contact + " | Report: " + complaint.report);
++    set("modalContact", (complaint.contactEmail ? "Email Address: " + complaint.contactEmail :
++        "Contact Number: " + (complaint.contact || "Not provided")) + " | Report: " + complaint.report);
+     set("modalLocation",
+         "Location: " + complaint.location +
+         " | Timestamp: " + complaint.timestamp +
+@@ -1503,7 +1504,7 @@
+         set("deploymentIncident",
+             "Incident: " + complaint.report +
+             " • Resident: " + complaint.resident +
+-            " (" + complaint.contact + ")" +
++            " (" + (complaint.contactEmail || complaint.contact || "Not provided") + ")" +
+             " • Location: " + complaint.location);
+ 
+         set("deploymentSuccessText",
+@@ -2166,7 +2167,7 @@
+         <div class="rec-card">
+             ${row("Incident", r.incident)}
+             ${row("Resident", r.resident)}
+-            ${row("Contact", r.contact)}
++            ${row(r.contactEmail ? "Email Address" : "Contact Number", r.contactEmail || r.contact)}
+             ${row("Location", r.location)}
+             ${row("Phase", r.phase)}
+             ${row("Filed", recordDate(r.filedAt))}

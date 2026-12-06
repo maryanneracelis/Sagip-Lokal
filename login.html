@@ -482,7 +482,7 @@
                                         class="full-input"
                                         required>
 
-                                    <option value="Barangay Yakal">
+                                    <option value="Yakal">
                                         Barangay Yakal
                                     </option>
 
@@ -550,7 +550,7 @@
                                     <input id="resident-block-number"
                                            type="text"
                                            inputmode="numeric"
-                                           maxlength="12"
+                                           pattern="[0-9]{1,2}"
                                            placeholder="Block Number"
                                            required>
 
@@ -568,7 +568,7 @@
                                     <input id="resident-lot-number"
                                            type="text"
                                            inputmode="numeric"
-                                           maxlength="12"
+                                           pattern="[0-9]{1,2}"
                                            placeholder="Lot Number"
                                            required>
 
@@ -1653,8 +1653,8 @@
     ====================================== -->
 
     <script src="api.js"></script>
+    <script src="resident-validation.js"></script>
     <script src="settings-language.js"></script>
-    <script src="registration-mobile.js"></script>
     <script src="registration-birthday.js"></script>
     <script src="registration-terms.js"></script>
     <script type="module" src="auth.js"></script>

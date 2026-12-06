@@ -1,3 +1,4 @@
+const { hasEmoji } = require("./resident-validation");
 const crypto = require("crypto");
 const { sendEmail, isConfigured } = require("./email-delivery");
 
@@ -210,6 +211,7 @@ module.exports = function registerEmailEnrollment({
             if (
                 typeof email !== "string" ||
                 email.length > 254 ||
+                hasEmoji(email) ||
                 !/^[^\s@,;<>:"\\]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/
                     .test(email.trim())
             ) {

@@ -199,8 +199,26 @@ test("resident archive, follow-up triggers and attachment ownership in PostgreSQ
     assert.deepEqual((await devices()).rows, [{ token: replaced }]);
     const complaint = {
         reportType: "Complaint", category: "Noise Complaint", description: "Synthetic retry fixture",
-        blockNumber: "003", lotNumber: "04", contact: users[0].mobile, barangay: "Yakal", followup: "Notification", requestId: "2026-" + crypto.randomUUID()
+        name: "Peña Resident", blockNumber: "03", lotNumber: "04", contact: users[0].mobile, barangay: "Phase III, Barangay Yakal, Silang Cavite", followup: "SMS", requestId: "2026-" + crypto.randomUUID()
     };
+    const badReports = [
+        [{ name: "Juan ²" }, "INVALID_NAME"],
+        [{ blockNumber: "123" }, "INVALID_BLOCK"],
+        [{ lotNumber: "2.5" }, "INVALID_LOT"],
+        [{ contact: "+639123456789" }, "INVALID_MOBILE"],
+        [{ description: "x".repeat(501) }, "DESCRIPTION_LIMIT"],
+        [{ description: "Noise 🚨" }, "INVALID_DESCRIPTION"],
+        [{ categoryOther: "Noise 1️⃣" }, "INVALID_CHARACTERS"],
+        [{ barangay: "Phase III, Barangay Yakal, Silang Cebu" }, "OUT_OF_SCOPE"],
+        [{ barangay: "Yakal" }, "OUT_OF_SCOPE"],
+        [{ followup: "Notification" }, "INVALID_FOLLOWUP"],
+        [{ followup: "Email", contact: "test@example.invalid" }, "UNVERIFIED_EMAIL"]
+    ];
+    for (const [fields, code] of badReports) {
+        const response = await request("/reports", { method: "POST", body: { ...complaint, ...fields } });
+        assert.equal(response.status, 400, code);
+        assert.equal((await response.json()).code, code);
+    }
     const submits = await Promise.all([1, 2].map(() =>
         request("/reports", { method: "POST", body: complaint })
     ));
@@ -209,18 +227,32 @@ test("resident archive, follow-up triggers and attachment ownership in PostgreSQ
     assert.equal(savedComplaints[0].report.id, savedComplaints[1].report.id);
     const queued = await pool.query("SELECT id FROM resident_push_events WHERE report_id = $1",
         [savedComplaints[0].report.id]);
-    assert.equal(queued.rowCount, 1);
+    assert.equal(queued.rowCount, 0);
     const stored = await pool.query("SELECT contact, address, block_number, lot_number, followup FROM reports WHERE id = $1",
         [savedComplaints[0].report.id]);
-    assert.deepEqual(stored.rows, [{ contact: users[0].mobile, address: "Block 003 Lot 04", block_number: "003", lot_number: "04", followup: "Notification" }]);
+    assert.deepEqual(stored.rows, [{ contact: users[0].mobile, address: "Block 03 Lot 04", block_number: "03", lot_number: "04", followup: "SMS" }]);
     const pushStatus = await request("/reports/" + savedComplaints[0].report.id);
     const { report: savedReport } = await pushStatus.json();
-    assert.equal(savedReport.blockNumber, "003");
+    assert.equal(savedReport.blockNumber, "03");
     assert.equal(savedReport.lotNumber, "04");
     await pool.query("UPDATE reports SET status = 'Received' WHERE id = $1", [savedReport.id]);
     await pool.query("UPDATE reports SET status = 'Received' WHERE id = $1", [savedReport.id]);
-    const statusEvents = await pool.query("SELECT status FROM resident_push_events WHERE report_id = $1 ORDER BY id", [savedReport.id]);
+    const statusEvents = await pool.query("SELECT status FROM report_followup_events WHERE report_id = $1 ORDER BY id", [savedReport.id]);
     assert.deepEqual(statusEvents.rows.map(event => event.status), ["Submitted", "Received"]);
+
+    const email = suffix + "@example.invalid";
+    await pool.query("UPDATE users SET recovery_email = $2, is_recovery_email_verified = true WHERE id = $1",
+        [users[0].id, email]);
+    const emailComplaint = { ...complaint, followup: "Email", contact: email, requestId: "2026-" + crypto.randomUUID() };
+    const mismatch = await request("/reports", { method: "POST", body: { ...emailComplaint, contact: "other@example.invalid" } });
+    assert.equal((await mismatch.json()).code, "CONTACT_MISMATCH");
+    const emailResponse = await request("/reports", { method: "POST", body: emailComplaint });
+    assert.equal(emailResponse.status, 201);
+    const emailReportId = (await emailResponse.json()).report.id;
+    const { rows: [emailReport] } = await pool.query("SELECT contact, contact_email, followup FROM reports WHERE id = $1", [emailReportId]);
+    assert.deepEqual(emailReport, { contact: null, contact_email: email, followup: "Email" });
+    const { rows: emailEvents } = await pool.query("SELECT followup, status FROM report_followup_events WHERE report_id = $1", [emailReportId]);
+    assert.deepEqual(emailEvents, [{ followup: "Email", status: "Submitted" }]);
     assert.equal((await request("/auth/logout", { method: "POST" })).status, 200);
     assert.equal((await devices()).rowCount, 0);
     const pushes = await pool.query("SELECT kind, status FROM resident_push_events WHERE report_id = $1 ORDER BY id", [report.id]);

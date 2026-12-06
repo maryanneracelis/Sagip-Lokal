@@ -50,6 +50,7 @@ const files = [
     "auth.js",
     "profile-picture.js",
     "registration-mobile.js",
+    "resident-validation.js",
     "registration-birthday.js",
     "registration-terms.js",
     "save-document.js",

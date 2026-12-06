@@ -1,6 +1,7 @@
 "use strict";
 
 const crypto = require("node:crypto");
+const validation = require("./resident-validation");
 const { sendEmail, isConfigured } = require("./email-delivery");
 
 module.exports = function registerSettingsRoutes({
@@ -50,6 +51,12 @@ module.exports = function registerSettingsRoutes({
         throw new SettingsError(status, message);
     };
 
+    function invalid(code) {
+        const error = new SettingsError(400, validation.errors[code][1]);
+        error.code = code;
+        throw error;
+    }
+
     const route = handler => async (req, res) => {
         try {
             await handler(req, res);
@@ -59,6 +66,7 @@ module.exports = function registerSettingsRoutes({
             if (error instanceof SettingsError) {
                 return res.status(error.status).json({
                     success: false,
+                    code: error.code,
                     message: error.message
                 });
             }
@@ -217,7 +225,7 @@ module.exports = function registerSettingsRoutes({
                 user.passcode_hash
             )
         ) {
-            fail(403, "Your current passcode is incorrect.");
+            fail(403, "The current passcode you entered is incorrect.");
         }
 
         return user;
@@ -320,17 +328,9 @@ module.exports = function registerSettingsRoutes({
 
             const body = req.body || {};
 
-            const first = field(
-                body.firstName,
-                150,
-                "first name"
-            );
-
-            const last = field(
-                body.lastName,
-                150,
-                "last name"
-            );
+            if (!validation.isName(body.firstName) || !validation.isName(body.lastName)) invalid("INVALID_NAME");
+            const first = body.firstName.trim();
+            const last = body.lastName.trim();
 
             if (!validBirthday(body.birthday)) {
                 fail(400, "Please provide a valid birthday.");
@@ -397,12 +397,13 @@ module.exports = function registerSettingsRoutes({
 
             let street;
             if (body.blockNumber !== undefined || body.lotNumber !== undefined) {
-                const block = field(body.blockNumber, 12, "Block Number");
-                const lot = field(body.lotNumber, 12, "Lot Number");
-                if (!/^\d+$/.test(block) || !/^\d+$/.test(lot)) fail(400, "Please enter a valid location.");
-                street = `Block ${block} Lot ${lot}`;
+                if (!validation.isAddressNumber(body.blockNumber)) invalid("INVALID_BLOCK");
+                if (!validation.isAddressNumber(body.lotNumber)) invalid("INVALID_LOT");
+                street = `Block ${body.blockNumber} Lot ${body.lotNumber}`;
             } else {
                 street = field(body.streetNumber, 150, "street address");
+                if (validation.hasEmoji(street)) invalid("INVALID_CHARACTERS");
+                if (/^Block\b.*\bLot\b/i.test(street) && !validation.parseHome(street)) invalid("INVALID_ADDRESS");
             }
 
             const updated = await transaction(async db => {
@@ -548,15 +549,7 @@ module.exports = function registerSettingsRoutes({
 
         if (kind === "mobile") {
 
-            if (
-                typeof value !== "string" ||
-                !/^09\d{9}$/.test(value)
-            ) {
-                fail(
-                    400,
-                    "Enter a valid 11-digit mobile number."
-                );
-            }
+            if (!validation.isMobile(value)) invalid("INVALID_MOBILE");
 
             return value;
 
@@ -567,7 +560,7 @@ module.exports = function registerSettingsRoutes({
             if (
                 typeof value !== "string" ||
                 value.length > 254 ||
-                !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
+                !validation.isEmail(value.trim())
             ) {
                 fail(400, "Enter a valid email address.");
             }

@@ -360,7 +360,7 @@
 
         if (!response.ok || !result.success) {
 
-            throw new Error(
+            const error = new Error(
                 translate(result.message) ||
                 result.message ||
                 tr(
@@ -368,6 +368,8 @@
                     "Hindi nakumpleto ang kahilingan."
                 )
             );
+            error.code = result.code;
+            throw error;
 
         }
 
@@ -406,6 +408,12 @@
                 setLanguage(account.language);
                 renderList();
                 $("settings-list").hidden = false;
+                const url = new URL(location.href);
+                if (url.searchParams.get("edit") === "email") {
+                    url.searchParams.delete("edit");
+                    history.replaceState(null, "", url);
+                    open("email");
+                }
             }, "Loading settings...");
         } catch (error) {
             status.textContent = error.message;
@@ -529,9 +537,9 @@
 
             }
 
-            if (options.numeric) {
+            if (options.numeric || options.numericKeyboard) input.inputMode = "numeric";
 
-                input.inputMode = "numeric";
+            if (options.numeric) {
 
                 input.addEventListener("input", () => {
 
@@ -758,8 +766,8 @@
 
             const homeAddress = /^Block (\d{1,12}) Lot (\d{1,12})$/.exec(account.streetNumber || "");
             if (homeAddress) {
-                field("blockNumber", tr("Block Number", "Numero ng Block"), { value: homeAddress[1], max: 12, numeric: true });
-                field("lotNumber", tr("Lot Number", "Numero ng Lote"), { value: homeAddress[2], max: 12, numeric: true });
+                field("blockNumber", tr("Block Number", "Numero ng Block"), { value: homeAddress[1], numericKeyboard: true });
+                field("lotNumber", tr("Lot Number", "Numero ng Lote"), { value: homeAddress[2], numericKeyboard: true });
             } else {
                 field("streetNumber", tr("Street address", "Address ng kalsada"), {
                     value: account.streetNumber, max: 150, autocomplete: "street-address"
@@ -867,8 +875,7 @@
                 mobile
                     ? {
                         type: "tel",
-                        numeric: true,
-                        max: 11,
+                        numericKeyboard: true,
                         autocomplete: "tel"
                     }
                     : {
@@ -1181,6 +1188,24 @@
             try {
 
                 let result;
+                const rules = window.SagipValidation;
+                const fields = active === "personal" ? ["firstName", "lastName"] :
+                    active === "address" && $("blockNumber") ? ["blockNumber", "lotNumber"] :
+                    ["mobile", "email"].includes(active) ? ["destination"] : [];
+                for (const id of fields) {
+                    const input = $(id);
+                    const code = id === "blockNumber" ? (!rules.isAddressNumber(input.value) && "INVALID_BLOCK") :
+                        id === "lotNumber" ? (!rules.isAddressNumber(input.value) && "INVALID_LOT") :
+                        id === "destination" ? (active === "mobile" ? !rules.isMobile(input.value) && "INVALID_MOBILE" :
+                            !rules.isEmail(input.value) && "INVALID_EMAIL") :
+                            !rules.isName(input.value) && "INVALID_NAME";
+                    if (code) {
+                        const [title, message] = rules.errors[code];
+                        notice(translate(message), false, title);
+                        $("settings-alert").addEventListener("close", () => input.focus(), { once: true });
+                        return;
+                    }
+                }
 
                 if (active === "personal") {
 
@@ -1306,7 +1331,8 @@
 
             } catch (error) {
 
-                errorMessage(error.message);
+                const validation = window.SagipValidation.errors[error.code];
+                notice(error.message, false, validation?.[0] || "Update Failed");
 
             } finally {
 
@@ -1346,7 +1372,7 @@
     // NOTICE MODAL
     // =========================================
 
-    function notice(message, success = false) {
+    function notice(message, success = false, title) {
 
         deleting = false;
 
@@ -1365,7 +1391,7 @@
         $("app-alert-title").textContent =
             success
                 ? tr("Success", "Tagumpay")
-                : tr("Notice", "Paunawa");
+                : translate(title || "Update Failed");
 
         $("app-alert-message").textContent = message;
 

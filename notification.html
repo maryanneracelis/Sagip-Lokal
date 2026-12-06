@@ -207,7 +207,7 @@
                 }, "Marking notifications as read...");
             } catch (error) {
                 readError.textContent = error instanceof SagipApi.ConnectionError
-                    ? error.message : "Unable to mark notifications as read. Try again.";
+                    ? error.message : "Unable to mark your notifications as read. Please try again.";
                 readError.hidden = false;
             } finally {
                 menuToggle.disabled = false;
@@ -352,7 +352,7 @@
             const response = await SagipApi.request("/api/notifications", { requireSession: true });
             const result = await response.json();
             if (!response.ok || !result.success || !Array.isArray(result.notifications)) {
-                throw new Error(result.message || "Unable to load updates.");
+                throw new Error(result.message || "Unable to load your notifications. Please try again.");
             }
             return [...new Map(result.notifications.map(item => [keyFor(item), item])).values()];
         }
@@ -389,7 +389,7 @@
                     retry.type = "button";
                     retry.textContent = "Retry";
                     retry.addEventListener("click", refreshNotifications);
-                    box.replaceChildren(document.createTextNode("Unable to load updates. "), retry);
+                    box.replaceChildren(document.createTextNode("Unable to load your notifications. Please try again. "), retry);
                 }
             }
         }

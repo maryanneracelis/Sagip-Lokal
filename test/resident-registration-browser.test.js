@@ -93,7 +93,7 @@ test("registration preserves both proofs until matching passcodes and recovers f
             assert.ok(verifiedEmailToken);
             assert.deepEqual(body, {
                 firstName: "Resident", lastName: "Fixture", birthday: "2000-01-01",
-                barangay: "Barangay Yakal", phase: "Phase III",
+                barangay: "Yakal", phase: "Phase III",
                 streetNumber: "Block 03 Lot 17", termsVersion, mobileNumber
             });
             mobileSends++;
@@ -172,7 +172,7 @@ test("registration preserves both proofs until matching passcodes and recovers f
     await fill("#resident-block-number", "invalid");
     await fill("#resident-lot-number", "17");
     await click("#barangay-next");
-    await dismissAlert(page, /valid location/);
+    await dismissAlert(page, /valid block number/);
     await fill("#resident-block-number", "03");
     await click("#barangay-next");
     await fill("#register-email-address", email);

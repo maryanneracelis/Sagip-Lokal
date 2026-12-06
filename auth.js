@@ -122,6 +122,13 @@ if (!directViews.includes(requestedView)) {
     void initialize();
 }
 
+  const validation = window.SagipValidation;
+  function registrationError(code, field) {
+    const [title, message] = validation.errors[code];
+    showAppAlert(message, title);
+    document.getElementById("app-alert-modal")?.addEventListener("close", () => field?.focus(), { once: true });
+  }
+
   // Helpers
   function setMessage(elementId, message) {
     const element = document.getElementById(elementId);
@@ -207,7 +214,7 @@ if (!directViews.includes(requestedView)) {
     residentBarangayInput.replaceChildren();
 
     const option = document.createElement("option");
-    option.value = "Barangay Yakal";
+    option.value = "Yakal";
     option.textContent = "Barangay Yakal";
     option.selected = true;
 
@@ -381,10 +388,8 @@ if (!directViews.includes(requestedView)) {
       const firstName = firstNameInput.value.trim();
       const lastName = lastNameInput.value.trim();
 
-      if (!firstName || !lastName) {
-        alert("Please enter your first and last name.");
-        return;
-      }
+      if (!validation.isName(firstName)) return registrationError("INVALID_NAME", firstNameInput);
+      if (!validation.isName(lastName)) return registrationError("INVALID_NAME", lastNameInput);
 
       registeredFirstName = firstName;
       registeredLastName = lastName;
@@ -460,7 +465,7 @@ if (!directViews.includes(requestedView)) {
         if (status === "underage") {
           showAppAlert("You must be at least 18 years old to create a SAGIP LOKAL account.", "Age Requirement");
         } else {
-          showAppAlert("Please enter a valid birthdate.");
+          showAppAlert("Please enter a valid birthdate.", "Invalid Birthdate");
         }
         return;
       }
@@ -519,10 +524,9 @@ if (!directViews.includes(requestedView)) {
       const block = blockNumberInput.value.trim();
       const lot = lotNumberInput.value.trim();
 
-      if (!barangay || !phase || !/^\d{1,12}$/.test(block) || !/^\d{1,12}$/.test(lot)) {
-        alert("Please enter a valid location.");
-        return;
-      }
+      if (!validation.isAddressNumber(blockNumberInput.value)) return registrationError("INVALID_BLOCK", blockNumberInput);
+      if (!validation.isAddressNumber(lotNumberInput.value)) return registrationError("INVALID_LOT", lotNumberInput);
+      if (!barangay || !phase) return registrationError("OUT_OF_SCOPE", barangayInput);
 
       registeredBarangay = barangay;
       registeredPhase = phase;
@@ -687,8 +691,6 @@ if (!directViews.includes(requestedView)) {
 
   if (mobileInput && mobileMessage) {
     mobileInput.addEventListener("input", function () {
-      const normalized = window.normalizeRegistrationMobile(mobileInput.value);
-      mobileInput.value = normalized || mobileInput.value.replace(/[^0-9]/g, "").slice(0, 11);
       mobileMessage.textContent = "";
     });
   }
@@ -697,14 +699,9 @@ if (!directViews.includes(requestedView)) {
     mobileNext.addEventListener("click", async function () {
       if (mobileNext.disabled) return;
 
-      const mobileNumber = window.normalizeRegistrationMobile(mobileInput.value);
+      const mobileNumber = mobileInput.value;
 
-      if (!mobileNumber) {
-        mobileMessage.textContent = "";
-        mobileInput.focus();
-        showAppAlert("Please enter a valid mobile number.");
-        return;
-      }
+      if (!validation.isMobile(mobileNumber)) return registrationError("INVALID_MOBILE", mobileInput);
 
       if (
         !registeredFirstName ||
@@ -767,9 +764,10 @@ if (!directViews.includes(requestedView)) {
           showRegistrationMobileOtp();
         } else {
           mobileMessage.textContent = "";
+          if (validation.errors[result.code]) return registrationError(result.code, mobileInput);
           showAppAlert(
             result.message || "Could not request a verification code.",
-            result.code === "AGE_REQUIREMENT" ? "Age Requirement" : undefined
+            result.code === "AGE_REQUIREMENT" ? "Age Requirement" : "Verification Failed"
           );
         }
       } catch (error) {
@@ -1204,7 +1202,9 @@ if (loginSubmitButton) {
                     }
                 } else {
                     showAppAlert(
-                        result.message || "Invalid mobile number or passcode."
+                        response.status === 401 ? "The mobile number or passcode you entered is incorrect. Please try again." :
+                            result.message || "Unable to sign in. Please try again.",
+                        "Login Failed"
                     );
                 }
             }, "Signing in...");

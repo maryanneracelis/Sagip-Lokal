@@ -10,7 +10,12 @@ const path = require("path");
 
 const { LOCATION_SETTINGS } = require("./config");
 const { createSmsDelivery } = require("./sms-delivery");
-const normalizeRegistrationMobile = require("./registration-mobile");
+const validation = require("./resident-validation");
+
+function invalidInput(res, code) {
+    const [title, message] = validation.errors[code];
+    return res.status(400).json({ success: false, code, title, message });
+}
 const { validateBirthday } = require("./registration-birthday");
 const { version: registrationTermsVersion } = require("./registration-terms");
 const { startReportFollowupWorker } = require("./report-followup");
@@ -476,7 +481,7 @@ const otpRequestMobileRateLimit = rateLimit({
     max: 3,
 
     keyForRequest: req =>
-        `otp:mobile:${normalizeRegistrationMobile(req.body?.mobileNumber) ?? "invalid"}`,
+        `otp:mobile:${req.body?.mobileNumber && validation.isMobile(req.body.mobileNumber) ? req.body.mobileNumber : "invalid"}`,
 
     message:
         "Too many verification requests for this number. Please try again later."
@@ -507,7 +512,7 @@ const otpVerifyMobileRateLimit = rateLimit({
     max: 10,
 
     keyForRequest: req =>
-        `otp-verify:mobile:${normalizeRegistrationMobile(req.body?.mobileNumber) ?? "invalid"}`,
+        `otp-verify:mobile:${req.body?.mobileNumber && validation.isMobile(req.body.mobileNumber) ? req.body.mobileNumber : "invalid"}`,
 
     message:
         "Too many code verification attempts for this number. Please try again later."
@@ -619,6 +624,7 @@ async function requireAuth(req, res, next) {
                 u.first_name,
                 u.last_name,
                 u.mobile_number,
+                CASE WHEN u.is_recovery_email_verified THEN u.recovery_email END AS verified_recovery_email,
                 u.barangay
              FROM public.account_sessions s
              JOIN public.users u
@@ -648,6 +654,7 @@ async function requireAuth(req, res, next) {
             firstName: result.rows[0].first_name,
             lastName: result.rows[0].last_name,
             mobileNumber: result.rows[0].mobile_number,
+            recoveryEmail: result.rows[0].verified_recovery_email,
             barangay: result.rows[0].barangay
         };
 
@@ -998,51 +1005,19 @@ app.post(
             streetNumber
         } = req.body || {};
 
-        const mobileNumber = normalizeRegistrationMobile(req.body?.mobileNumber);
+        const mobileNumber = req.body?.mobileNumber;
 
-        if (!mobileNumber) {
-            return res.status(400).json({
-                success: false,
-                message: "Please enter a valid mobile number."
-            });
-        }
+        if (!validation.isMobile(mobileNumber)) return invalidInput(res, "INVALID_MOBILE");
 
         // =========================================
         // VALIDATE REGISTRATION INFORMATION
         // =========================================
 
-        if (
-            typeof firstName !== "string" ||
-            !firstName.trim() ||
-            firstName.trim().length > 150 ||
-
-            typeof lastName !== "string" ||
-            !lastName.trim() ||
-            lastName.trim().length > 150 ||
-
-            typeof phase !== "string" ||
-            !phase.trim() ||
-            phase.trim().length > 100 ||
-
-            typeof streetNumber !== "string" ||
-            !/^Block \d{1,12} Lot \d{1,12}$/.test(streetNumber.trim()) ||
-
-            typeof barangay !== "string" ||
-            barangay.trim().toLocaleLowerCase("en-PH") !==
-                LOCATION_SETTINGS.barangay.toLocaleLowerCase("en-PH")
-        ) {
-
-            return res.status(400).json({
-
-                success: false,
-
-                message:
-                    "Please provide valid registration details."
-
-            });
-
+        if (!validation.isName(firstName) || !validation.isName(lastName)) return invalidInput(res, "INVALID_NAME");
+        if (!validation.registrationBarangay(barangay, LOCATION_SETTINGS) || phase !== LOCATION_SETTINGS.phase) {
+            return invalidInput(res, "OUT_OF_SCOPE");
         }
-
+        if (!validation.parseHome(streetNumber)) return invalidInput(res, "INVALID_ADDRESS");
 
         // =========================================
         // VALIDATE BIRTHDAY
@@ -1326,7 +1301,8 @@ app.post(
             language = "en"
         } = req.body || {};
 
-        const mobileNumber = normalizeRegistrationMobile(req.body?.mobileNumber);
+        const mobileNumber = req.body?.mobileNumber;
+        if (!validation.isMobile(mobileNumber)) return invalidInput(res, "INVALID_MOBILE");
         const confirmation = confirmOnly === true;
         const completing = !confirmation && typeof registrationProof === "string" &&
             /^[A-Za-z0-9_-]{43}$/.test(registrationProof);
@@ -2090,6 +2066,7 @@ app.get("/api/auth/me", requireAuth, (req, res) => {
             firstName: req.auth.firstName,
             lastName: req.auth.lastName,
             mobileNumber: req.auth.mobileNumber,
+            recoveryEmail: req.auth.recoveryEmail,
             barangay: req.auth.barangay,
             role: req.auth.role
         }
@@ -2227,116 +2204,22 @@ app.post(
         // VALIDATE DESCRIPTION
         // =========================================
 
-        if (
-            typeof description !== "string" ||
-            !description.trim()
-        ) {
-
-            return res.status(400).json({
-                success: false,
-                message: "Please enter a report description."
-            });
-
+        const descriptionError = validation.descriptionError(description);
+        if (descriptionError) return invalidInput(res, descriptionError);
+        if (!validation.isName(name)) return invalidInput(res, "INVALID_NAME");
+        if (!validation.isAddressNumber(blockNumber)) return invalidInput(res, "INVALID_BLOCK");
+        if (!validation.isAddressNumber(lotNumber)) return invalidInput(res, "INVALID_LOT");
+        if (!validation.isIncidentLocation(barangay, LOCATION_SETTINGS)) return invalidInput(res, "OUT_OF_SCOPE");
+        if (validation.hasEmoji(categoryOther)) return invalidInput(res, "INVALID_CHARACTERS");
+        if (categoryOther !== undefined && (typeof categoryOther !== "string" || categoryOther.length > 150)) {
+            return res.status(400).json({ success: false, message: "Additional complaint details must be 150 characters or fewer." });
         }
+        if (!["SMS", "Email"].includes(followup)) return invalidInput(res, "INVALID_FOLLOWUP");
+        if (followup === "SMS" && !validation.isMobile(contact)) return invalidInput(res, "INVALID_MOBILE");
+        if (followup === "Email" && !req.auth.recoveryEmail) return invalidInput(res, "UNVERIFIED_EMAIL");
+        if (followup === "Email" && !validation.isEmail(contact)) return invalidInput(res, "INVALID_EMAIL");
 
-
-        // =========================================
-        // VALIDATE REPORT CONTACT AND HOME ADDRESS
-        // =========================================
-
-        if (!normalizeRegistrationMobile.isLocal(contact)) {
-            return res.status(400).json({
-                success: false,
-                message: "Enter an 11-digit mobile number beginning with 09."
-            });
-        }
-
-        const isAddressNumber = value => typeof value === "string" && /^[0-9]{1,12}$/.test(value);
-        if (!isAddressNumber(blockNumber) || !isAddressNumber(lotNumber)) {
-            return res.status(400).json({
-                success: false,
-                message: "Enter a numeric Block Number and Lot Number."
-            });
-        }
         const address = `Block ${blockNumber} Lot ${lotNumber}`;
-
-
-        // =========================================
-        // VALIDATE DESIGNATED BARANGAY
-        // =========================================
-
-        if (
-            typeof barangay !== "string" ||
-            barangay.trim().toLowerCase() !==
-                LOCATION_SETTINGS.barangay.toLowerCase()
-        ) {
-
-            return res.status(400).json({
-                success: false,
-                message: "The designated barangay is invalid."
-            });
-
-        }
-
-
-        // =========================================
-        // VALIDATE ADDITIONAL INFORMATION
-        // =========================================
-
-        const optionalFields = [
-
-            ["name", name, 150],
-
-            ["contact", contact, 30],
-
-            ["categoryOther", categoryOther, 150],
-
-            ["address", address, 10000],
-
-            ["barangay", barangay, 150]
-
-        ];
-
-
-        for (
-            const [field, value, maxLength]
-            of optionalFields
-        ) {
-
-            if (
-                value !== undefined &&
-                (
-                    typeof value !== "string" ||
-                    value.length > maxLength
-                )
-            ) {
-
-                return res.status(400).json({
-                    success: false,
-
-                    message:
-                        `The ${field} field is invalid or too long.`
-                });
-
-            }
-
-        }
-
-
-        if (
-            category.length > 100 ||
-            description.length > 20000
-        ) {
-
-            return res.status(400).json({
-                success: false,
-
-                message:
-                    "One or more report fields are too long."
-            });
-
-        }
-
 
         // =========================================
         // EXISTING ATTACHMENTS SUPPORT
@@ -2436,24 +2319,17 @@ app.post(
             // GENERATE COMPLAINT REFERENCE
             // =========================================
 
-            const followupMethod = typeof followup === "string" ? followup.trim() : "";
-            if (!["SMS", "Email", "Notification"].includes(followupMethod)) {
+            const { rows: [resident] } = await client.query(
+                `SELECT mobile_number, is_mobile_verified, recovery_email, is_recovery_email_verified
+                 FROM public.users WHERE id = $1 AND account_status = 'active' FOR SHARE`,
+                [req.auth.userId]
+            );
+            const verifiedContact = followup === "Email"
+                ? resident?.is_recovery_email_verified && resident.recovery_email
+                : resident?.is_mobile_verified && resident.mobile_number;
+            if (!verifiedContact || (followup === "Email" ? contact.toLowerCase() !== verifiedContact.toLowerCase() : contact !== verifiedContact)) {
                 await client.query("ROLLBACK");
-                return res.status(400).json({ success: false, message: "Select Notification, SMS, or Email for report follow-up." });
-            }
-            if (followupMethod === "Email") {
-                const { rows } = await client.query(
-                    `SELECT 1 FROM public.users
-                     WHERE id = $1 AND is_recovery_email_verified AND recovery_email IS NOT NULL`,
-                    [req.auth.userId]
-                );
-                if (!rows.length) {
-                    await client.query("ROLLBACK");
-                    return res.status(400).json({
-                        success: false,
-                        message: "Add and verify a recovery email before selecting Email follow-up."
-                    });
-                }
+                return invalidInput(res, !verifiedContact && followup === "Email" ? "UNVERIFIED_EMAIL" : "CONTACT_MISMATCH");
             }
 
             // =========================================
@@ -2478,6 +2354,7 @@ app.post(
                         barangay,
                         block_number,
                         lot_number,
+                        contact_email,
                         status
                     )
 
@@ -2496,6 +2373,7 @@ app.post(
                     $10,
                     $11,
                     $12,
+                    $13,
                     'Submitted'
 
                  )
@@ -2513,11 +2391,11 @@ app.post(
 
                     req.auth.userId,
 
-                    `${req.auth.firstName} ${req.auth.lastName}`.trim(),
+                    name.trim(),
 
-                    contact,
+                    followup === "SMS" ? verifiedContact : null,
 
-                    followupMethod,
+                    followup,
 
                     category.trim(),
 
@@ -2531,7 +2409,9 @@ app.post(
 
                     blockNumber,
 
-                    lotNumber
+                    lotNumber,
+
+                    followup === "Email" ? verifiedContact : null
 
                 ]
 
@@ -2732,6 +2612,7 @@ app.get("/api/reports", requireAuth, async (req, res) => {
                 r.reference,
                 r.name,
                 r.contact,
+                r.contact_email AS "contactEmail",
                 r.followup,
                 r.report_type AS "reportType",
                 r.category,
@@ -2927,6 +2808,7 @@ app.get("/api/reports/:id", requireAuth, async (req, res) => {
                 r.reference,
                 r.name,
                 r.contact,
+                r.contact_email AS "contactEmail",
                 r.followup,
                 r.report_type AS "reportType",
                 r.category,

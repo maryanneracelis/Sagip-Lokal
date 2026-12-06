@@ -448,7 +448,9 @@
                     ["Report Status", report.status || "Status unavailable"]
                 ] },
                 { title: "Complainant Details", icon: "person", fields: [
-                    ["Full Name", report.name], ["Contact Number", report.contact],
+                    ["Full Name", report.name],
+                    report.followup === "Email" && report.contactEmail
+                        ? ["Email Address", report.contactEmail] : ["Contact Number", report.contact],
                     ["Preferred Follow-up", report.followup]
                 ] },
                 { title: "Complaint Details", icon: "clipboard", fields: [
@@ -894,7 +896,7 @@
                         await downloadReceipt(result.report);
                     }, "Downloading receipt...");
                 } catch {
-                    alert(window.SagipLanguage.translate("Unable to save this file."));
+                    alert(window.SagipLanguage.translate("Unable to download your receipt. Please try again."));
                 } finally {
                     this.disabled = false;
                 }
@@ -1161,7 +1163,7 @@
                     retry.type = "button";
                     retry.textContent = "Retry";
                     retry.addEventListener("click", refreshReports);
-                    list.replaceChildren("Unable to load reports. ", retry);
+                    list.replaceChildren("Unable to load your reports. Please try again. ", retry);
 
                 }
 

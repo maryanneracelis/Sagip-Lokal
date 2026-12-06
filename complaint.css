@@ -1333,3 +1333,15 @@
     height: 45px;
     font-size: 15px;
 }
+
+#description-count {
+    display: block;
+    text-align: right;
+    margin-top: 4px;
+    font-size: 12px;
+    color: #686868;
+}
+
+#description-count.at-limit {
+    color: #c62828;
+}

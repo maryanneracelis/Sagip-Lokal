@@ -1,0 +1,21 @@
+--- a/server.js
++++ b/server.js
+@@ -422,7 +422,7 @@
+             `SELECT r.reference, r.name AS resident, r.category, r.category_other, r.report_type,
+                     r.address, r.barangay, r.created_at, r.status,
+                     to_jsonb(r)->>'urgency' AS urgency, ${assignee} AS assignee
+-                    ${reference ? ", r.id, r.description" : ""}
++                    ${reference ? ", r.id, r.description, r.contact, CASE WHEN r.followup = 'Email' THEN r.contact_email END AS contact_email" : ""}
+              FROM public.reports r
+              WHERE to_jsonb(r)->>'deleted_at' IS NULL
+                AND lower(regexp_replace(trim(r.barangay), '^(brgy\\.?|barangay)[[:space:]]+', '', 'i')) = 'yakal'
+--- a/admin.js
++++ b/admin.js
+@@ -1882,6 +1882,7 @@
+     for (const [label, value] of [
+       ['Complaint', report.category_other || report.category || report.report_type],
+       ['Description', report.description],
++        [report.contact_email ? 'Email Address' : 'Contact Number', report.contact_email || report.contact],
+       ['Location', [report.address, report.barangay].filter(Boolean).join(', ')],
+       ['Reported', report.created_at && time(report.created_at)],
+       ['Status', report.status],

@@ -95,7 +95,7 @@
 
                     <div class="confirm-field">
 
-                        <h3>Contact Number</h3>
+                        <h3 id="review-contact-label">Contact Number</h3>
 
                         <p id="review-contact"></p>
 
@@ -316,7 +316,31 @@
 
     <!-- API CONNECTION -->
 
+    <dialog
+        id="app-alert-modal"
+        class="app-alert-modal"
+        aria-labelledby="app-alert-title"
+        aria-describedby="app-alert-message"
+    >
+
+        <div class="app-alert-icon">!</div>
+
+        <h2 id="app-alert-title">Submission Failed</h2>
+
+        <p id="app-alert-message"></p>
+
+        <form method="dialog">
+
+            <button type="submit" id="app-alert-ok">
+                OK
+            </button>
+
+        </form>
+
+    </dialog>
+
     <script src="api.js"></script>
+    <script src="resident-validation.js"></script>
     <script src="settings-language.js"></script>
 
 
@@ -412,8 +436,8 @@
                 typeof data.description === "string" &&
                 data.description.trim() &&
 
-                /^[0-9]{1,12}$/.test(data.blockNumber ?? "") &&
-                /^[0-9]{1,12}$/.test(data.lotNumber ?? "")
+                window.SagipValidation.isAddressNumber(data.blockNumber) &&
+                window.SagipValidation.isAddressNumber(data.lotNumber)
 
             );
 
@@ -440,6 +464,7 @@
                 complaint.name || "Not provided";
 
 
+            document.getElementById("review-contact-label").textContent = complaint.followup === "Email" ? "Email Address" : "Contact Number";
             document.getElementById("review-contact").toggleAttribute("data-no-translate", Boolean(complaint.contact));
             document.getElementById(
                 "review-contact"
@@ -495,7 +520,7 @@
             document.getElementById(
                 "review-barangay"
             ).textContent =
-                "Phase III, Barangay Yakal, Silang Cavite";
+                complaint.barangay;
 
 
             // =========================================
@@ -820,7 +845,7 @@
 
                         formData.append(
                             "barangay",
-                            complaint.barangay || "Yakal"
+                            complaint.barangay || ""
                         );
 
 
@@ -883,13 +908,9 @@
                             !result.report
                         ) {
 
-                            throw new Error(
-
-                                result.message ||
-
-                                "Unable to submit your complaint."
-
-                            );
+                            const error = new Error(result.message || "Unable to submit your report. Please try again.");
+                            error.code = result.code;
+                            throw error;
 
                         }
 
@@ -957,29 +978,20 @@
                             "complaint-success-reference"
                         ).textContent = savedReport.reference;
 
-                        document.getElementById(
-                            "complaint-success-overlay"
-                        ).showModal();
                     }, "Submitting your report...");
+                    document.getElementById("complaint-success-overlay").showModal();
 
                 } catch (error) {
 
 
-                    // No popup or modal
-
-                    console.error(
-                        "Report submission error:",
-                        error
-                    );
-
-
-                    // Only show an error if submission fails
-
-                    submitError.textContent =
-                        error.message ||
-                        "Unable to submit your complaint. Please try again.";
-
-                    submitError.hidden = false;
+                    const connectionError = error instanceof window.SagipApi.ConnectionError;
+                    const problem = window.SagipValidation.errors[error.code];
+                    const title = connectionError ? "Connection Unavailable" : problem?.[0] || "Submission Failed";
+                    const modal = document.getElementById("app-alert-modal");
+                    document.getElementById("app-alert-title").textContent = title;
+                    document.getElementById("app-alert-message").textContent =
+                        error.message || "Unable to submit your report. Please try again.";
+                    if (!modal.open) modal.showModal();
 
 
                     // Allow another submission attempt

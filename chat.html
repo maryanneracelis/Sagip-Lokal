@@ -1062,7 +1062,7 @@ thread.innerHTML = `${details}${messageMarkup}`;
             try {
                 await SagipApi.withLoading(() => downloadAttachment(previewFile.blob, previewFile.filename), "Downloading attachment...");
             } catch {
-                alert(window.SagipLanguage.translate("Unable to save this file."));
+                alert(window.SagipLanguage.translate("Unable to download this attachment. Please try again."));
             } finally {
                 savePreview.disabled = false;
             }
@@ -1320,12 +1320,12 @@ thread.innerHTML = `${details}${messageMarkup}`;
 
                 const result = await readApiJson(
                     response,
-                    "Unable to send your message."
+                    "Unable to send your message. Please try again."
                 );
 
                 if (!response.ok || !result.success) {
                     throw new Error(
-                        result.message || "Unable to send your message."
+                        result.message || "Unable to send your message. Please try again."
                     );
                 }
 
@@ -1343,7 +1343,7 @@ thread.innerHTML = `${details}${messageMarkup}`;
             } catch (error) {
 
                 setOutgoingState("Failed to send");
-                alert(window.SagipLanguage.translate(error.message || "Unable to send your message."));
+                alert(window.SagipLanguage.translate(error.message || "Unable to send your message. Please try again."));
 
             } finally {
 
@@ -1424,12 +1424,12 @@ thread.innerHTML = `${details}${messageMarkup}`;
 
                     const result = await readApiJson(
                         response,
-                        "Unable to remove report."
+                        "Unable to delete your report. Please try again."
                     );
 
                     if (!response.ok || !result.success) {
                         throw new Error(
-                            result.message || "Unable to remove report."
+                            result.message || "Unable to delete your report. Please try again."
                         );
                     }
 
@@ -1437,7 +1437,7 @@ thread.innerHTML = `${details}${messageMarkup}`;
 
                 } catch (error) {
 
-                    alert(window.SagipLanguage.translate(error.message || "Unable to remove report."));
+                    alert(window.SagipLanguage.translate(error.message || "Unable to delete your report. Please try again."));
 
                     button.disabled = false;
                 }

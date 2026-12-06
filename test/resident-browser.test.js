@@ -31,7 +31,7 @@ test("resident registration and conversation on mobile and desktop browser", {
         create: { width: 60, height: 40, channels: 3, background: "#354d94" }
     }).png().toBuffer();
     app.get("/api/auth/me", (_req, res) => res.json({
-        success: true, user: { firstName: "Resident", lastName: "Fixture", mobileNumber: "09123456789" }
+        success: true, user: { firstName: "Resident", lastName: "Fixture", mobileNumber: "09123456789", recoveryEmail: "fixture@example.invalid" }
     }));
     app.get("/api/resident/profile-picture", (_req, res) => {
         if (!pictureSaved) return res.sendStatus(204);
@@ -126,33 +126,69 @@ test("resident registration and conversation on mobile and desktop browser", {
         await page.waitForFunction(() => document.querySelector("#contact").value === "09123456789");
         const contact = page.locator("#contact");
         await contact.fill("09abcdefgh9");
-        assert.equal(await contact.inputValue(), "099");
+        assert.equal(await contact.inputValue(), "09abcdefgh9");
         await contact.fill("08123456789");
         assert.equal(await contact.evaluate(input => input.checkValidity()), false);
         await contact.fill("09987654321");
         assert.equal(await contact.evaluate(input => input.checkValidity()), true);
+        for (const size of [viewport, { width: 834, height: 1194 }]) {
+            await page.setViewportSize(size);
+            const dimensions = await page.evaluate(() => {
+                const field = document.getElementById("contact");
+                const followup = document.getElementById("followup");
+                const select = value => {
+                    followup.value = value;
+                    followup.dispatchEvent(new Event("change", { bubbles: true }));
+                };
+                const measure = () => {
+                    const rect = field.getBoundingClientRect();
+                    const styles = getComputedStyle(field);
+                    return [rect.width, rect.height, styles.fontSize, styles.borderRadius];
+                };
+                select("SMS");
+                const sms = measure();
+                select("Email");
+                const email = measure();
+                select("SMS");
+                return { sms, email, restored: field.value };
+            });
+            assert.deepEqual(dimensions.email, dimensions.sms);
+            assert.equal(dimensions.restored, "09123456789");
+        }
+        await page.setViewportSize(viewport);
         const [block, lot] = await Promise.all(["#block-number", "#lot-number"].map(selector =>
             page.locator(selector).boundingBox()
         ));
         assert.equal(block.y, lot.y);
         assert.equal(block.height, lot.height);
         assert.ok(Math.abs(block.width - lot.width) < 1 && block.x + block.width < lot.x);
-        await page.locator("#block-number").fill("003");
+        await page.locator("#block-number").fill("03");
         await page.locator("#lot-number").fill("04");
         await page.locator("#description").fill("Synthetic report");
         await page.evaluate(() => {
-            for (const [id, value] of [["category", "Noise Complaint"], ["followup", "Notification"]]) {
+            for (const [id, value] of [["category", "Noise Complaint"], ["followup", "Email"]]) {
                 const select = document.getElementById(id);
                 select.value = value;
                 select.dispatchEvent(new Event("change", { bubbles: true }));
             }
         });
+        assert.equal(await page.locator("#contact").getAttribute("type"), "email");
+        assert.equal(await page.locator('#followup option[value="Notification"]').count(), 0);
+        assert.equal(await page.locator("#description-count").textContent(), "16/500");
+        const location = page.locator("#incident-barangay");
+        await location.fill("Phase III, Barangay Yakal, Silang Cebu");
+        await page.locator("#next-complaint").click();
+        await page.locator("#app-alert-modal").waitFor({ state: "visible" });
+        assert.match(await page.locator("#app-alert-title").textContent(), /Out of Scope|Labas sa Saklaw/);
+        await page.locator("#app-alert-ok").click();
+        await location.fill("Phase III, Barangay Yakal, Silang Cavite");
         await page.locator("#next-complaint").click();
         await page.waitForURL("**/confirmation.html");
-        assert.equal(await page.locator("#review-address").textContent(), "Block 003 Lot 04");
+        assert.equal(await page.locator("#review-address").textContent(), "Block 03 Lot 04");
         assert.equal(await page.evaluate(() =>
             JSON.parse(sessionStorage.getItem("sagip_current_complaint")).followup
-        ), "Notification");
+        ), "Email");
+        assert.equal(await page.locator("#review-contact").textContent(), "fixture@example.invalid");
 
         await page.goto(origin + "/index.html");
         await page.locator("a.report-item").first().waitFor();

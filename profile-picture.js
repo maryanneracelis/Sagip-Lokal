@@ -165,7 +165,7 @@
                 if (!response.ok) {
                     if (response.status === 404) throw new Error("Profile picture updates are unavailable on this server.");
                     const result = await response.json().catch(() => null);
-                    throw new Error(result?.message || "Unable to save the profile picture. Please try again.");
+                    throw new Error(result?.message || "Unable to update your profile picture. Please try again.");
                 }
                 pictureRevision++;
                 displayPicture(blob);

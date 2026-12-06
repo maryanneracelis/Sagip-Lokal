@@ -110,7 +110,7 @@ test("registration OTP requests, resend and verification share one canonical num
 
     const details = {
         firstName: "Test", lastName: "Resident", birthday: "2000-01-01",
-        barangay: LOCATION_SETTINGS.barangay, phase: "1", streetNumber: "Block 02 Lot 12", termsVersion
+        barangay: "Barangay " + LOCATION_SETTINGS.barangay, phase: LOCATION_SETTINGS.phase, streetNumber: "Block 02 Lot 12", termsVersion
     };
     const send = (mobileNumber, status) => post("send-otp", { ...details, mobileNumber }, status);
 
@@ -119,16 +119,17 @@ test("registration OTP requests, resend and verification share one canonical num
     const underage = await post("send-otp", { ...details, mobileNumber: "09123456781", birthday: "2020-01-01" }, 400);
     assert.equal(underage.code, "AGE_REQUIREMENT");
     await post("send-otp", { ...details, mobileNumber: "09123456782", streetNumber: "Block X Lot 12" }, 400);
-    await send("+639123456780", 409);
+    await send("+639123456780", 400);
+    await send("09123456780", 409);
     await send("09123456789", 200);
     assert.match(consumeMockOtp(canonical), /^\d{5}$/);
-    const earlyResend = await send("639123456789", 429);
+    const earlyResend = await send("09123456789", 429);
     assert.match(earlyResend.message, /Please wait/);
     pending.last_sent_at = new Date(Date.now() - 61_000);
-    await send("  +639123456789  ", 200);
+    await send("09123456789", 200);
     const otp = consumeMockOtp(canonical);
     assert.match(otp, /^\d{5}$/);
-    const limited = await send("9123456789", 429);
+    const limited = await send("09123456789", 429);
     assert.match(limited.message, /Too many verification requests for this number/);
 
     const { enrollmentToken } = await post("email/send-otp", {
@@ -139,15 +140,15 @@ test("registration OTP requests, resend and verification share one canonical num
         mobileNumber, otp: code, passcode: "012345", emailEnrollmentToken: enrollmentToken, termsVersion
     }, status);
 
-    const incorrect = await verify("+639123456789", otp === "00000" ? "00001" : "00000", 400);
+    const incorrect = await verify(canonical, otp === "00000" ? "00001" : "00000", 400);
     assert.match(incorrect.message, /Attempts remaining: 4/);
     const confirmation = await post("verify-otp", {
-        mobileNumber: "9123456789", otp, confirmOnly: true, termsVersion
+        mobileNumber: canonical, otp, confirmOnly: true, termsVersion
     }, 200);
     assert.match(confirmation.registrationProof, /^[A-Za-z0-9_-]{43}$/);
     assert.equal(registered.has(canonical), false);
     await post("verify-otp", {
-        mobileNumber: "+639123456789", registrationProof: confirmation.registrationProof,
+        mobileNumber: canonical, registrationProof: confirmation.registrationProof,
         passcode: "012345", emailEnrollmentToken: enrollmentToken, termsVersion
     }, 201);
     assert.equal(pending, undefined);
