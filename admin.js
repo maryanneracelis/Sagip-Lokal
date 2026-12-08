@@ -6,6 +6,7 @@ const sections = {'Dashboard':[13943,14429],'Dispatchers':[13076,14699],'Request
 const tanodViews = [20001, 20002]
 const directoryPageSize = 8
 sections.Tanods = tanodViews
+const staffGenderOptions = ['Female', 'Male', 'Non-binary', 'Prefer not to say']
 let current
 let revision = 0
 let overlayRevision = 0
@@ -31,6 +32,112 @@ function dispatcherAvatar(id) {
     if (image.src !== dispatcherPhotoPlaceholder) image.src = dispatcherPhotoPlaceholder
   })
   image.src = id ? adminApi + dispatcherPhotoUrl(id) : dispatcherPhotoPlaceholder
+  avatar.append(image)
+  return avatar
+}
+
+function tanodDisplayId(id) {
+  return 'SL-T-' + String(id).padStart(4, '0')
+}
+
+function birthdayISO(value) {
+  if (value instanceof Date && !Number.isNaN(value.valueOf())) return value.toISOString().slice(0, 10)
+  const date = String(value || '').slice(0, 10)
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : ''
+}
+
+function localTodayISO() {
+  const today = new Date()
+  const pad = value => String(value).padStart(2, '0')
+  return `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`
+}
+
+function ageFromBirthday(birthday) {
+  const date = birthdayISO(birthday)
+  if (!date) return null
+  const [year, month, day] = date.split('-').map(Number)
+  const now = new Date()
+  let age = now.getFullYear() - year
+  if (now.getMonth() + 1 < month || (now.getMonth() + 1 === month && now.getDate() < day)) age--
+  return age >= 0 ? age : null
+}
+
+function birthdayLabel(birthday) {
+  const date = birthdayISO(birthday)
+  if (!date) return 'Not provided'
+  const [year, month, day] = date.split('-').map(Number)
+  return new Date(year, month - 1, day).toLocaleDateString('en-PH', {
+    year: 'numeric', month: 'long', day: 'numeric'
+  })
+}
+
+function appendDemographicDetails(host, profile) {
+  host.querySelector('.staff-demographic-details')?.remove()
+  const details = document.createElement('dl')
+  details.className = 'staff-demographic-details'
+  const rows = [
+    ['Gender', profile?.gender || 'Not specified'],
+    ['Birthday', birthdayLabel(profile?.birthday)],
+    ['Age', ageFromBirthday(profile?.birthday) === null ? '—' : ageFromBirthday(profile.birthday) + ' years old']
+  ]
+  for (const [label, value] of rows) {
+    const term = document.createElement('dt')
+    const detail = document.createElement('dd')
+    term.textContent = label
+    detail.textContent = value
+    details.append(term, detail)
+  }
+  host.append(details)
+  return details
+}
+
+function createDemographicFields(profile = {}, required = false) {
+  const group = document.createElement('div')
+  group.className = 'staff-demographic-fields'
+  const genderLabel = document.createElement('label')
+  genderLabel.textContent = 'Gender'
+  const gender = document.createElement('select')
+  gender.name = 'gender'
+  gender.required = required
+  const placeholder = document.createElement('option')
+  placeholder.value = ''
+  placeholder.textContent = 'Select gender'
+  gender.append(placeholder)
+  for (const value of staffGenderOptions) {
+    const option = document.createElement('option')
+    option.value = value
+    option.textContent = value
+    gender.append(option)
+  }
+  gender.value = profile.gender || ''
+  genderLabel.append(gender)
+
+  const birthdayLabelElement = document.createElement('label')
+  birthdayLabelElement.textContent = 'Birthday'
+  const birthday = document.createElement('input')
+  birthday.type = 'date'
+  birthday.name = 'birthday'
+  birthday.required = required
+  birthday.max = localTodayISO()
+  birthday.value = birthdayISO(profile.birthday)
+  birthdayLabelElement.append(birthday)
+  group.append(genderLabel, birthdayLabelElement)
+  return group
+}
+
+function tanodAvatar(tanod) {
+  const avatar = document.createElement('span')
+  avatar.className = 'dispatcher-presence-avatar'
+  avatar.setAttribute('aria-hidden', 'true')
+  const image = document.createElement('img')
+  image.alt = ''
+  image.addEventListener('error', () => {
+    if (image.src !== dispatcherPhotoPlaceholder) image.src = dispatcherPhotoPlaceholder
+  })
+  const photoPath = tanod?.has_photo
+    ? adminApi + '/tanods/' + encodeURIComponent(tanod.id) + '/photo'
+    : dispatcherPhotoPlaceholder
+  image.src = tanod?.photoVersion ? photoPath + '?v=' + tanod.photoVersion : photoPath
   avatar.append(image)
   return avatar
 }
@@ -77,6 +184,23 @@ function addDispatcherPhotoPicker() {
   cleanup.observe(dialog, { childList: true, attributes: true, attributeFilter: ['open'] })
 }
 
+function addDispatcherDemographicFields(profile = draft, required = false) {
+  const emailField = dialog.querySelector('[data-name="Field · Official email"]')
+  if (!emailField || dialog.querySelector('.staff-demographic-fields')) return
+  const group = createDemographicFields({
+    gender: profile.Gender ?? profile.gender,
+    birthday: profile.Birthday ?? profile.birthday
+  }, required)
+  group.classList.add('dispatcher-demographic-fields')
+  const gender = group.querySelector('[name="gender"]')
+  const birthday = group.querySelector('[name="birthday"]')
+  gender.dataset.field = 'Gender'
+  birthday.dataset.field = 'Birthday'
+  gender.addEventListener('change', () => { draft.Gender = gender.value })
+  birthday.addEventListener('input', () => { draft.Birthday = birthday.value })
+  emailField.after(group)
+}
+
 async function saveDispatcherPhoto(id) {
   const photo = draft.profilePhoto
   if (!photo) return
@@ -104,6 +228,7 @@ let savingPreferences = false
 let pendingSettingsConfirmation
 let notificationFeed = null
 let checkingNotifications = false
+let adminDirectoryPendingOpen = false
 const filterValues = new Map()
 const light = () => views[current]?.includes('light')
 const actionMenuView = /^(?:dispatcher-row-actions-overlay-menu|more-dispatcher-actions-overlay|resident-account-actions-overlay(?:-menu)?|deactivated-resident-actions-overlay|(?:dispatcher-account|resident-account|deactivated-resident)-access-controls-overlay)(?:-dark|-16836)?$/
@@ -643,20 +768,9 @@ async function render() {
   if (tanodView) renderTanodDirectory()
   prepare(desktop)
   attachBehaviors(desktop)
+  addDashboardBackButton(id)
   const settingsCards = desktop.querySelector('[data-name="Profile and notifications"]')
   if (settingsCards) {
-    const advanced = document.createElement('section')
-    advanced.className = 'settings-advanced'
-    advanced.innerHTML = `
-      <h2>Advanced</h2>
-      <div class="dispatcher-profile-actions">
-        <button type="button">
-          <img alt="" src="https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/users-fill.svg">
-          <span>Admin Directory</span><span aria-hidden="true">›</span>
-        </button>
-      </div>`
-    advanced.querySelector('button').onclick = showAdminDirectory
-    settingsCards.append(advanced)
     const saveButton = [...desktop.querySelectorAll('button')].find(button => button.textContent.trim() === 'Save settings')
     const notifications = settingsCards.querySelector('[data-name="Notifications"]')
     if (saveButton && notifications) {
@@ -702,6 +816,8 @@ async function render() {
     adminIdField.querySelector('p').textContent = 'Admin ID'
     adminIdField.querySelector('[data-name="Role value"] p').textContent = adminProfile?.loginId || '—'
   }
+  const adminProfileCard = desktop.querySelector('[data-name="Admin profile"]')
+  if (adminProfileCard && adminProfile) appendDemographicDetails(adminProfileCard, adminProfile)
   renderDispatchers()
   const requests = desktop.querySelector('[data-name="All community reports"]')
   if (requests) loadAdminRequests(requests)
@@ -718,6 +834,10 @@ async function render() {
   addNotificationInbox()
   moveThemeToggleToSidebar()
   if (adminProfile) pollAdminNotifications()
+  if (adminDirectoryPendingOpen && sections.Settings.includes(id)) {
+    adminDirectoryPendingOpen = false
+    showAdminDirectory()
+  }
 }
 
 function showAddAdmin(refreshAccounts) {
@@ -731,6 +851,8 @@ function showAddAdmin(refreshAccounts) {
     <label>Confirm password<input name="confirmation" type="password" required maxlength="1024" autocomplete="new-password"></label>
     <p role="status"></p>
     <div class="request-export-actions"><button type="button">Cancel</button><button type="submit">Add Admin</button></div>`
+  const passwordField = form.querySelector('[name="password"]').closest('label')
+  passwordField.before(createDemographicFields({}, true))
   const save = form.querySelector('[type="submit"]')
   const cancel = form.querySelector('[type="button"]')
   const message = form.querySelector('[role="status"]')
@@ -738,7 +860,7 @@ function showAddAdmin(refreshAccounts) {
   form.onsubmit = async event => {
     event.preventDefault()
     if (save.disabled) return
-    const { name, email, password, confirmation } = Object.fromEntries(new FormData(form))
+    const { name, email, password, confirmation, gender, birthday } = Object.fromEntries(new FormData(form))
     if (password !== confirmation) {
       message.textContent = 'Passwords do not match.'
       form.elements.namedItem('confirmation').focus()
@@ -750,7 +872,7 @@ function showAddAdmin(refreshAccounts) {
       const response = await adminRequest('/accounts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email, password })
+        body: JSON.stringify({ name, email, password, gender, birthday })
       })
       const account = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(account.message || 'Could not create the admin account.')
@@ -773,7 +895,7 @@ async function showAdminDirectory() {
   const directory = document.createElement('section')
   directory.className = 'settings-admin-directory'
   directory.innerHTML = `
-    <header><button type="button" aria-label="Back to Settings">‹</button><h2>Admin Directory</h2><span></span></header>
+    <header><button type="button" aria-label="Back to Dashboard" title="Back to Dashboard"><img alt="" src="https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/bold/arrow-left-bold.svg"></button><h2>Admin Directory</h2><span></span></header>
     <div class="settings-directory-filters"><input type="search" aria-label="Search admins" placeholder="Search name or Admin ID">
       <div class="live-request-tabs" role="group" aria-label="Account filters"></div>
     </div>
@@ -787,12 +909,12 @@ async function showAdminDirectory() {
   const header = directory.querySelector('header')
   const bell = desktop.querySelector('.admin-inbox-button')
   let addButton
+  const pageTitle = desktop.querySelector('[data-name="Page header"] [data-name="Title"] p')
+  if (pageTitle) pageTitle.textContent = 'Admin Directory'
   header.querySelector('button').onclick = () => {
-    addButton?.remove()
-    directory.remove()
-    settings.style.display = ''
-    settings.querySelector('.settings-advanced button')?.focus()
+    navigateWithLoading(sections.Dashboard[Number(light())])
   }
+  setAdminDirectoryNavSelected(true)
   if (adminProfile.canCreateAdmins && bell) {
     addButton = document.createElement('button')
     addButton.type = 'button'
@@ -898,6 +1020,7 @@ function showOtherAdminProfile(account, refreshAccounts) {
   status.dataset.residentStatus = account.account_status
   status.textContent = adminAccountStatus(account)
   summary.append(adminDirectoryAvatar(account.loginId), name, id, status)
+  appendDemographicDetails(panel, account)
   if (account.flagged_at && account.review_reason) {
     const reason = document.createElement('p')
     reason.textContent = account.review_reason
@@ -908,6 +1031,13 @@ function showOtherAdminProfile(account, refreshAccounts) {
   if (!canManage && account.loginId !== adminProfile.loginId) return
   const actions = document.createElement('div')
   actions.className = 'dispatcher-profile-actions'
+  if (canManage) {
+    const editDetails = document.createElement('button')
+    editDetails.type = 'button'
+    editDetails.innerHTML = '<img alt="" src="https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/pencil-simple-fill.svg"><span>Edit gender and birthday</span><span aria-hidden="true">›</span>'
+    editDetails.onclick = () => showAdminDemographicsForm(account, refreshAccounts)
+    actions.append(editDetails)
+  }
   const flagged = Boolean(account.flagged_at)
   const suspended = account.account_status === 'suspended'
   const options = [['activity', 'View Recent Logs', 'clock-counter-clockwise']]
@@ -926,6 +1056,46 @@ function showOtherAdminProfile(account, refreshAccounts) {
     actions.append(button)
   }
   panel.append(actions)
+}
+
+function showAdminDemographicsForm(account, refreshAccounts) {
+  const panel = openAdminDirectoryPanel('Edit demographics', () => showOtherAdminProfile(account, refreshAccounts))
+  const form = document.createElement('form')
+  form.className = 'tanod-profile-form'
+  form.innerHTML = '<p></p><p role="status"></p><div class="request-export-actions"><button type="button">Cancel</button><button type="submit">Save details</button></div>'
+  form.firstElementChild.textContent = account.name + ' · ' + account.loginId
+  form.firstElementChild.after(createDemographicFields(account, true))
+  const save = form.querySelector('[type="submit"]')
+  const cancel = form.querySelector('[type="button"]')
+  const message = form.querySelector('[role="status"]')
+  cancel.onclick = () => showOtherAdminProfile(account, refreshAccounts)
+  form.onsubmit = async event => {
+    event.preventDefault()
+    if (save.disabled) return
+    save.disabled = cancel.disabled = true
+    message.textContent = ''
+    try {
+      const response = await adminRequest('/accounts/' + encodeURIComponent(account.loginId) + '/demographics', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          gender: form.elements.namedItem('gender').value,
+          birthday: form.elements.namedItem('birthday').value
+        })
+      })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.message || 'Could not save the admin details.')
+      Object.assign(account, result)
+      if (typeof refreshAccounts === 'function') await refreshAccounts()
+      if (dialog.open && form.isConnected) showStatusDialog('success', 'Admin details saved')
+    } catch (error) {
+      message.textContent = error.message
+    } finally {
+      save.disabled = cancel.disabled = false
+    }
+  }
+  panel.append(form)
+  form.elements.namedItem('gender').focus()
 }
 
 function openAdminDirectoryPanel(title, back = () => dialog.close()) {
@@ -1017,6 +1187,7 @@ function showAdminProfileEditor() {
     <label>Recovery email<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
     <p role="status"></p>
     <div class="request-export-actions"><button type="button">Cancel</button><button type="submit">Save profile</button></div>`
+  form.querySelector('[name="email"]').closest('label').after(createDemographicFields(profile))
   const name = form.elements.namedItem('name')
   const email = form.elements.namedItem('email')
   const photo = form.elements.namedItem('photo')
@@ -1059,6 +1230,8 @@ function showAdminProfileEditor() {
       if (!response.ok) throw new Error(result.message || 'Could not save your profile.')
       if (adminProfile?.loginId !== profile.loginId) return
       Object.assign(adminProfile, result)
+      const profileCard = desktop.querySelector('[data-name="Admin profile"]')
+      if (profileCard) appendDemographicDetails(profileCard, adminProfile)
       const nameValue = desktop.querySelector('[data-name="Admin name value"] p')
       if (nameValue) nameValue.title = nameValue.textContent = result.name
       const emailValue = desktop.querySelector('[data-name="Admin email value"] p')
@@ -1084,18 +1257,69 @@ function showAdminProfileEditor() {
 function addTanodNavigation(selected) {
   const dispatcher = desktop.querySelector('[data-name="Nav item · Dispatchers"]')
   if (!dispatcher) return
-  const button = document.createElement('button')
-  button.type = 'button'
-  button.className = 'tanod-nav block h-[44px] relative rounded-[12px] shrink-0 w-[50px]'
-  button.dataset.name = 'Nav item · Tanods'
-  button.setAttribute('aria-label', 'Tanods')
-  button.innerHTML = '<img class="tanod-nav-icon" src="https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/bold/police-car-bold.svg" alt="">'
+  const makeNavButton = (name, label, icon, className = 'tanod-nav') => {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = `${className} block h-[44px] relative rounded-[12px] shrink-0 w-[50px]`
+    button.dataset.name = `Nav item · ${name}`
+    button.setAttribute('aria-label', label)
+    const weight = className === 'tanod-nav' ? `bold/${icon}-bold` : `fill/${icon}-fill`
+    button.innerHTML = `<img class="tanod-nav-icon" src="https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/${weight}.svg" alt="">`
+    return button
+  }
+  const adminButton = makeNavButton('Admin Directory', 'Admin Directory', 'users-three', 'admin-directory-nav')
+  const tanodButton = makeNavButton('Tanods', 'Tanods', 'police-car', 'tanod-nav')
+  dispatcher.after(adminButton)
+  adminButton.after(tanodButton)
+
+  // Keep Resident Accounts directly below Tanods in both collapsed and expanded navigation.
+  const residentButton = desktop.querySelector('[data-name="Nav item · Resident Accounts"]')
+  if (residentButton) tanodButton.after(residentButton)
+
   if (selected) {
-    button.setAttribute('aria-current', 'page')
+    tanodButton.setAttribute('aria-current', 'page')
     dispatcher.classList.remove('bg-[#c31a26]')
     dispatcher.classList.add('tanod-nav-inactive')
   }
-  dispatcher.after(button)
+}
+
+function setAdminDirectoryNavSelected(selected) {
+  const adminButton = desktop.querySelector('[data-name="Nav item · Admin Directory"]')
+  const settingsButton = desktop.querySelector('[data-name="Nav item · Settings"]')
+  adminButton?.classList.toggle('admin-directory-nav-selected', selected)
+  adminButton?.classList.toggle('admin-directory-nav-inactive', !selected)
+  if (selected) adminButton?.setAttribute('aria-current', 'page')
+  else adminButton?.removeAttribute('aria-current')
+  settingsButton?.classList.toggle('tanod-nav-inactive', selected)
+  if (selected) settingsButton?.removeAttribute('aria-current')
+}
+
+async function openAdminDirectoryFromNav() {
+  if (sections.Settings.includes(current)) {
+    await showAdminDirectory()
+    return
+  }
+  adminDirectoryPendingOpen = true
+  await navigateWithLoading(sections.Settings[Number(light())])
+}
+
+function addDashboardBackButton(id) {
+  if (views[id]?.startsWith('admin-dashboard')) return
+  const card = desktop.querySelector(
+    '[data-name="Dispatcher directory"], [data-name="Tanod directory"], [data-name="All community reports"], [data-name="Resident account directory"], [data-name="Activity history"], [data-name="Admin profile"]'
+  )
+  const heading = card?.querySelector(
+    '[data-name="Directory heading"], [data-name="Requests heading"], [data-name="Activity heading"], [data-name="Admin profile heading"]'
+  )
+  if (!card || !heading || heading.querySelector('.admin-card-dashboard-back')) return
+  const back = document.createElement('button')
+  back.type = 'button'
+  back.className = 'admin-card-dashboard-back'
+  back.setAttribute('aria-label', 'Back to Dashboard')
+  back.title = 'Back to Dashboard'
+  back.innerHTML = '<img alt="" src="https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/bold/arrow-left-bold.svg">'
+  back.onclick = () => navigate(sections.Dashboard[Number(light())])
+  heading.append(back)
 }
 
 async function renderTanodDirectory() {
@@ -1115,7 +1339,7 @@ async function renderTanodDirectory() {
   panel.innerHTML = `
     <div class="tanod-table-scroll">
       <table>
-        <thead><tr><th scope="col">Tanod</th><th scope="col">Area</th><th scope="col">Duty status</th></tr></thead>
+        <thead><tr><th scope="col">Tanod</th><th scope="col">Tanod ID</th><th scope="col">Area</th><th scope="col">Duty status</th></tr></thead>
         <tbody></tbody>
       </table>
     </div>`
@@ -1126,7 +1350,7 @@ async function renderTanodDirectory() {
   tabs.replaceChildren()
   const body = panel.querySelector('tbody')
   const loadingCell = body.insertRow().insertCell()
-  loadingCell.colSpan = 3
+  loadingCell.colSpan = 4
   loadingCell.textContent = 'Loading tanod roster…'
   let tanodRoster
   try {
@@ -1148,7 +1372,9 @@ async function renderTanodDirectory() {
     tanodRoster.sort((a, b) => a.name.localeCompare(b.name))
     selectedStatus = 'All'
     search.value = ''
-    page = Math.floor(tanodRoster.indexOf(created) / directoryPageSize) + 1
+    const displayOrder = [...tanodRoster].sort((a, b) => Number(b.status === 'Available') - Number(a.status === 'Available')
+      || a.id.localeCompare(b.id, undefined, { numeric: true, sensitivity: 'base' }))
+    page = Math.floor(displayOrder.indexOf(created) / directoryPageSize) + 1
     for (const tab of tabs.children) tab.setAttribute('aria-pressed', String(tab.dataset.status === 'All'))
     updateRows()
   })
@@ -1167,37 +1393,44 @@ async function renderTanodDirectory() {
     }
     const term = search.value.trim().toLowerCase()
     const matches = tanodRoster.filter(tanod =>
-      (selectedStatus === 'All' || tanod.status === selectedStatus) && tanod.name.toLowerCase().includes(term))
+      (selectedStatus === 'All' || tanod.status === selectedStatus)
+        && [tanod.name, tanodDisplayId(tanod.id)].join(' ').toLowerCase().includes(term))
+      .sort((a, b) => Number(b.status === 'Available') - Number(a.status === 'Available')
+        || a.id.localeCompare(b.id, undefined, { numeric: true, sensitivity: 'base' }))
     const pages = Math.ceil(matches.length / directoryPageSize)
     page = Math.min(page, Math.max(1, pages))
     body.replaceChildren()
     for (const tanod of matches.slice((page - 1) * directoryPageSize, page * directoryPageSize)) {
       const row = body.insertRow()
       row.className = 'tanod-profile-row'
-      const name = document.createElement('button')
-      name.type = 'button'
-      name.textContent = tanod.name
       const identity = row.insertCell()
-      identity.append(name)
+      identity.className = 'tanod-directory-identity'
+      identity.append(tanodAvatar(tanod))
+      const text = document.createElement('div')
+      const name = document.createElement('span')
+      name.textContent = tanod.name
+      text.append(name)
       if (tanod.contact_number) {
         const contact = document.createElement('div')
         contact.textContent = tanod.contact_number
-        identity.append(contact)
+        text.append(contact)
       }
+      identity.append(text)
       row.onclick = () => showTanodProfile(tanod, updateRows)
+      row.insertCell().textContent = tanodDisplayId(tanod.id)
       row.insertCell().textContent = tanod.phase || 'Brgy. Yakal'
       const status = row.insertCell()
       status.textContent = tanod.status
-      status.dataset.status = tanod.status
+      status.dataset.status = tanod.status.toLowerCase()
     }
     if (!body.rows.length) {
       const cell = body.insertRow().insertCell()
-      cell.colSpan = 3
+      cell.colSpan = 4
       cell.append(tanodRoster.length ? emptyState('No matching tanods', 'Try a different search or duty status.') : emptyState('No tanods yet', 'Add a tanod to start your roster.'))
     }
     renderDirectoryPager(footer, page, pages, 'Tanod pages', next => { page = next; updateRows() })
   }
-  for (const status of ['All', 'Available', 'On-Patrol', 'Off-Duty']) {
+  for (const status of ['All', 'Available', 'Unavailable', 'Off-duty']) {
     const button = document.createElement('button')
     button.type = 'button'
     button.className = 'dispatcher-flag-tab directory-filter'
@@ -1228,56 +1461,57 @@ function showTanodProfile(tanod, refreshRows) {
     <div class="dispatcher-profile-summary"><h3></h3><p>Brgy. Yakal</p></div>
     <form class="tanod-profile-form">
       <label>Full name<input name="name" required maxlength="120"></label>
-      <label>Duty status<select name="status"><option>Available</option><option>On-Patrol</option><option>Off-Duty</option></select></label>
       <button type="submit">Save changes</button>
       <p role="status"></p>
     </form>`
   const summary = panel.querySelector('.dispatcher-profile-summary')
-  const avatar = dispatcherAvatar()
+  const avatar = tanodAvatar(tanod)
   const image = avatar.querySelector('img')
-  if (tanod?.has_photo) image.src = adminApi + '/tanods/' + encodeURIComponent(tanod.id) + '/photo'
   summary.prepend(avatar)
   const heading = summary.querySelector('h3')
   heading.textContent = tanod?.name || 'Add tanod'
   if (tanod) {
     const id = document.createElement('p')
-    id.textContent = 'SL-T-' + tanod.id.padStart(4, '0')
+    id.textContent = tanodDisplayId(tanod.id)
     summary.append(id)
+    appendDemographicDetails(panel, tanod)
   }
   const back = panel.querySelector('header button')
   back.onclick = () => dialog.close()
   const form = panel.querySelector('form')
   const name = form.elements.namedItem('name')
-  const status = form.elements.namedItem('status')
   name.value = tanod?.name || ''
-  status.value = tanod?.status || 'Off-Duty'
+  name.closest('label').after(createDemographicFields(tanod || {}, creating))
+  const gender = form.elements.namedItem('gender')
+  const birthday = form.elements.namedItem('birthday')
   if (creating) {
     const submit = form.querySelector('button[type="submit"]')
     submit.textContent = 'Add tanod'
-    const photo = document.createElement('label')
-    photo.className = 'tanod-create-photo'
-    photo.innerHTML = 'Profile photo <input type="file" name="photo" accept="image/jpeg,image/png,image/webp">'
-    form.prepend(photo)
     const contact = document.createElement('label')
     contact.innerHTML = 'Contact number<input type="tel" name="contact" maxlength="21" placeholder="Contact number">'
-    form.querySelector('select').closest('label').before(contact)
-    const picker = photo.querySelector('input')
-    let preview
-    picker.onchange = () => {
-      const file = picker.files[0]
-      picker.setCustomValidity(file?.size > 5242880 ? 'Choose a photo up to 5 MB.' : '')
-      if (preview) URL.revokeObjectURL(preview)
-      preview = file && !picker.validationMessage ? URL.createObjectURL(file) : null
-      image.src = preview || dispatcherPhotoPlaceholder
-      if (!preview) picker.reportValidity()
-    }
-    const cleanup = new MutationObserver(() => {
-      if (panel.isConnected && dialog.open) return
-      if (preview) URL.revokeObjectURL(preview)
-      cleanup.disconnect()
-    })
-    cleanup.observe(dialog, { childList: true, attributes: true, attributeFilter: ['open'] })
+    form.prepend(contact)
   }
+  const photo = document.createElement('label')
+  photo.className = 'tanod-create-photo'
+  photo.innerHTML = 'Profile photo <input type="file" name="photo" accept="image/jpeg,image/png,image/webp">'
+  form.prepend(photo)
+  const picker = photo.querySelector('input')
+  let preview
+  picker.onchange = () => {
+    const file = picker.files[0]
+    const validType = !file || ['image/jpeg', 'image/png', 'image/webp'].includes(file.type)
+    picker.setCustomValidity(file && (!validType || file.size > 5242880) ? 'Choose a JPG, PNG, or WebP photo up to 5 MB.' : '')
+    if (preview) URL.revokeObjectURL(preview)
+    preview = file && !picker.validationMessage ? URL.createObjectURL(file) : null
+    image.src = preview || dispatcherPhotoPlaceholder
+    if (!preview) picker.reportValidity()
+  }
+  const cleanup = new MutationObserver(() => {
+    if (panel.isConnected && dialog.open) return
+    if (preview) URL.revokeObjectURL(preview)
+    cleanup.disconnect()
+  })
+  cleanup.observe(dialog, { childList: true, attributes: true, attributeFilter: ['open'] })
   name.addEventListener('input', () => name.setCustomValidity(''))
   form.addEventListener('submit', async event => {
     event.preventDefault()
@@ -1292,16 +1526,14 @@ function showTanodProfile(tanod, refreshRows) {
     const message = form.querySelector('[role="status"]')
     save.disabled = true
     try {
-      const fields = { name: value, status: status.value }
-      const body = creating ? new FormData(form) : JSON.stringify(fields)
-      if (creating) {
-        body.set('name', value)
-        body.set('contact', form.elements.contact.value.trim())
-        if (!form.elements.photo.files.length) body.delete('photo')
-      }
+      const body = new FormData()
+      body.set('name', value)
+      body.set('gender', gender.value)
+      body.set('birthday', birthday.value)
+      if (creating) body.set('contact', form.elements.contact.value.trim())
+      if (picker.files.length) body.set('photo', picker.files[0])
       const response = await adminRequest(creating ? '/tanods' : '/tanods/' + encodeURIComponent(tanod.id), {
         method: creating ? 'POST' : 'PATCH',
-        headers: creating ? undefined : { 'Content-Type': 'application/json' },
         body
       })
       const result = await response.json()
@@ -1313,6 +1545,11 @@ function showTanodProfile(tanod, refreshRows) {
       }
       Object.assign(tanod, result)
       heading.textContent = tanod.name
+      appendDemographicDetails(panel, tanod)
+      if (result.has_photo) {
+        tanod.photoVersion = Date.now()
+        image.src = adminApi + '/tanods/' + encodeURIComponent(tanod.id) + '/photo?v=' + tanod.photoVersion
+      }
       refreshRows()
       message.textContent = 'Changes saved.'
     } catch (error) {
@@ -1533,6 +1770,7 @@ document.addEventListener('click', async event=>{
     if (el === dialog && event.target === dialog) { dialog.close(); return }
     const name = el.dataset?.name || ''
     if (el.dataset?.destination) { navigate(Number(el.dataset.destination)); return }
+    if (name === 'Nav item · Admin Directory') { openAdminDirectoryFromNav(); return }
     const section = sections[name.replace('Nav item · ','')]
     if (section) { navigateWithLoading(section[Number(light())]); return }
     const action = actions[el.dataset?.nodeId]
@@ -1600,7 +1838,10 @@ async function showDialog(id, trigger) {
     progress.innerHTML = `<span>Step ${step} of 2</span><progress aria-label="Account setup progress" value="${step}" max="2"></progress>`
     card.prepend(progress)
   }
-  if (/^(?:add-dispatcher-overlay|edit-dispatcher)/.test(views[id])) addDispatcherPhotoPicker()
+  if (/^(?:add-dispatcher-overlay|edit-dispatcher)/.test(views[id])) {
+    addDispatcherPhotoPicker()
+    addDispatcherDemographicFields(draft, views[id].startsWith('add-dispatcher-overlay'))
+  }
   if (/^add-dispatcher-(?:overlay|step-2-login-details)/.test(views[id])) {
     const panel = document.createElement('section')
     panel.className = 'dispatcher-profile-panel dispatcher-create-panel'
@@ -2023,7 +2264,9 @@ async function createDispatcher() {
       body: JSON.stringify({
         name: draft['Full name'],
         email: draft['Official email'],
-        password
+        password,
+        gender: draft.Gender,
+        birthday: draft.Birthday
       })
     })
     const result = await response.json().catch(() => ({}))
@@ -2053,14 +2296,17 @@ async function handleFormAction(el, target) {
     draft = {}
   }
   if (/Continue to dispatcher login details|Create dispatcher account|Save dispatcher|Save permanent password/i.test(name)) {
-    for (const input of dialog.querySelectorAll('input[required]')) if (!input.reportValidity()) return false
+    for (const input of dialog.querySelectorAll('input[required], select[required]')) if (!input.reportValidity()) return false
   }
   if (/Create dispatcher account/i.test(name)) {
     return createDispatcher()
   }
   if (dialog.open && /dispatcher/.test(views[overlayId])) {
     if (/^Save dispatcher$/i.test(name)) {
-      return updateDispatcher({ operation: 'edit', name: draft['Full name'], email: draft['Official email'] })
+      return updateDispatcher({
+        operation: 'edit', name: draft['Full name'], email: draft['Official email'],
+        gender: draft.Gender, birthday: draft.Birthday
+      })
     }
     if (/^Save permanent password$/i.test(name)) {
       return updateDispatcher({
@@ -2502,6 +2748,7 @@ async function loadResidentDirectory(panel) {
         identity.className = 'dispatcher-directory-identity'
         nameCell.replaceWith(identity)
         identity.append(dispatcherAvatar(), nameCell)
+        row.children[3].dataset.residentAccountStatus = resident.account_status?.toLowerCase() || 'unknown'
         row.tabIndex = 0
         row.setAttribute('role', 'button')
         row.setAttribute('aria-label', 'View profile for ' + resident.name)
@@ -3157,52 +3404,87 @@ function showRequestsPreview(reports, reportValues, context) {
 async function showRequestDetails(reference) {
   const stamp = ++overlayRevision
   dialog.classList.remove('anchored-action-menu', 'centered-feedback', 'frame-feedback', 'viewport-filter-menu')
-  Object.assign(dialog.style, { width: '540px', height: 'auto', inset: '', margin: '' })
-  const card = document.createElement('div')
-  card.className = 'dispatcher-activity-card request-detail-card'
-  card.classList.toggle('light', light())
-  const title = document.createElement('h2')
-  title.textContent = 'Report details · ' + reference
-  const body = document.createElement('div')
-  body.textContent = 'Loading report…'
-  body.setAttribute('aria-live', 'polite')
-  const close = document.createElement('button')
-  close.type = 'button'
-  close.textContent = 'Close'
-  close.onclick = () => dialog.close()
-  card.append(title, body, close)
-  dialog.replaceChildren(card)
+  Object.assign(dialog.style, { width: '', height: '', inset: '', margin: '' })
+  const panel = document.createElement('section')
+  panel.className = 'dispatcher-profile-panel request-profile-panel'
+  panel.innerHTML = `
+    <header><button type="button" aria-label="Back to Requests"><img alt="" src="https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/bold/arrow-left-bold.svg"></button><h2>Request profile</h2></header>
+    <div class="request-submitter-card" aria-live="polite">Loading request…</div>
+    <section class="request-profile-section"><h3>Report details</h3><dl class="request-profile-fields"></dl></section>
+    <section class="request-profile-section"><h3>Status history</h3><ul class="request-profile-history"></ul></section>`
+  panel.querySelector('header h2').textContent = 'Request · ' + reference
+  panel.querySelector('header button').onclick = () => dialog.close()
+  const submitter = panel.querySelector('.request-submitter-card')
+  const fields = panel.querySelector('.request-profile-fields')
+  const history = panel.querySelector('.request-profile-history')
+  dialog.replaceChildren(panel)
   if (!dialog.open) dialog.showModal()
   const time = value => new Date(value).toLocaleString('en-PH', { timeZone: 'Asia/Manila' })
   try {
     const response = await adminRequest('/requests/' + encodeURIComponent(reference))
-    if (!dialog.open || stamp !== overlayRevision) return
+    if (!dialog.open || stamp !== overlayRevision || !panel.isConnected) return
     if (!response.ok) {
-      body.textContent = response.status === 404 ? 'Report no longer available.' : 'Could not load this report.'
+      submitter.textContent = response.status === 404 ? 'Report no longer available.' : 'Could not load this report.'
       return
     }
     const report = await response.json()
     if (!dialog.open || stamp !== overlayRevision) return
-    const fields = document.createElement('dl')
     for (const [label, value] of [
       ['Complaint', report.category_other || report.category || report.report_type],
       ['Description', report.description],
       ['Location', [report.address, report.barangay].filter(Boolean).join(', ')],
       ['Reported', report.created_at && time(report.created_at)],
       ['Status', report.status],
-      ['Assigned dispatcher', report.assignee || (['Resolved', 'Closed', 'Escalated', 'Out of Scope'].includes(report.status)
+      ['Assigned Dispatch ID', report.assignee || (['Resolved', 'Closed', 'Escalated', 'Out of Scope'].includes(report.status)
         ? 'No active assignment' : 'Unassigned')]
     ]) {
       const term = document.createElement('dt')
       term.textContent = label
       const detail = document.createElement('dd')
       detail.textContent = value || '—'
+      if (label === 'Status') detail.dataset.requestStatus = String(value || '').toLowerCase()
+      if (label === 'Description') {
+        term.className = 'request-description-label'
+        detail.className = 'request-detail-description'
+      }
       fields.append(term, detail)
     }
-    const historyTitle = document.createElement('h3')
-    historyTitle.textContent = 'Status history'
-    const history = document.createElement('ul')
-    for (const event of report.history) {
+    const resident = report.resident_profile || {}
+    const identity = document.createElement('div')
+    identity.className = 'request-submitter-identity'
+    identity.append(dispatcherAvatar())
+    const identityText = document.createElement('div')
+    const residentName = document.createElement('strong')
+    residentName.className = 'request-resident-name'
+    residentName.textContent = resident.name || report.resident || 'Unknown resident'
+    const caption = document.createElement('span')
+    caption.textContent = resident.id ? 'Resident · ' + resident.id : 'Resident profile not linked'
+    identityText.append(residentName, caption)
+    identity.append(identityText)
+    submitter.replaceChildren()
+    const submitterTitle = document.createElement('h3')
+    submitterTitle.textContent = 'Submitted by'
+    submitter.append(submitterTitle, identity)
+    const residentDetails = document.createElement('dl')
+    const profileRows = resident.id
+      ? [
+          ['Mobile number', resident.mobile_number],
+          ['Phone OTP', resident.is_mobile_verified ? 'Verified' : 'Unverified'],
+          ['Account status', resident.account_status],
+          ['Registered', resident.created_at && time(resident.created_at)]
+        ]
+      : [['Report contact', report.contact]]
+    for (const [label, value] of profileRows) {
+      if (!value) continue
+      const term = document.createElement('dt')
+      const detail = document.createElement('dd')
+      term.textContent = label
+      detail.textContent = value
+      if (label === 'Account status') detail.dataset.residentStatus = String(value).toLowerCase()
+      residentDetails.append(term, detail)
+    }
+    if (residentDetails.children.length) submitter.append(residentDetails)
+    for (const event of report.history || []) {
       const entry = document.createElement('li')
       entry.textContent = event.status + (event.created_at ? ' · ' + time(event.created_at) : '')
       history.append(entry)
@@ -3212,9 +3494,8 @@ async function showRequestDetails(reference) {
       empty.append(emptyState('No status changes yet', 'Updates to this report will appear here.'))
       history.append(empty)
     }
-    body.replaceChildren(fields, historyTitle, history)
   } catch {
-    if (dialog.open && stamp === overlayRevision) body.textContent = 'Could not load this report. Please try again.'
+    if (dialog.open && stamp === overlayRevision) submitter.textContent = 'Could not load this report. Please try again.'
   }
 }
 
@@ -3234,6 +3515,8 @@ function renderDispatchers() {
   const matches = dispatchers.filter(row =>
     filters[dispatcherFilter](row)
     && [row.name, row.email, row.id].join(' ').toLowerCase().includes(term))
+    .sort((a, b) => Number(b.status === 'Online') - Number(a.status === 'Online')
+      || a.id.localeCompare(b.id, undefined, { numeric: true, sensitivity: 'base' }))
   const pageSize = directoryPageSize
   const pageCount = Math.ceil(matches.length / pageSize)
   dispatcherPage = Math.min(dispatcherPage, Math.max(1, pageCount))
@@ -3329,7 +3612,10 @@ function showDispatcherProfile(dispatcher, trigger) {
   opener = trigger
   selectedDispatcher = dispatcher
   dispatcherManaging = true
-  draft = { id: dispatcher.id, 'Full name': dispatcher.name, 'Official email': dispatcher.email }
+  draft = {
+    id: dispatcher.id, 'Full name': dispatcher.name, 'Official email': dispatcher.email,
+    Gender: dispatcher.gender || '', Birthday: dispatcher.birthday || ''
+  }
   dialog.classList.remove('anchored-action-menu', 'viewport-filter-menu', 'centered-feedback', 'frame-feedback')
   Object.assign(dialog.style, { width: '', height: '', inset: '', margin: '' })
   const panel = document.createElement('section')
@@ -3350,6 +3636,9 @@ function showDispatcherProfile(dispatcher, trigger) {
   const details = panel.querySelector('dl')
   for (const [label, value] of [
     ['Status', dispatcher.status],
+    ['Gender', dispatcher.gender || 'Not specified'],
+    ['Birthday', birthdayLabel(dispatcher.birthday)],
+    ['Age', ageFromBirthday(dispatcher.birthday) === null ? '—' : ageFromBirthday(dispatcher.birthday) + ' years old'],
     ['Last active', dispatcher.last_seen_at ? new Date(dispatcher.last_seen_at).toLocaleString() : '—'],
     ['Current load', dispatcher.current_load ?? '—'],
     ...(dispatcher.flagged_at ? [['Review reason', dispatcher.review_reason || '—']] : [])

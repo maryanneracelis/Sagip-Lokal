@@ -11,6 +11,29 @@ const path = require("node:path");
 
 const app = express();
 const PORT = 4000;
+const staffGenders = new Set(["Female", "Male", "Non-binary", "Prefer not to say"]);
+
+function manilaTodayISO() {
+    const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone: "Asia/Manila", year: "numeric", month: "2-digit", day: "2-digit"
+    }).formatToParts(new Date());
+    const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+    return `${values.year}-${values.month}-${values.day}`;
+}
+
+function normalizeStaffDemographics(gender, birthday, required = false) {
+    const normalizedGender = typeof gender === "string" && gender.trim() ? gender.trim() : null;
+    const normalizedBirthday = typeof birthday === "string" && birthday.trim() ? birthday.trim() : null;
+    if ((required && (!normalizedGender || !normalizedBirthday)) ||
+        (normalizedGender && !staffGenders.has(normalizedGender))) return null;
+    if (normalizedBirthday) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(normalizedBirthday)) return null;
+        const parsed = new Date(`${normalizedBirthday}T00:00:00Z`);
+        if (Number.isNaN(parsed.valueOf()) || parsed.toISOString().slice(0, 10) !== normalizedBirthday ||
+            normalizedBirthday > manilaTodayISO()) return null;
+    }
+    return { gender: normalizedGender, birthday: normalizedBirthday };
+}
 
 // Configure CORS once, before all API routes.
 app.use(cors({
@@ -117,7 +140,7 @@ async function requireAdmin(req, res, next) {
     if (!hash) return res.sendStatus(401);
     try {
         const result = await pool.query(
-            `SELECT a.id, a.login_id, a.full_name, a.recovery_email,
+            `SELECT a.id, a.login_id, a.full_name, a.recovery_email, a.gender, a.birthday,
                     to_jsonb(a)->'notification_preferences' AS notification_preferences
              FROM public.staff_sessions s
              JOIN public.staff_accounts a ON a.id = s.staff_account_id
@@ -141,6 +164,8 @@ app.get("/api/admin/session", requireAdmin, (req, res) => res.json({
     name: req.adminName,
     loginId: req.adminAccount.login_id,
     email: req.adminAccount.recovery_email,
+    gender: req.adminAccount.gender,
+    birthday: req.adminAccount.birthday,
     canCreateAdmins: req.adminAccount.login_id === superAdminId,
     preferences: req.adminAccount.notification_preferences || {},
     reportOrganization: {
@@ -153,7 +178,8 @@ app.get("/api/admin/session", requireAdmin, (req, res) => res.json({
 app.get("/api/admin/accounts", requireAdmin, async (req, res) => {
     try {
         const { rows } = await pool.query(
-            `SELECT a.login_id AS "loginId", a.full_name AS name, a.account_status, a.flagged_at,
+            `SELECT a.login_id AS "loginId", a.full_name AS name, a.gender, a.birthday,
+                    a.account_status, a.flagged_at,
                     to_jsonb(a)->>'review_reason' AS review_reason,
                     (SELECT max(created_at) FROM public.staff_sessions WHERE staff_account_id = a.id) AS last_sign_in
              FROM public.staff_accounts a
@@ -193,6 +219,35 @@ app.get("/api/admin/accounts/:id/activity", requireAdmin, async (req, res) => {
     } catch (error) {
         logDatabaseError("Admin account activity failed:", error);
         res.status(503).json({ message: "Could not load account activity." });
+    }
+});
+
+app.patch("/api/admin/accounts/:id/demographics", requireAdmin, async (req, res) => {
+    const { id } = req.params;
+    const demographics = normalizeStaffDemographics(req.body?.gender, req.body?.birthday, true);
+    if (req.adminAccount.login_id !== superAdminId) return res.sendStatus(403);
+    if (!/^SL-A-[0-9]{4}$/.test(id) || id === superAdminId || !demographics) {
+        return res.status(400).json({ message: "Choose a gender and a valid birthday." });
+    }
+    try {
+        const { rows: [account] } = await pool.query(
+            `WITH updated AS (
+                 UPDATE public.staff_accounts
+                 SET gender = $2, birthday = $3
+                 WHERE login_id = $1 AND role = 'admin'
+                 RETURNING id, full_name AS name, gender, birthday
+             ), logged AS (
+                 INSERT INTO public.admin_profile_activity (admin_id, admin_name, action)
+                 SELECT $4, $5, 'Updated admin demographics · ' || $1 FROM updated
+             )
+             SELECT name, gender, birthday FROM updated`,
+            [id, demographics.gender, demographics.birthday, req.adminAccount.id, req.adminName]
+        );
+        if (!account) return res.status(404).json({ message: "Admin account not found." });
+        res.json(account);
+    } catch (error) {
+        logDatabaseError("Admin demographics update failed:", error);
+        res.status(503).json({ message: "Could not save the admin details." });
     }
 });
 
@@ -240,12 +295,13 @@ app.patch("/api/admin/accounts/:id/access", requireAdmin, async (req, res) => {
 
 app.post("/api/admin/accounts", requireAdmin, async (req, res) => {
     if (req.adminAccount.login_id !== superAdminId) return res.sendStatus(403);
-    const { name, email, password } = req.body || {};
+    const { name, email, password, gender, birthday } = req.body || {};
+    const demographics = normalizeStaffDemographics(gender, birthday, true);
     if (typeof name !== "string" || !name.trim() || name.trim().length > 160 ||
         typeof email !== "string" || email.trim().length > 254 ||
         !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ||
-        typeof password !== "string" || password.length < 10 || password.length > 1024) {
-        return res.status(400).json({ message: "Enter a name, a valid recovery email, and a password of 10 to 1024 characters." });
+        typeof password !== "string" || password.length < 10 || password.length > 1024 || !demographics) {
+        return res.status(400).json({ message: "Enter a name, recovery email, password, gender, and a valid birthday." });
     }
     let client;
     try {
@@ -266,9 +322,11 @@ app.post("/api/admin/accounts", requireAdmin, async (req, res) => {
         }
         const loginId = "SL-A-" + String(number).padStart(4, "0");
         const { rows: [account] } = await client.query(
-            `INSERT INTO public.staff_accounts (login_id, full_name, recovery_email, password_hash, role, account_status)
-             VALUES ($1, $2, $3, $4, 'admin', 'active') RETURNING login_id AS "loginId", full_name AS name`,
-            [loginId, name.trim(), email.trim().toLowerCase(), `scrypt:${salt.toString("hex")}:${hash.toString("hex")}`]
+            `INSERT INTO public.staff_accounts (login_id, full_name, recovery_email, password_hash, role, account_status, gender, birthday)
+             VALUES ($1, $2, $3, $4, 'admin', 'active', $5, $6)
+             RETURNING login_id AS "loginId", full_name AS name, gender, birthday`,
+            [loginId, name.trim(), email.trim().toLowerCase(), `scrypt:${salt.toString("hex")}:${hash.toString("hex")}`,
+                demographics.gender, demographics.birthday]
         );
         await client.query(
             "INSERT INTO public.admin_profile_activity (admin_id, admin_name, action) VALUES ($1, $2, $3)",
@@ -302,18 +360,19 @@ app.get(["/api/admin/profile/photo", "/api/admin/accounts/:id/photo"], requireAd
     }
 });
 
-const adminPhotoUpload = multer({ limits: { fileSize: 5242880, files: 1, fields: 2 } }).single("photo");
+const adminPhotoUpload = multer({ limits: { fileSize: 5242880, files: 1, fields: 4 } }).single("photo");
 app.patch("/api/admin/profile", requireAdmin, (req, res, next) => {
     adminPhotoUpload(req, res, error => {
         if (error) return res.status(400).json({ message: "Choose one photo up to 5 MB." });
         next();
     });
 }, async (req, res) => {
-    const { name, email } = req.body || {};
+    const { name, email, gender, birthday } = req.body || {};
+    const demographics = normalizeStaffDemographics(gender, birthday);
     if (typeof name !== "string" || !name.trim() || name.trim().length > 160 ||
         typeof email !== "string" || email.trim().length > 254 ||
-        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-        return res.status(400).json({ message: "Enter a name and a valid recovery email." });
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || !demographics) {
+        return res.status(400).json({ message: "Enter a name, valid recovery email, gender, and birthday." });
     }
     if (req.file && !validProfilePhoto(req.file.buffer, req.file.mimetype)) {
         return res.status(400).json({ message: "Choose a JPG, PNG, or WebP photo." });
@@ -321,16 +380,16 @@ app.patch("/api/admin/profile", requireAdmin, (req, res, next) => {
     try {
         const { rows: [profile] } = await pool.query(
             `WITH previous AS (
-                 SELECT id, full_name, recovery_email FROM public.staff_accounts
+                 SELECT id, full_name, recovery_email, gender, birthday FROM public.staff_accounts
                  WHERE id = $1 AND role = 'admin' AND account_status = 'active'
                  FOR UPDATE
              ), updated AS (
-                 UPDATE public.staff_accounts a SET full_name = $2, recovery_email = $3
+                 UPDATE public.staff_accounts a SET full_name = $2, recovery_email = $3, gender = $4, birthday = $5
                  FROM previous p WHERE a.id = p.id
-                 RETURNING a.id, a.full_name AS name, a.recovery_email AS email
+                 RETURNING a.id, a.full_name AS name, a.recovery_email AS email, a.gender, a.birthday
              ), saved_photo AS (
                  INSERT INTO public.admin_profile_photos AS existing (admin_id, content_type, photo)
-                 SELECT id, $4, $5::bytea FROM updated WHERE $5 IS NOT NULL
+                 SELECT id, $6, $7::bytea FROM updated WHERE $7 IS NOT NULL
                  ON CONFLICT (admin_id) DO UPDATE SET content_type = EXCLUDED.content_type, photo = EXCLUDED.photo
                  WHERE (existing.content_type, existing.photo) IS DISTINCT FROM (EXCLUDED.content_type, EXCLUDED.photo)
                  RETURNING admin_id
@@ -339,13 +398,17 @@ app.patch("/api/admin/profile", requireAdmin, (req, res, next) => {
                  SELECT u.id, u.name, 'Profile updated · ' || concat_ws(', ',
                      CASE WHEN p.full_name IS DISTINCT FROM u.name THEN 'Full name' END,
                      CASE WHEN p.recovery_email IS DISTINCT FROM u.email THEN 'Recovery email' END,
+                     CASE WHEN p.gender IS DISTINCT FROM u.gender THEN 'Gender' END,
+                     CASE WHEN p.birthday IS DISTINCT FROM u.birthday THEN 'Birthday' END,
                      CASE WHEN photo.admin_id IS NOT NULL THEN 'Profile photo' END)
                  FROM updated u JOIN previous p ON p.id = u.id
                  LEFT JOIN saved_photo photo ON photo.admin_id = u.id
-                 WHERE (p.full_name, p.recovery_email) IS DISTINCT FROM (u.name, u.email) OR photo.admin_id IS NOT NULL
+                 WHERE (p.full_name, p.recovery_email, p.gender, p.birthday)
+                    IS DISTINCT FROM (u.name, u.email, u.gender, u.birthday) OR photo.admin_id IS NOT NULL
              )
-             SELECT name, email FROM updated`,
-            [req.adminAccount.id, name.trim(), email.trim(), req.file?.mimetype, req.file?.buffer]
+             SELECT name, email, gender, birthday FROM updated`,
+            [req.adminAccount.id, name.trim(), email.trim(), demographics.gender, demographics.birthday,
+                req.file?.mimetype, req.file?.buffer]
         );
         if (!profile) return res.sendStatus(403);
         res.json(profile);
@@ -483,7 +546,7 @@ app.get("/api/admin/dispatchers/:id/activity", requireAdmin, async (req, res) =>
 });
 
 app.patch("/api/admin/dispatchers/:id", requireAdmin, async (req, res) => {
-    const { operation, name, email, password, reason } = req.body || {};
+    const { operation, name, email, password, reason, gender, birthday } = req.body || {};
     const id = req.params.id;
     if (!/^SL-D-[0-9]{4}$/.test(id)) return res.sendStatus(404);
     let assignment;
@@ -507,14 +570,17 @@ app.patch("/api/admin/dispatchers/:id", requireAdmin, async (req, res) => {
                 values = [id];
                 break;
             case "edit":
+                {
+                const demographics = normalizeStaffDemographics(gender, birthday);
                 if (typeof name !== "string" || !name.trim() || name.trim().length > 160
                     || typeof email !== "string" || email.trim().length > 254
-                    || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-                    return res.status(400).json({ message: "Enter a name and a valid email." });
+                    || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || !demographics) {
+                    return res.status(400).json({ message: "Enter a name, valid email, gender, and birthday." });
                 }
-                assignment = "full_name = $2, recovery_email = $3";
-                values = [id, name.trim(), email.trim().toLowerCase()];
+                assignment = "full_name = $2, recovery_email = $3, gender = $4, birthday = $5";
+                values = [id, name.trim(), email.trim().toLowerCase(), demographics.gender, demographics.birthday];
                 break;
+                }
             case "suspend":
             case "restore":
                 assignment = "account_status = $2";
@@ -541,7 +607,7 @@ app.patch("/api/admin/dispatchers/:id", requireAdmin, async (req, res) => {
             `UPDATE public.staff_accounts SET ${assignment}
              WHERE login_id = $1 AND role = 'dispatcher'
              RETURNING id AS staff_id, login_id AS id, full_name AS name, recovery_email AS email,
-                       review_reason, reviewed_by, flagged_at,
+                       gender, birthday, review_reason, reviewed_by, flagged_at,
                        CASE WHEN account_status = 'suspended' THEN 'Suspended' ELSE 'Offline' END AS status`,
             values
         );
@@ -679,7 +745,7 @@ app.get(["/api/admin/requests", "/api/admin/requests/:reference"], requireAdmin,
             ) AS has_assignments`
         );
         const assignee = schema.has_assignments
-            ? `(SELECT p.name FROM public.dispatches d
+            ? `(SELECT p.${reference ? "dispatch_id" : "name"} FROM public.dispatches d
                  JOIN public.dispatchers p ON p.id = d.assigned_dispatcher_id
                  WHERE d.report_id = r.id AND d.outcome IS NULL AND d.closed_at IS NULL
                  ORDER BY d.dispatched_at DESC, d.id DESC LIMIT 1)`
@@ -688,8 +754,17 @@ app.get(["/api/admin/requests", "/api/admin/requests/:reference"], requireAdmin,
             `SELECT r.reference, r.name AS resident, r.category, r.category_other, r.report_type,
                     r.address, r.barangay, r.created_at, r.status,
                     to_jsonb(r)->>'urgency' AS urgency, ${assignee} AS assignee
-                    ${reference ? ", r.id, r.description" : ""}
+                    ${reference ? `, r.id, r.description, r.contact,
+                    CASE WHEN u.id IS NULL THEN NULL ELSE jsonb_build_object(
+                        'id', u.id::text,
+                        'name', concat_ws(' ', u.first_name, u.last_name),
+                        'mobile_number', u.mobile_number,
+                        'created_at', u.created_at,
+                        'is_mobile_verified', u.is_mobile_verified,
+                        'account_status', u.account_status
+                    ) END AS resident_profile` : ""}
              FROM public.reports r
+             ${reference ? "LEFT JOIN public.users u ON u.id = r.resident_id" : ""}
              WHERE to_jsonb(r)->>'deleted_at' IS NULL
                AND lower(regexp_replace(trim(r.barangay), '^(brgy\\.?|barangay)[[:space:]]+', '', 'i')) = 'yakal'
                ${reference ? "AND r.reference = $1" : ""}
@@ -811,7 +886,13 @@ app.put("/api/admin/dispatchers/:id/photo", requireAdmin,
 
 app.get("/api/admin/tanods", requireAdmin, async (req, res) => {
     try {
-        const { rows } = await pool.query("SELECT id::text, name, phase, status, contact_number, profile_photo IS NOT NULL AS has_photo FROM public.tanods ORDER BY name, id");
+        const { rows } = await pool.query(`
+            SELECT id::text, name, phase, gender, birthday,
+                   CASE WHEN lower(status) = 'off-duty' THEN 'Off-duty'
+                        WHEN lower(status) IN ('on-patrol', 'unavailable') THEN 'Unavailable'
+                        ELSE 'Available' END AS status,
+                   contact_number, profile_photo IS NOT NULL AS has_photo
+            FROM public.tanods ORDER BY name, id`);
         res.json(rows);
     } catch (error) {
         logDatabaseError("Tanod roster load failed:", error);
@@ -819,30 +900,34 @@ app.get("/api/admin/tanods", requireAdmin, async (req, res) => {
     }
 });
 
-const tanodPhotoUpload = multer({ limits: { fileSize: 5242880, files: 1, fields: 3 } }).single("photo");
+const tanodPhotoUpload = multer({ limits: { fileSize: 5242880, files: 1, fields: 5 } }).single("photo");
 app.post("/api/admin/tanods", requireAdmin, (req, res, next) => {
     tanodPhotoUpload(req, res, error => {
         if (error) return res.status(400).json({ message: "Choose one photo up to 5 MB." });
         next();
     });
 }, async (req, res) => {
-    const { name, status, contact = "" } = req.body || {};
+    const { name, contact = "", gender, birthday } = req.body || {};
+    const demographics = normalizeStaffDemographics(gender, birthday, true);
     if (typeof contact !== "string" || (contact && !/^\+?[0-9][0-9 ()-]{6,19}$/.test(contact))) {
         return res.status(400).json({ message: "Enter a valid contact number." });
     }
     if (req.file && !validProfilePhoto(req.file.buffer, req.file.mimetype)) {
         return res.status(400).json({ message: "Choose a JPG, PNG, or WebP photo." });
     }
-    if (typeof name !== "string" || !name.trim() || Array.from(name.trim()).length > 120 ||
-        !["Available", "On-Patrol", "Off-Duty"].includes(status)) {
-        return res.status(400).json({ message: "Enter a valid name and duty status." });
+    if (typeof name !== "string" || !name.trim() || Array.from(name.trim()).length > 120 || !demographics) {
+        return res.status(400).json({ message: "Enter a valid name, gender, and birthday." });
     }
     try {
         const { rows: [tanod] } = await pool.query(
-            `INSERT INTO public.tanods (name, role, status, contact_number, profile_photo, profile_photo_type)
-             VALUES ($1, 'Tanod', $2, $3, $4, $5)
-             RETURNING id::text, name, phase, status, contact_number, profile_photo IS NOT NULL AS has_photo`,
-            [name.trim(), status, contact || null, req.file?.buffer, req.file?.mimetype]
+            `INSERT INTO public.tanods (name, role, status, contact_number, profile_photo, profile_photo_type, gender, birthday)
+             VALUES ($1, 'Tanod', 'Off-Duty', $2, $3, $4, $5, $6)
+             RETURNING id::text, name, phase, gender, birthday,
+                       CASE WHEN lower(status) = 'off-duty' THEN 'Off-duty'
+                            WHEN lower(status) IN ('on-patrol', 'unavailable') THEN 'Unavailable'
+                            ELSE 'Available' END AS status,
+                       contact_number, profile_photo IS NOT NULL AS has_photo`,
+            [name.trim(), contact || null, req.file?.buffer, req.file?.mimetype, demographics.gender, demographics.birthday]
         );
         res.status(201).json(tanod);
     } catch (error) {
@@ -859,24 +944,44 @@ app.get("/api/admin/tanods/:id/photo", requireAdmin, async (req, res) => {
             [req.params.id]
         );
         if (!row) return res.sendStatus(404);
-        res.set("X-Content-Type-Options", "nosniff").type(row.profile_photo_type).send(row.profile_photo);
+        res.set({ "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" })
+            .type(row.profile_photo_type).send(row.profile_photo);
     } catch (error) {
         logDatabaseError("Tanod photo load failed:", error);
         res.sendStatus(503);
     }
 });
 
-app.patch("/api/admin/tanods/:id", requireAdmin, async (req, res) => {
-    const { name, status } = req.body || {};
+app.patch("/api/admin/tanods/:id", requireAdmin, (req, res, next) => {
+    tanodPhotoUpload(req, res, error => {
+        if (error) return res.status(400).json({ message: "Choose one photo up to 5 MB." });
+        next();
+    });
+}, async (req, res) => {
+    const { name, gender, birthday } = req.body || {};
+    const demographics = normalizeStaffDemographics(gender, birthday);
     if (!/^[1-9][0-9]{0,18}$/.test(req.params.id) || typeof name !== "string" ||
-        !name.trim() || Array.from(name.trim()).length > 120 ||
-        !["Available", "On-Patrol", "Off-Duty"].includes(status)) {
-        return res.status(400).json({ message: "Enter a valid name and duty status." });
+        !name.trim() || Array.from(name.trim()).length > 120 || !demographics) {
+        return res.status(400).json({ message: "Enter a valid name, gender, and birthday." });
+    }
+    if (req.file && !validProfilePhoto(req.file.buffer, req.file.mimetype)) {
+        return res.status(400).json({ message: "Choose a JPG, PNG, or WebP photo." });
     }
     try {
         const { rows: [tanod] } = await pool.query(
-            "UPDATE public.tanods SET name = $2, status = $3 WHERE id = $1 RETURNING id::text, name, phase, status",
-            [req.params.id, name.trim(), status]
+            `UPDATE public.tanods
+             SET name = $2, gender = $3, birthday = $4,
+                 profile_photo = COALESCE($5, profile_photo),
+                 profile_photo_type = COALESCE($6, profile_photo_type)
+             WHERE id = $1
+             RETURNING id::text, name, phase, gender, birthday,
+                       CASE WHEN lower(status) = 'off-duty' THEN 'Off-duty'
+                            WHEN lower(status) IN ('on-patrol', 'unavailable') THEN 'Unavailable'
+                            ELSE 'Available' END AS status,
+                       contact_number,
+                       profile_photo IS NOT NULL AS has_photo`,
+            [req.params.id, name.trim(), demographics.gender, demographics.birthday,
+                req.file?.buffer || null, req.file?.mimetype || null]
         );
         if (!tanod) return res.status(404).json({ message: "Tanod record not found." });
         res.json(tanod);
@@ -904,7 +1009,7 @@ app.get("/api/admin/dispatchers", requireAdmin, async (req, res) => {
                    AND d.outcome IS NULL AND d.closed_at IS NULL)`
             : "NULL";
         const { rows } = await pool.query(
-            `SELECT login_id AS id, full_name AS name, recovery_email AS email,
+            `SELECT login_id AS id, full_name AS name, recovery_email AS email, gender, birthday,
                     review_reason, reviewed_by, flagged_at,
                     account_status,
                     presence.last_seen_at,
@@ -928,12 +1033,13 @@ app.get("/api/admin/dispatchers", requireAdmin, async (req, res) => {
 });
 
 app.post("/api/admin/dispatchers", requireAdmin, async (req, res) => {
-    const { name, email, password } = req.body || {};
+    const { name, email, password, gender, birthday } = req.body || {};
+    const demographics = normalizeStaffDemographics(gender, birthday, true);
     if (typeof name !== "string" || !name.trim() || name.trim().length > 160
         || typeof email !== "string" || email.trim().length > 254
         || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
-        || typeof password !== "string" || password.length < 10 || password.length > 1024) {
-        return res.status(400).json({ message: "Enter a name, a valid email address, and a password of 10 to 1024 characters." });
+        || typeof password !== "string" || password.length < 10 || password.length > 1024 || !demographics) {
+        return res.status(400).json({ message: "Enter a name, valid email, password, gender, and birthday." });
     }
 
     let client;
@@ -956,10 +1062,10 @@ app.post("/api/admin/dispatchers", requireAdmin, async (req, res) => {
         }
         const id = "SL-D-" + String(result.number).padStart(4, "0");
         const { rows: [dispatcher] } = await client.query(
-            `INSERT INTO public.staff_accounts (login_id, full_name, recovery_email, password_hash, role)
-             VALUES ($1, $2, $3, $4, 'dispatcher')
-             RETURNING id AS staff_id, login_id AS id, full_name AS name, recovery_email AS email`,
-            [id, name.trim(), email.trim().toLowerCase(), passwordHash]
+            `INSERT INTO public.staff_accounts (login_id, full_name, recovery_email, password_hash, role, gender, birthday)
+             VALUES ($1, $2, $3, $4, 'dispatcher', $5, $6)
+             RETURNING id AS staff_id, login_id AS id, full_name AS name, recovery_email AS email, gender, birthday`,
+            [id, name.trim(), email.trim().toLowerCase(), passwordHash, demographics.gender, demographics.birthday]
         );
         const { staff_id, ...profile } = dispatcher;
         await client.query(
