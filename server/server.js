@@ -678,10 +678,46 @@ app.post("/api/dispatches", async (req, res) => {
          SELECT 1 FROM information_schema.columns
          WHERE table_schema = 'public' AND table_name = 'dispatches'
            AND column_name = 'assigned_dispatcher_id'
-       ) AS has_assignment`
+       ) AS has_assignment,
+       EXISTS (
+         SELECT 1 FROM information_schema.columns
+         WHERE table_schema = 'public' AND table_name = 'dispatches'
+           AND column_name = 'assigned_tanod_id'
+       ) AS has_tanod_assignment`
     );
+    if (unit === "Tanod Patrol" && !schema.has_tanod_assignment) {
+      await client.query("ROLLBACK");
+      return res.status(503).json({ ok: false, error: "Apply the Tanod assignment database update before dispatching a Tanod Patrol." });
+    }
+
+    let assignedTanod = null;
+    if (unit === "Tanod Patrol") {
+      const available = await client.query(
+        `SELECT id, name FROM public.tanods
+         WHERE status = 'Available'
+         ORDER BY id
+         LIMIT 1
+         FOR UPDATE SKIP LOCKED`
+      );
+      if (!available.rows.length) {
+        await client.query("ROLLBACK");
+        return res.status(409).json({ ok: false, error: "No Tanod is currently available for assignment." });
+      }
+      assignedTanod = available.rows[0];
+      await client.query("UPDATE public.tanods SET status = 'On-Patrol' WHERE id = $1", [assignedTanod.id]);
+      await client.query(
+        `INSERT INTO public.tanod_log (tanod_id, title, detail, logged_by)
+         VALUES ($1, 'Assigned to dispatch', $2, $3)`,
+        [assignedTanod.id, `Assigned to report ${report.reference}`, req.user.id]
+      );
+    }
+
     const assignmentColumn = schema.has_assignment ? ", assigned_dispatcher_id" : "";
     const assignmentValue = schema.has_assignment ? ", $6" : "";
+    const tanodAssignmentColumn = schema.has_tanod_assignment ? ", assigned_tanod_id" : "";
+    const tanodAssignmentValue = schema.has_tanod_assignment ? ", $7" : "";
+    const dispatchValues = [report_id, unit, unit_detail || null, notes || null, eta || null, req.user.id];
+    if (schema.has_tanod_assignment) dispatchValues.push(assignedTanod?.id || null);
     const dispatchResult = await client.query(
       `INSERT INTO public.dispatches
         (
@@ -691,19 +727,12 @@ app.post("/api/dispatches", async (req, res) => {
           status,
           notes,
           eta,
-          dispatched_by${assignmentColumn}
+          dispatched_by${assignmentColumn}${tanodAssignmentColumn}
         )
        VALUES
-        ($1, $2, $3, 'Dispatched', $4, $5, $6${assignmentValue})
+        ($1, $2, $3, 'Dispatched', $4, $5, $6${assignmentValue}${tanodAssignmentValue})
        RETURNING *`,
-      [
-        report_id,
-        unit,
-        unit_detail || null,
-        notes || null,
-        eta || null,
-        req.user.id
-      ]
+      dispatchValues
     );
 
     // Update complaint status
@@ -737,7 +766,8 @@ app.post("/api/dispatches", async (req, res) => {
       message: "Dispatch successfully saved.",
       dispatch: dispatchResult.rows[0],
       reference: report.reference,
-      status: "Dispatched"
+      status: "Dispatched",
+      assignedTanod: assignedTanod ? { id: String(assignedTanod.id), name: assignedTanod.name } : null
     });
 
   } catch (e) {
@@ -771,6 +801,7 @@ app.get("/api/dispatches", async (req, res) => {
   try {
     const { rows } = await pool.query(
       `SELECT d.unit, d.unit_detail, d.status, d.eta, d.dispatched_at,
+              (SELECT t.name FROM public.tanods t WHERE t.id::text = to_jsonb(d)->>'assigned_tanod_id') AS assigned_tanod_name,
               d.arrived_at, d.response_minutes,
               r.id AS report_id, r.reference, r.name, r.resident_id, r.contact,
               r.category, r.report_type, r.category_other, r.address,
@@ -795,7 +826,9 @@ app.get("/api/dispatches", async (req, res) => {
       urgency: dashboardUrgency(r),
       receivedBy: r.officer,
       unit: r.unit,
-      unitDetail: r.unit_detail,
+      unitDetail: r.assigned_tanod_name
+        ? [r.assigned_tanod_name, r.unit_detail].filter(Boolean).join(" • ")
+        : r.unit_detail,
       status: r.status,
       eta: r.eta,
       dispatchedAt: new Date(r.dispatched_at).getTime(),
@@ -929,7 +962,8 @@ app.post("/api/dispatches/:reference/resolve", async (req, res) => {
     await client.query("BEGIN");
 
     const found = await client.query(
-      `SELECT d.id AS dispatch_id, d.unit, r.id AS report_id
+      `SELECT d.id AS dispatch_id, d.unit, r.id AS report_id,
+              to_jsonb(d)->>'assigned_tanod_id' AS assigned_tanod_id
        FROM public.dispatches d
        JOIN public.reports r ON r.id = d.report_id
        WHERE r.reference = $1
@@ -956,6 +990,14 @@ app.post("/api/dispatches/:reference/resolve", async (req, res) => {
       `UPDATE public.reports SET status = 'Resolved' WHERE id = $1`,
       [d.report_id]
     );
+    if (d.assigned_tanod_id) {
+      await client.query("UPDATE public.tanods SET status = 'Available' WHERE id = $1 AND status = 'On-Patrol'", [d.assigned_tanod_id]);
+      await client.query(
+        `INSERT INTO public.tanod_log (tanod_id, title, detail, logged_by)
+         VALUES ($1, 'Returned to Available', $2, $3)`,
+        [d.assigned_tanod_id, `Report ${req.params.reference} resolved`, req.user.id]
+      );
+    }
 
     await client.query(
       `INSERT INTO public.report_status_history (report_id, status, changed_by, notes)
@@ -1160,7 +1202,8 @@ app.post("/api/dispatches/:reference/close", async (req, res) => {
     await client.query("BEGIN");
 
     const found = await client.query(
-      `SELECT d.id AS dispatch_id, d.unit, r.id AS report_id
+      `SELECT d.id AS dispatch_id, d.unit, r.id AS report_id,
+              to_jsonb(d)->>'assigned_tanod_id' AS assigned_tanod_id
        FROM public.dispatches d
        JOIN public.reports r ON r.id = d.report_id
        WHERE r.reference = $1
@@ -1187,6 +1230,14 @@ app.post("/api/dispatches/:reference/close", async (req, res) => {
       `UPDATE public.reports SET status = 'Closed' WHERE id = $1`,
       [d.report_id]
     );
+    if (d.assigned_tanod_id) {
+      await client.query("UPDATE public.tanods SET status = 'Available' WHERE id = $1 AND status = 'On-Patrol'", [d.assigned_tanod_id]);
+      await client.query(
+        `INSERT INTO public.tanod_log (tanod_id, title, detail, logged_by)
+         VALUES ($1, 'Returned to Available', $2, $3)`,
+        [d.assigned_tanod_id, `Report ${req.params.reference} closed`, req.user.id]
+      );
+    }
 
     await client.query(
       `INSERT INTO public.report_status_history (report_id, status, changed_by, notes)
@@ -2004,6 +2055,17 @@ app.patch("/api/tanods/:id/status", async (req, res) => {
     if (found.rows.length === 0) {
       await client.query("ROLLBACK");
       return res.status(404).json({ ok: false, error: "Responder not found." });
+    }
+    if (status !== "On-Patrol") {
+      const activeAssignment = await client.query(
+        `SELECT 1 FROM public.dispatches d
+         WHERE to_jsonb(d)->>'assigned_tanod_id' = $1::text AND d.outcome IS NULL LIMIT 1`,
+        [id]
+      );
+      if (activeAssignment.rows.length) {
+        await client.query("ROLLBACK");
+        return res.status(409).json({ ok: false, error: "This Tanod is assigned to an active case and cannot be marked available or off-duty yet." });
+      }
     }
 
     const who = await client.query(
