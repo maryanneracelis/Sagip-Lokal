@@ -716,6 +716,8 @@ app.get("/api/admin/residents", requireAdmin, async (req, res) => {
         const { rows } = await pool.query(
             `SELECT u.id::text AS id, concat_ws(' ', u.first_name, u.last_name) AS name,
                     u.mobile_number, u.created_at, u.is_mobile_verified, u.account_status,
+                    EXISTS (SELECT 1 FROM public.resident_profile_photos photo WHERE photo.resident_id = u.id) AS has_photo,
+                    (SELECT photo.updated_at FROM public.resident_profile_photos photo WHERE photo.resident_id = u.id) AS photo_updated_at,
                     to_jsonb(u)->>'admin_review_reason' AS admin_review_reason,
                     to_jsonb(u)->>'admin_review_by' AS admin_review_by,
                     to_jsonb(u)->>'admin_flagged_at' AS admin_flagged_at,
@@ -731,6 +733,26 @@ app.get("/api/admin/residents", requireAdmin, async (req, res) => {
     } catch (error) {
         logDatabaseError("Admin residents failed:", error);
         res.status(503).json({ message: "Could not load resident accounts." });
+    }
+});
+
+app.get("/api/admin/residents/:id/photo", requireAdmin, async (req, res) => {
+    if (!/^[1-9][0-9]{0,18}$/.test(req.params.id)) return res.sendStatus(404);
+    try {
+        const { rows: [image] } = await pool.query(
+            `SELECT photo.content_type, photo.photo
+             FROM public.resident_profile_photos photo
+             JOIN public.users u ON u.id = photo.resident_id
+             WHERE u.id::text = $1 AND u.role = 'resident'
+               AND lower(regexp_replace(trim(u.barangay), '^(brgy\\.?|barangay)[[:space:]]+', '', 'i')) = 'yakal'`,
+            [req.params.id]
+        );
+        if (!image) return res.sendStatus(404);
+        res.set({ "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" })
+            .type(image.content_type).send(image.photo);
+    } catch (error) {
+        logDatabaseError("Resident photo load failed:", error);
+        res.sendStatus(503);
     }
 });
 
@@ -761,7 +783,13 @@ app.get(["/api/admin/requests", "/api/admin/requests/:reference"], requireAdmin,
                         'mobile_number', u.mobile_number,
                         'created_at', u.created_at,
                         'is_mobile_verified', u.is_mobile_verified,
-                        'account_status', u.account_status
+                        'account_status', u.account_status,
+                        'has_photo', EXISTS (
+                            SELECT 1 FROM public.resident_profile_photos photo WHERE photo.resident_id = u.id
+                        ),
+                        'photo_updated_at', (
+                            SELECT photo.updated_at FROM public.resident_profile_photos photo WHERE photo.resident_id = u.id
+                        )
                     ) END AS resident_profile` : ""}
              FROM public.reports r
              ${reference ? "LEFT JOIN public.users u ON u.id = r.resident_id" : ""}

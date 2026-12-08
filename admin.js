@@ -5,6 +5,7 @@ const loading = new Map()
 const sections = {'Dashboard':[13943,14429],'Dispatchers':[13076,14699],'Requests':[13140,14860],'Resident Accounts':[13543,14928],'Activity Log':[13208,14987],'Settings':[13349,15127]}
 const tanodViews = [20001, 20002]
 const directoryPageSize = 8
+let tanodRosterPollTimer
 sections.Tanods = tanodViews
 const staffGenderOptions = ['Female', 'Male', 'Non-binary', 'Prefer not to say']
 let current
@@ -36,8 +37,31 @@ function dispatcherAvatar(id) {
   return avatar
 }
 
+function residentAvatar(id, hasPhoto, photoUpdatedAt) {
+  const avatar = dispatcherAvatar()
+  const image = avatar.querySelector('img')
+  image.onerror = () => {
+    image.onerror = null
+    image.src = dispatcherPhotoPlaceholder
+  }
+  image.src = id && hasPhoto
+    ? adminApi + '/residents/' + encodeURIComponent(id) + '/photo?v=' + encodeURIComponent(photoUpdatedAt || '')
+    : dispatcherPhotoPlaceholder
+  return avatar
+}
+
 function tanodDisplayId(id) {
   return 'SL-T-' + String(id).padStart(4, '0')
+}
+
+function normalizeTanodStatus(status) {
+  if (status === 'On-Patrol') return 'Unavailable'
+  if (status === 'Off-Duty') return 'Off-duty'
+  return status
+}
+
+function normalizeTanodRecord(tanod) {
+  return { ...tanod, status: normalizeTanodStatus(tanod.status) }
 }
 
 function birthdayISO(value) {
@@ -1323,6 +1347,7 @@ function addDashboardBackButton(id) {
 }
 
 async function renderTanodDirectory() {
+  clearInterval(tanodRosterPollTimer)
   const header = desktop.querySelector('[data-name="Page header"]')
   header.querySelector('[data-name="Title"] p').textContent = 'Tanods'
   header.querySelector('[data-name="Button"]')?.remove()
@@ -1356,7 +1381,7 @@ async function renderTanodDirectory() {
   try {
     const response = await adminRequest('/tanods')
     if (!response.ok) throw new Error('Roster unavailable')
-    tanodRoster = await response.json()
+    tanodRoster = (await response.json()).map(normalizeTanodRecord)
   } catch {
     loadingCell.textContent = 'Could not load the tanod roster. Reopen Tanods to try again.'
     return
@@ -1368,13 +1393,14 @@ async function renderTanodDirectory() {
   add.textContent = '+ Add tanod'
   add.onclick = () => showTanodProfile(null, created => {
     if (!created) { updateRows(); return }
-    tanodRoster.push(created)
+    const addedTanod = normalizeTanodRecord(created)
+    tanodRoster.push(addedTanod)
     tanodRoster.sort((a, b) => a.name.localeCompare(b.name))
     selectedStatus = 'All'
     search.value = ''
     const displayOrder = [...tanodRoster].sort((a, b) => Number(b.status === 'Available') - Number(a.status === 'Available')
       || a.id.localeCompare(b.id, undefined, { numeric: true, sensitivity: 'base' }))
-    page = Math.floor(displayOrder.indexOf(created) / directoryPageSize) + 1
+    page = Math.floor(displayOrder.indexOf(addedTanod) / directoryPageSize) + 1
     for (const tab of tabs.children) tab.setAttribute('aria-pressed', String(tab.dataset.status === 'All'))
     updateRows()
   })
@@ -1446,6 +1472,25 @@ async function renderTanodDirectory() {
   }
   search.addEventListener('input', () => { page = 1; updateRows() })
   updateRows()
+  tanodRosterPollTimer = setInterval(async () => {
+    if (!panel.isConnected) {
+      clearInterval(tanodRosterPollTimer)
+      return
+    }
+    if (document.hidden || dialog.open || panel.getClientRects().length === 0) return
+    try {
+      const response = await fetch(adminApi + '/tanods', {
+        credentials: 'include',
+        signal: AbortSignal.timeout(10000)
+      })
+      if (!response.ok) return
+      const latest = (await response.json()).map(normalizeTanodRecord)
+      if (panel.isConnected && JSON.stringify(latest) !== JSON.stringify(tanodRoster)) {
+        tanodRoster = latest
+        updateRows()
+      }
+    } catch { /* retry on the next poll */ }
+  }, 5000)
 }
 
 function showTanodProfile(tanod, refreshRows) {
@@ -1543,7 +1588,7 @@ function showTanodProfile(tanod, refreshRows) {
         if (panel.isConnected) showTanodProfile(result, () => refreshRows())
         return
       }
-      Object.assign(tanod, result)
+      Object.assign(tanod, normalizeTanodRecord(result))
       heading.textContent = tanod.name
       appendDemographicDetails(panel, tanod)
       if (result.has_photo) {
@@ -2659,7 +2704,7 @@ async function loadResidentDirectory(panel) {
   try {
     const response = await adminRequest('/residents')
     if (!response.ok) throw new Error('Residents unavailable')
-    const residents = await response.json()
+    let residents = await response.json()
     if (!panel.isConnected) return
     const filters = {
       All: () => true,
@@ -2747,7 +2792,7 @@ async function loadResidentDirectory(panel) {
         const identity = document.createElement('div')
         identity.className = 'dispatcher-directory-identity'
         nameCell.replaceWith(identity)
-        identity.append(dispatcherAvatar(), nameCell)
+        identity.append(residentAvatar(resident.id, resident.has_photo, resident.photo_updated_at), nameCell)
         row.children[3].dataset.residentAccountStatus = resident.account_status?.toLowerCase() || 'unknown'
         row.tabIndex = 0
         row.setAttribute('role', 'button')
@@ -2758,6 +2803,28 @@ async function loadResidentDirectory(panel) {
       renderDirectoryPager(footer, page, pages, 'Resident account pages', next => { page = next; draw() })
     }
     draw()
+    let residentRosterPollTimer = setInterval(async () => {
+      if (!panel.isConnected) {
+        clearInterval(residentRosterPollTimer)
+        return
+      }
+      if (document.hidden || dialog.open || panel.getClientRects().length === 0) return
+      try {
+        const response = await adminRequest('/residents')
+        if (!response.ok) return
+        const latest = await response.json()
+        const changed = latest.length !== residents.length || latest.some((row, index) => {
+          const previous = residents[index]
+          return !previous || row.id !== previous.id || row.has_photo !== previous.has_photo
+            || String(row.photo_updated_at || '') !== String(previous.photo_updated_at || '')
+            || row.admin_flagged_at !== previous.admin_flagged_at || row.account_status !== previous.account_status
+        })
+        if (panel.isConnected && changed) {
+          residents = latest
+          draw()
+        }
+      } catch { /* retry on the next refresh */ }
+    }, 10000)
   } catch {
     list.textContent = 'Could not load resident accounts. Reopen Resident Accounts to try again.'
   }
@@ -2969,7 +3036,7 @@ function showResidentRecord(resident, formatDate, refreshRows) {
   summary.className = 'dispatcher-profile-summary'
   const title = document.createElement('h3')
   title.textContent = resident.name
-  summary.append(dispatcherAvatar(), title)
+  summary.append(residentAvatar(resident.id, resident.has_photo, resident.photo_updated_at), title)
   const details = document.createElement('dl')
   for (const [label, value] of [
     ['Mobile number', resident.mobile_number], ['Registered', formatDate(resident.created_at)],
@@ -3452,7 +3519,7 @@ async function showRequestDetails(reference) {
     const resident = report.resident_profile || {}
     const identity = document.createElement('div')
     identity.className = 'request-submitter-identity'
-    identity.append(dispatcherAvatar())
+    identity.append(residentAvatar(resident.id, resident.has_photo, resident.photo_updated_at))
     const identityText = document.createElement('div')
     const residentName = document.createElement('strong')
     residentName.className = 'request-resident-name'
