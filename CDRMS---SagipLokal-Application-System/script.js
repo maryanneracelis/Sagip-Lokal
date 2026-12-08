@@ -28,9 +28,6 @@
 // ==================================================
 // 1. API CONNECTION (the server)
 // ==================================================
-// The browser never talks to the database directly. Every request goes to the
-// SAGIP LOKAL API (server/server.js), which holds the database connection.
-// When the server is hosted online, change this address.
 
 const API = (location.protocol === "file:" || location.port === "5500")
     ? "http://localhost:3000/api"   // testing with Live Server
@@ -253,18 +250,9 @@ async function logSession(action) {
 }
 
 
-// ==================================================
-// 3. DATABASE LAYER  (CO-MEMBER: REPLACE THE BODIES)
-// ==================================================
-// Every read/write the dashboard needs goes through SagipDB.
-// The placeholders below keep data in memory so the demo works without a server.
-// Replace each method body with the real database call and keep the return shapes.
-//
-// Thread  : { id, resident, avatar, ticket, subject, unread }
-// Message : { id, from: "officer" | "resident", text, imageUrl, time }
-// Tanod   : { id, name, role, phase, shift, status, avatar }
-//           status is "Available" | "On-Patrol" | "Off-Duty"
-// --------------------------------------------------
+// ========================
+// 3. DATABASE LAYER  
+// ========================
 
 const SagipDB = {
 
@@ -277,8 +265,6 @@ const SagipDB = {
 
 
     // ---------- LOGIN ----------
-    // returns true when the Dispatch ID and password are valid
-    // (the server checks them against the dispatchers table)
     async login(dispatchId, password) {
 
         const res = await fetch(API + "/login", {
@@ -308,8 +294,6 @@ const SagipDB = {
 
 
     // ---------- RESIDENT MESSAGES ----------
-    // One conversation per complaint (thread id = the complaint reference).
-    // The messages are saved in the report_messages table.
 
     // reload the list of conversations (with the unread numbers) from the server
     async syncThreads() {
@@ -405,25 +389,12 @@ const SagipDB = {
 
 
     // ---------- COMPLAINT RECEIVED ----------
-    // The resident conversations now come from the database (report_messages),
-    // so no thread has to be created here. This hook stays for anything extra
-    // that should happen when a complaint arrives.
 
     async onComplaintReceived(c) {
     },
 
 
     // ---------- ANALYTICS ----------
-    // period is "Today", "Yesterday" or "Week". It must return:
-    // {
-    //   total: 38,                           // optional; defaults to the sum of points
-    //   compareText: "↗ +14% vs yesterday",  // optional text under the total
-    //   points: [ { label: "12 AM", value: 2 }, ... ],
-    //        Today / Yesterday -> 24 points, one per hour
-    //        Week              -> 7 points, one per day (oldest first)
-    //        Use value: null for hours that have not happened yet.
-    //   categories: [ { name: "Noise & Disturbance", count: 16 }, ... ]
-    // }
 
     async getAnalytics(period) {
 
@@ -501,10 +472,6 @@ const SagipDB = {
 
 
     // ---------- DISPATCHER PROFILE ----------
-    // getDispatcherProfile must return:
-    // { name: "Martin Edwards", role: "Lead Desk Officer / Dispatcher",
-    //   shift: "Day Shift (6:00 - 18:00)", contact: "+63 914 555 0192",
-    //   onDuty: true, avatar: "materials/dispatch avatar.png" }
 
     async getDispatcherProfile() {
 
@@ -566,8 +533,6 @@ const SagipDB = {
 
 
     // ---------- DISPATCH CONSOLE SETTINGS ----------
-    // Settings object:
-    // { soundNew, soundChat, slaOn, slaMinutes, autoStamp, autoArchive }
 
     async getSettings() {
 
@@ -610,11 +575,6 @@ const SagipDB = {
 
 
     // ---------- SIGN OUT & HANDOVER ----------
-    // getHandoverOfficers returns the officers who can take over the desk:
-    //   [ { name: "Asia Reyes" }, ... ]
-    // recordHandover is called when the dispatcher confirms the sign out:
-    //   { from, to, resolved, activeHandedOver, unassigned, at }
-
     async getHandoverOfficers() {
 
         if (!sessionStorage.getItem("sagip_token")) return [];
@@ -644,10 +604,6 @@ const SagipDB = {
 
 
     // ---------- TANOD & RESPONDER DIRECTORY ----------
-    // updateTanodStatus(id, { status, sector, note, by }) saves a change
-    // getTanodLog(id) returns
-    //   { stats: { dispatchesToday, avgArrival, monthly },
-    //     entries: [ { ts, time, title, detail } ] }  (newest first)
 
     async getTanods() {
 
@@ -1173,22 +1129,8 @@ function complaintCardHtml(ref, c) {
 
 
 // --------------------------------------------------
-// ENTRY POINT FOR THE DATABASE (CO-MEMBER)
+//          ENTRY POINT FOR THE DATABASE 
 // --------------------------------------------------
-// Call SagipComplaints.receive({...}) for every complaint that is waiting
-// (on page load) and for every new complaint that arrives.
-//
-// {
-//   reference: "CH-20263514",  resident: "Maria Delmonte",  residentId: "R-001",
-//   contact: "0975-595-0192",  report: "Phase 3 - Domestic / Noise Disturbance",
-//   location: "Phase 3, Silang, Cavite",
-//   category: "Noise & Disturbance",   // one of the 5 chart categories
-//   urgency: "Emergency",              // "Emergency" | "Urgent" | "Non-Urgent"
-//   message: "optional first message from the resident",
-//   avatar: "materials/resident icon 1.png",   // optional
-//   receivedAt: 1730000000000                  // optional (ms)
-// }
-// Also call SagipComplaints.setTeams(available, onDuty) for the Available Teams card.
 
 window.SagipComplaints = {
 
@@ -1357,6 +1299,32 @@ async function markReviewed(ref) {
 
 }
 
+// ---------- responder units: availability ----------
+
+const SYNCED_UNIT = "Barangay Health & Utility Team";
+
+function syncResponderUnits() {
+
+    const availableTanods = tnList.filter(t => t.status === "Available").length;
+
+    document.querySelectorAll('input[name="responder"]').forEach(input => {
+
+        const option = input.closest(".responder-option");
+        const tag = option?.querySelector(".available-label");
+
+        const unavailable = input.value === SYNCED_UNIT ? availableTanods === 0 : true;
+
+        input.disabled = unavailable;
+        if (unavailable) input.checked = false;
+
+        option?.classList.toggle("unavailable", unavailable);
+
+        if (tag) tag.textContent = unavailable ? "UNAVAILABLE" : "AVAILABLE";
+
+    });
+
+}
+
 
 // ---------- open dispatch control panel ----------
 
@@ -1389,6 +1357,9 @@ function openDispatchPanel(complaintID) {
     document.querySelectorAll('input[name="responder"]').forEach(r => {
         r.checked = false;
     });
+
+    syncResponderUnits();     // show the current availability right away
+    renderTanodDirectory();   // reload the roster (it syncs again when it finishes)
 
     dispatchModal.classList.add("show");
 
@@ -2390,10 +2361,6 @@ archiveTableBody?.addEventListener("click", async event => {
 
 function addArchiveRow(e) {
 
-    // AUTO-ARCHIVE RESOLVED TICKETS (24h)
-    // ON  = resolved tickets go to the Archive right away
-    // OFF = resolved tickets stay in "Resolved Today" and move to the
-    //       Archive after 24 hours
     if (e.status === "Resolved" && !e.release && !consoleSettings.autoArchive) {
         SagipStore.held.push(e);
         return;
@@ -2966,7 +2933,6 @@ if (downloadExportBtn) {
 // ==================================================
 // The data comes from SagipDB (section 3).
 
-// co-member: SagipTanods.load([...]) fills the directory, SagipTanods.refresh() reloads it
 window.SagipTanods = {
     load(list) { SagipDB._tanodList = Array.isArray(list) ? list : []; renderTanodDirectory(); },
     refresh() { renderTanodDirectory(); }
@@ -3007,6 +2973,7 @@ async function refreshLiveTanodAvailability() {
         const latest = await SagipDB.getTanods();
         if (!Array.isArray(latest)) return;
         tnList = latest;
+        syncResponderUnits();   // keep the Dispatch Control Panel in step
         const onDuty = latest.filter(t => t.status !== "Off-Duty").length;
         const available = latest.filter(t => t.status === "Available").length;
         const deployed = latest.filter(t => t.status === "On-Patrol").length;
@@ -3051,7 +3018,10 @@ function fillSelect(select, firstLabel, values) {
 
 async function renderTanodDirectory(freshList) {
 
-    tnList = freshList || (await SagipDB.getTanods()) || [];
+    tnList = Array.isArray(freshList) ? freshList : ((await SagipDB.getTanods()) || []);
+
+    syncResponderUnits();   // keep the Dispatch Control Panel in step
+
     await Promise.all(tnList.map(loadTanodPhoto));
 
     const onDuty = tnList.filter(t => t.status !== "Off-Duty").length;
@@ -3105,9 +3075,11 @@ async function renderTanodDirectory(freshList) {
 
 }
 
+// the filters re-draw the list (the arrow function stops the event from
+// being passed in as the list)
 ["input", "change"].forEach(type => {
     ["tnSearch", "tnStatusFilter", "tnShiftFilter", "tnPhaseFilter"].forEach(id => {
-        tn(id)?.addEventListener(type, renderTanodDirectory);
+        tn(id)?.addEventListener(type, () => renderTanodDirectory());
     });
 });
 
@@ -3290,15 +3262,11 @@ tn("tnLgExport")?.addEventListener("click", () => {
 // ==================================================
 // 16. SIDE PANELS + RESIDENT MESSAGES (INBOX / CHAT)
 // ==================================================
-// The data comes from SagipDB (section 3).
 
 
 // --------------------------------------------------
-// A. REAL-TIME HOOK  (CO-MEMBER: CALL THIS WHEN A RESIDENT MESSAGE ARRIVES)
+// A. REAL-TIME HOOK  
 // --------------------------------------------------
-// The conversations live in the database (report_messages). The dashboard asks the
-// server for news every 15 seconds (pollMessages). A real-time push can call
-// SagipInbox.receive() to refresh right away.
 
 window.SagipInbox = {
 
@@ -3867,7 +3835,7 @@ async function sendChatMessage(payload) {
 }
 
 // Sends a status message from the dispatcher to the resident of a complaint
-// (saved in report_messages, so the resident sees it in their app too)
+
 async function notifyResident(ref, text) {
 
     if (!complaintData[ref]) return;
@@ -3887,7 +3855,7 @@ async function notifyResident(ref, text) {
 // ==================================================
 // 17. PROFILE PAGE (DETAILS + SESSION LOG)
 // ==================================================
-// The data comes from SagipDB (section 3).
+
 
 async function renderProfile() {
 
@@ -4011,7 +3979,7 @@ document.getElementById("pfExportLog")?.addEventListener("click", async () => {
 // ==================================================
 // 18. DISPATCH CONSOLE SETTINGS
 // ==================================================
-// The data comes from SagipDB (section 3).
+
 
 const stEl = id => document.getElementById(id);
 
@@ -4137,7 +4105,7 @@ stEl("stAutoArchive")?.addEventListener("change", e => {
 // ==================================================
 // 19. CONFIRM SIGN OUT & END SHIFT
 // ==================================================
-// The data comes from SagipDB (section 3).
+
 
 const soModal = document.getElementById("signoutModal");
 const soHandover = document.getElementById("soHandover");

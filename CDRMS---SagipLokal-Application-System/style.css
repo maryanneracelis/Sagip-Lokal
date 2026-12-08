@@ -3885,3 +3885,15 @@ dialog.message-modal {
 .dispatch-confirm-dialog {
     overscroll-behavior: contain;
 }
+
+/* responder units that cannot be selected */
+.responder-option.unavailable {
+    opacity: .6;
+    background: #f5f5f5;
+    cursor: not-allowed;
+}
+
+.responder-option.unavailable .available-label {
+    background: #eee;
+    color: #777;
+}
