@@ -66,14 +66,44 @@ function normalizeTanodRecord(tanod) {
 
 function birthdayISO(value) {
   if (value instanceof Date && !Number.isNaN(value.valueOf())) return value.toISOString().slice(0, 10)
-  const date = String(value || '').slice(0, 10)
-  return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : ''
+  const raw = String(value || '').trim()
+  let date = ''
+  if (/^\d{4}-\d{2}-\d{2}(?:T.*)?$/.test(raw)) date = raw.slice(0, 10)
+  else {
+    const match = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})$/)
+    if (match) date = `${match[3]}-${match[1]}-${match[2]}`
+  }
+  if (!date) return ''
+  const parsed = new Date(`${date}T00:00:00Z`)
+  return !Number.isNaN(parsed.valueOf()) && parsed.toISOString().slice(0, 10) === date ? date : ''
+}
+
+function birthdayDisplay(value) {
+  const date = birthdayISO(value)
+  if (!date) return ''
+  const [year, month, day] = date.split('-')
+  return `${month}/${day}/${year}`
+}
+
+function formatBirthdayDigits(value) {
+  const digits = String(value || '').replace(/\D/g, '').slice(0, 8)
+  if (digits.length <= 2) return digits
+  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`
+  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`
 }
 
 function localTodayISO() {
   const today = new Date()
   const pad = value => String(value).padStart(2, '0')
   return `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`
+}
+
+function latestBirthdayForAge(minAge) {
+  const latest = new Date()
+  latest.setHours(0, 0, 0, 0)
+  latest.setFullYear(latest.getFullYear() - minAge)
+  const pad = value => String(value).padStart(2, '0')
+  return `${latest.getFullYear()}-${pad(latest.getMonth() + 1)}-${pad(latest.getDate())}`
 }
 
 function ageFromBirthday(birthday) {
@@ -115,7 +145,196 @@ function appendDemographicDetails(host, profile) {
   return details
 }
 
-function createDemographicFields(profile = {}, required = false) {
+function attachBirthdayPicker(input, minAge = 18) {
+  input.type = 'text'
+  input.placeholder = 'MM/DD/YYYY'
+  input.setAttribute('aria-haspopup', 'dialog')
+  input.addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      popover.hidden ? open() : close()
+    } else if (!event.ctrlKey && !event.metaKey && !event.altKey && event.key.length === 1 && !/\d/.test(event.key)) {
+      event.preventDefault()
+    }
+  })
+  const wrap = document.createElement('div')
+  wrap.className = 'staff-date-picker'
+  input.parentNode.insertBefore(wrap, input)
+  wrap.append(input)
+  const trigger = document.createElement('button')
+  trigger.type = 'button'
+  trigger.className = 'staff-date-picker-trigger'
+  trigger.setAttribute('aria-label', 'Choose birthday')
+  trigger.innerHTML = '<img alt="" src="https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/calendar-blank-fill.svg">'
+  wrap.append(trigger)
+
+  const popover = document.createElement('div')
+  popover.className = 'staff-date-picker-popover'
+  popover.hidden = true
+  popover.setAttribute('role', 'dialog')
+  popover.setAttribute('aria-label', 'Choose birthday')
+  const month = document.createElement('select')
+  month.setAttribute('aria-label', 'Month')
+  for (let index = 0; index < 12; index++) {
+    const option = document.createElement('option')
+    option.value = String(index)
+    option.textContent = new Date(2020, index, 1).toLocaleString('en', { month: 'long' })
+    month.append(option)
+  }
+  const year = document.createElement('select')
+  year.setAttribute('aria-label', 'Year')
+  const currentYear = new Date().getFullYear()
+  const maxDate = minAge ? latestBirthdayForAge(minAge) : localTodayISO()
+  const maxAllowedYear = Number(maxDate.slice(0, 4))
+  const initialBirthdayYear = Number(birthdayISO(input.value).slice(0, 4)) || maxAllowedYear
+  for (let value = Math.max(maxAllowedYear, initialBirthdayYear); value >= currentYear - 110; value--) {
+    const option = document.createElement('option')
+    option.value = String(value)
+    option.textContent = String(value)
+    year.append(option)
+  }
+  const controls = document.createElement('div')
+  controls.className = 'staff-date-picker-controls'
+  controls.append(month, year)
+  const weekdays = document.createElement('div')
+  weekdays.className = 'staff-date-picker-weekdays'
+  for (const day of ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']) {
+    const label = document.createElement('span')
+    label.textContent = day
+    weekdays.append(label)
+  }
+  const days = document.createElement('div')
+  days.className = 'staff-date-picker-days'
+  const actions = document.createElement('div')
+  actions.className = 'staff-date-picker-actions'
+  const cancel = document.createElement('button')
+  cancel.type = 'button'
+  cancel.textContent = 'Cancel'
+  const confirm = document.createElement('button')
+  confirm.type = 'button'
+  confirm.textContent = 'Confirm'
+  actions.append(cancel, confirm)
+  popover.append(controls, weekdays, days, actions)
+  wrap.append(popover)
+
+  let selected = input.value || ''
+  let draft = selected
+  function drawDays() {
+    const y = Number(year.value)
+    const m = Number(month.value)
+    days.replaceChildren()
+    const firstDay = new Date(y, m, 1).getDay()
+    const count = new Date(y, m + 1, 0).getDate()
+    for (let index = 0; index < firstDay; index++) {
+      const spacer = document.createElement('span')
+      spacer.setAttribute('aria-hidden', 'true')
+      days.append(spacer)
+    }
+    for (let date = 1; date <= count; date++) {
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.textContent = String(date)
+      const value = `${y}-${String(m + 1).padStart(2, '0')}-${String(date).padStart(2, '0')}`
+      button.disabled = value > maxDate
+      if (value === draft) button.classList.add('is-selected')
+      if (value === localTodayISO()) button.classList.add('is-today')
+      button.setAttribute('aria-pressed', String(value === draft))
+      button.onclick = () => { draft = value; drawDays() }
+      days.append(button)
+    }
+  }
+  function validateAge() {
+    const date = birthdayISO(input.value)
+    const age = date ? ageFromBirthday(date) : null
+    input.setCustomValidity(!input.value ? '' : !date
+      ? 'Enter a valid birthday as MM/DD/YYYY.'
+      : age === null || age < minAge ? `Staff must be at least ${minAge} years old.` : '')
+  }
+  input.addEventListener('input', () => {
+    const formatted = formatBirthdayDigits(input.value)
+    if (input.value !== formatted) input.value = formatted
+    validateAge()
+  })
+  function open() {
+    selected = birthdayISO(input.value)
+    draft = selected
+    const initial = selected || maxDate
+    const [y, m] = initial.split('-').map(Number)
+    year.value = String(y)
+    month.value = String(m - 1)
+    drawDays()
+    const floatingForDispatcher = Boolean(input.closest('.dispatcher-inline-edit-form'))
+    if (floatingForDispatcher && popover.parentElement !== dialog) dialog.append(popover)
+    popover.hidden = false
+    const positionPopover = () => {
+      const fieldRect = wrap.getBoundingClientRect()
+      const calendarRect = popover.getBoundingClientRect()
+      const calendarHeight = calendarRect.height
+      const calendarWidth = calendarRect.width
+      const spaceBelow = window.innerHeight - fieldRect.bottom
+      const spaceAbove = fieldRect.top
+      const above = spaceBelow < calendarHeight + 12 && spaceAbove > spaceBelow
+      popover.classList.toggle('is-above', above)
+      if (floatingForDispatcher) {
+        const left = Math.max(8, Math.min(fieldRect.right - calendarWidth, window.innerWidth - calendarWidth - 8))
+        const top = above
+          ? Math.max(8, fieldRect.top - calendarHeight - 8)
+          : Math.min(window.innerHeight - calendarHeight - 8, fieldRect.bottom + 8)
+        popover.style.left = `${left}px`
+        popover.style.top = `${top}px`
+      }
+    }
+    if (floatingForDispatcher) {
+      popover.classList.add('is-floating')
+      positionPopover()
+      window.addEventListener('resize', positionPopover)
+      dialog.addEventListener('scroll', positionPopover, true)
+      popover._positionForDispatcher = positionPopover
+    } else {
+      popover.classList.remove('is-floating')
+      popover.style.removeProperty('left')
+      popover.style.removeProperty('top')
+      positionPopover()
+    }
+    trigger.setAttribute('aria-expanded', 'true')
+  }
+  function close() {
+    popover.hidden = true
+    if (popover._positionForDispatcher) {
+      window.removeEventListener('resize', popover._positionForDispatcher)
+      dialog.removeEventListener('scroll', popover._positionForDispatcher, true)
+      delete popover._positionForDispatcher
+    }
+    trigger.setAttribute('aria-expanded', 'false')
+  }
+  trigger.setAttribute('aria-expanded', 'false')
+  const togglePicker = () => popover.hidden ? open() : close()
+  trigger.addEventListener('click', event => {
+    event.preventDefault()
+    event.stopPropagation()
+    togglePicker()
+  })
+  input.addEventListener('click', event => {
+    event.stopPropagation()
+    if (popover.hidden) open()
+  })
+  popover.addEventListener('click', event => event.stopPropagation())
+  month.onchange = drawDays
+  year.onchange = drawDays
+  cancel.onclick = close
+  input.addEventListener('input', validateAge)
+  validateAge()
+  confirm.onclick = () => {
+    if (!draft) return
+    input.value = birthdayDisplay(draft)
+    validateAge()
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+    close()
+  }
+}
+
+function createDemographicFields(profile = {}, required = false, minAge = 18) {
   const group = document.createElement('div')
   group.className = 'staff-demographic-fields'
   const genderLabel = document.createElement('label')
@@ -136,17 +355,41 @@ function createDemographicFields(profile = {}, required = false) {
   gender.value = profile.gender || ''
   genderLabel.append(gender)
 
-  const birthdayLabelElement = document.createElement('label')
-  birthdayLabelElement.textContent = 'Birthday'
+  const birthdayLabelElement = document.createElement('div')
+  birthdayLabelElement.className = 'staff-birthday-field'
+  const birthdayCaption = document.createElement('span')
+  birthdayCaption.textContent = 'Birthday'
   const birthday = document.createElement('input')
-  birthday.type = 'date'
   birthday.name = 'birthday'
+  birthday.setAttribute('aria-label', 'Birthday')
   birthday.required = required
-  birthday.max = localTodayISO()
-  birthday.value = birthdayISO(profile.birthday)
-  birthdayLabelElement.append(birthday)
+  birthday.value = birthdayDisplay(profile.birthday)
+  birthdayLabelElement.append(birthdayCaption, birthday)
+  attachBirthdayPicker(birthday, minAge)
   group.append(genderLabel, birthdayLabelElement)
   return group
+}
+
+function createTanodContactField(value = '') {
+  const label = document.createElement('label')
+  label.textContent = 'Contact number'
+  const input = document.createElement('input')
+  input.type = 'tel'
+  input.name = 'contact'
+  input.inputMode = 'numeric'
+  input.autocomplete = 'tel-national'
+  input.maxLength = 11
+  input.pattern = '09[0-9]{9}'
+  input.placeholder = '09XXXXXXXXX'
+  input.title = 'Enter an 11-digit Philippine mobile number starting with 09.'
+  input.value = String(value || '')
+  input.addEventListener('input', () => {
+    input.value = input.value.replace(/\D/g, '').slice(0, 11)
+    input.setCustomValidity(input.value && !/^09\d{9}$/.test(input.value)
+      ? 'Enter an 11-digit Philippine mobile number starting with 09.' : '')
+  })
+  label.append(input)
+  return label
 }
 
 function tanodAvatar(tanod) {
@@ -789,6 +1032,7 @@ async function render() {
   document.querySelector('#admin-notification-panel')?.remove()
   desktop.innerHTML = templates.get(tanodView ? sections.Dispatchers[tanodViews.indexOf(id)] : id)
   addTanodNavigation(tanodView)
+  bindBrandLogo(desktop)
   if (tanodView) renderTanodDirectory()
   prepare(desktop)
   attachBehaviors(desktop)
@@ -823,6 +1067,7 @@ async function render() {
   if (email) email.textContent = adminProfile?.email || '—'
   const profileHeading = desktop.querySelector('[data-name="Admin profile heading"]')
   if (profileHeading && adminProfile) {
+    profileHeading.querySelectorAll('.settings-edit-profile').forEach(button => button.remove())
     const avatar = document.createElement('img')
     avatar.className = 'settings-profile-photo'
     setAdminProfilePhoto(avatar)
@@ -831,7 +1076,18 @@ async function render() {
     edit.type = 'button'
     edit.className = 'settings-edit-profile'
     edit.textContent = 'Edit profile'
-    edit.onclick = showAdminProfileEditor
+    edit.setAttribute('aria-label', 'Edit admin profile')
+    edit.onclick = event => {
+      event.preventDefault()
+      event.stopPropagation()
+      try {
+        showAdminProfileEditor()
+      } catch (error) {
+        console.error('Could not open the Admin profile editor:', error)
+        const reason = error instanceof Error ? error.message : String(error)
+        showAuthMessage(desktop, 'Edit profile error: ' + reason)
+      }
+    }
     profileHeading.append(edit)
   }
   desktop.querySelector('[data-name="Admin profile"] [data-name="Field · Account status"]')?.remove()
@@ -862,6 +1118,25 @@ async function render() {
     adminDirectoryPendingOpen = false
     showAdminDirectory()
   }
+}
+
+function bindBrandLogo(root) {
+  const logo = root.querySelector('[data-name^="Sagip Lokal logo"]')
+  if (!logo || logo.dataset.homeBound === 'true') return
+  logo.dataset.homeBound = 'true'
+  logo.classList.add('admin-brand-home')
+  logo.setAttribute('role', 'button')
+  logo.setAttribute('tabindex', '0')
+  logo.setAttribute('aria-label', 'Go to Dashboard')
+  logo.title = 'Dashboard'
+  const goHome = () => navigateWithLoading(sections.Dashboard[Number(light())])
+  logo.addEventListener('click', goHome)
+  logo.addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      goHome()
+    }
+  })
 }
 
 function showAddAdmin(refreshAccounts) {
@@ -896,7 +1171,7 @@ function showAddAdmin(refreshAccounts) {
       const response = await adminRequest('/accounts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email, password, gender, birthday })
+        body: JSON.stringify({ name, email, password, gender, birthday: birthdayISO(birthday) })
       })
       const account = await response.json().catch(() => ({}))
       if (!response.ok) throw new Error(account.message || 'Could not create the admin account.')
@@ -1044,24 +1319,17 @@ function showOtherAdminProfile(account, refreshAccounts) {
   status.dataset.residentStatus = account.account_status
   status.textContent = adminAccountStatus(account)
   summary.append(adminDirectoryAvatar(account.loginId), name, id, status)
-  appendDemographicDetails(panel, account)
   if (account.flagged_at && account.review_reason) {
     const reason = document.createElement('p')
     reason.textContent = account.review_reason
     summary.append(reason)
   }
+  appendDemographicDetails(summary, account)
   panel.append(summary)
   const canManage = adminProfile.canCreateAdmins && account.loginId !== adminProfile.loginId
   if (!canManage && account.loginId !== adminProfile.loginId) return
   const actions = document.createElement('div')
   actions.className = 'dispatcher-profile-actions'
-  if (canManage) {
-    const editDetails = document.createElement('button')
-    editDetails.type = 'button'
-    editDetails.innerHTML = '<img alt="" src="https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/fill/pencil-simple-fill.svg"><span>Edit gender and birthday</span><span aria-hidden="true">›</span>'
-    editDetails.onclick = () => showAdminDemographicsForm(account, refreshAccounts)
-    actions.append(editDetails)
-  }
   const flagged = Boolean(account.flagged_at)
   const suspended = account.account_status === 'suspended'
   const options = [['activity', 'View Recent Logs', 'clock-counter-clockwise']]
@@ -1080,46 +1348,6 @@ function showOtherAdminProfile(account, refreshAccounts) {
     actions.append(button)
   }
   panel.append(actions)
-}
-
-function showAdminDemographicsForm(account, refreshAccounts) {
-  const panel = openAdminDirectoryPanel('Edit demographics', () => showOtherAdminProfile(account, refreshAccounts))
-  const form = document.createElement('form')
-  form.className = 'tanod-profile-form'
-  form.innerHTML = '<p></p><p role="status"></p><div class="request-export-actions"><button type="button">Cancel</button><button type="submit">Save details</button></div>'
-  form.firstElementChild.textContent = account.name + ' · ' + account.loginId
-  form.firstElementChild.after(createDemographicFields(account, true))
-  const save = form.querySelector('[type="submit"]')
-  const cancel = form.querySelector('[type="button"]')
-  const message = form.querySelector('[role="status"]')
-  cancel.onclick = () => showOtherAdminProfile(account, refreshAccounts)
-  form.onsubmit = async event => {
-    event.preventDefault()
-    if (save.disabled) return
-    save.disabled = cancel.disabled = true
-    message.textContent = ''
-    try {
-      const response = await adminRequest('/accounts/' + encodeURIComponent(account.loginId) + '/demographics', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          gender: form.elements.namedItem('gender').value,
-          birthday: form.elements.namedItem('birthday').value
-        })
-      })
-      const result = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(result.message || 'Could not save the admin details.')
-      Object.assign(account, result)
-      if (typeof refreshAccounts === 'function') await refreshAccounts()
-      if (dialog.open && form.isConnected) showStatusDialog('success', 'Admin details saved')
-    } catch (error) {
-      message.textContent = error.message
-    } finally {
-      save.disabled = cancel.disabled = false
-    }
-  }
-  panel.append(form)
-  form.elements.namedItem('gender').focus()
 }
 
 function openAdminDirectoryPanel(title, back = () => dialog.close()) {
@@ -1198,24 +1426,33 @@ function setAdminProfilePhoto(image) {
 function showAdminProfileEditor() {
   const stamp = ++overlayRevision
   const profile = adminProfile
+  if (!profile) throw new Error('Admin profile is not loaded.')
   dialog.classList.remove('anchored-action-menu', 'viewport-filter-menu', 'centered-feedback', 'frame-feedback')
-  Object.assign(dialog.style, { width: '460px', height: 'auto', inset: '', margin: '' })
-  const form = document.createElement('form')
-  form.className = 'dispatcher-activity-card settings-profile-editor'
-  form.classList.toggle('light', light())
-  form.innerHTML = `
-    <h2>Edit profile</h2>
-    <img class="settings-profile-photo">
-    <label>Profile photo<input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
-    <label>Full name<input name="name" required maxlength="160" autocomplete="name"></label>
-    <label>Recovery email<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
-    <p role="status"></p>
-    <div class="request-export-actions"><button type="button">Cancel</button><button type="submit">Save profile</button></div>`
-  form.querySelector('[name="email"]').closest('label').after(createDemographicFields(profile))
-  const name = form.elements.namedItem('name')
-  const email = form.elements.namedItem('email')
-  const photo = form.elements.namedItem('photo')
-  const avatar = form.querySelector('img')
+  for (const property of ['position', 'inset', 'margin', 'translate', 'width', 'height', 'max-width', 'max-height', 'overflow']) {
+    dialog.style.removeProperty(property)
+  }
+  const panel = document.createElement('section')
+  panel.className = 'dispatcher-profile-panel settings-profile-editor-panel'
+  panel.innerHTML = `
+    <header><button type="button" aria-label="Back to Admin profile"><img alt="" src="https://cdn.jsdelivr.net/npm/@phosphor-icons/core@2.1.1/assets/bold/arrow-left-bold.svg"></button><h2>Edit profile</h2></header>
+    <div class="dispatcher-profile-summary"><img class="settings-profile-photo"><h3></h3><p></p></div>
+    <form class="settings-profile-editor dispatcher-profile-editor-form">
+      <label>Profile photo<input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
+      <label>Full name<input name="name" required maxlength="160" autocomplete="name"></label>
+      <label>Recovery email<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
+      <p role="status"></p>
+      <div class="request-export-actions"><button type="submit">Save changes</button></div>
+    </form>`
+  const editor = panel.querySelector('form')
+  editor.classList.toggle('light', light())
+  const summary = panel.querySelector('.dispatcher-profile-summary')
+  summary.querySelector('h3').textContent = profile.name || 'Administrator'
+  summary.querySelector('p').textContent = profile.loginId || ''
+  editor.querySelector('[name="email"]').closest('label').after(createDemographicFields(profile))
+  const name = editor.elements.namedItem('name')
+  const email = editor.elements.namedItem('email')
+  const photo = editor.elements.namedItem('photo')
+  const avatar = panel.querySelector('img.settings-profile-photo')
   setAdminProfilePhoto(avatar)
   let preview
   photo.onchange = () => {
@@ -1228,24 +1465,26 @@ function showAdminProfileEditor() {
     photo.reportValidity()
   }
   const cleanup = new MutationObserver(() => {
-    if (form.isConnected && dialog.open) return
+    if (editor.isConnected && dialog.open) return
     if (preview) URL.revokeObjectURL(preview)
     cleanup.disconnect()
   })
   cleanup.observe(dialog, { childList: true, attributes: true, attributeFilter: ['open'] })
-  const message = form.querySelector('[role="status"]')
-  const save = form.querySelector('[type="submit"]')
+  const message = editor.querySelector('[role="status"]')
+  const save = editor.querySelector('[type="submit"]')
   name.value = profile.name || ''
   email.value = profile.email || ''
-  form.querySelector('[type="button"]').onclick = () => dialog.close()
-  form.onsubmit = async event => {
+  panel.querySelector('header button').onclick = () => dialog.close()
+  editor.onsubmit = async event => {
     event.preventDefault()
     if (save.disabled) return
     save.disabled = true
     message.textContent = ''
     try {
-      const body = new FormData(form)
+      const body = new FormData(editor)
       if (!photo.files.length) body.delete('photo')
+      const birthday = editor.elements.namedItem('birthday')
+      if (birthday) body.set('birthday', birthdayISO(birthday.value))
       const response = await adminRequest('/profile', {
         method: 'PATCH',
         body
@@ -1266,16 +1505,17 @@ function showAdminProfileEditor() {
         adminPhotoVersion = Date.now()
         for (const image of desktop.querySelectorAll('.settings-profile-photo, .sidebar-profile > img')) setAdminProfilePhoto(image)
       }
-      if (dialog.open && stamp === overlayRevision && form.isConnected) showStatusDialog('success', 'Profile saved')
+      if (dialog.open && stamp === overlayRevision && editor.isConnected) showStatusDialog('success', 'Profile saved')
     } catch (error) {
       message.textContent = error.message
     } finally {
       save.disabled = false
     }
   }
-  dialog.replaceChildren(form)
+  dialog.replaceChildren(panel)
   if (!dialog.open) dialog.showModal()
-  name.focus()
+  dialog.scrollTop = 0
+  panel.querySelector('header button').focus()
 }
 
 function addTanodNavigation(selected) {
@@ -1316,6 +1556,21 @@ function setAdminDirectoryNavSelected(selected) {
   else adminButton?.removeAttribute('aria-current')
   settingsButton?.classList.toggle('tanod-nav-inactive', selected)
   if (selected) settingsButton?.removeAttribute('aria-current')
+}
+
+function returnToSettingsFromAdminDirectory() {
+  const directory = desktop.querySelector('.settings-admin-directory')
+  if (!directory) return false
+  directory.remove()
+  const settings = desktop.querySelector('[data-name="Profile and notifications"]')
+  if (settings) settings.style.removeProperty('display')
+  desktop.querySelector('.settings-directory-add')?.remove()
+  const title = desktop.querySelector('[data-name="Page header"] [data-name="Title"] p')
+  if (title) title.textContent = 'Settings'
+  setAdminDirectoryNavSelected(false)
+  const settingsButton = desktop.querySelector('[data-name="Nav item · Settings"]')
+  settingsButton?.setAttribute('aria-current', 'page')
+  return true
 }
 
 async function openAdminDirectoryFromNav() {
@@ -1519,7 +1774,7 @@ function showTanodProfile(tanod, refreshRows) {
     const id = document.createElement('p')
     id.textContent = tanodDisplayId(tanod.id)
     summary.append(id)
-    appendDemographicDetails(panel, tanod)
+    appendDemographicDetails(summary, tanod)
   }
   const back = panel.querySelector('header button')
   back.onclick = () => dialog.close()
@@ -1529,12 +1784,12 @@ function showTanodProfile(tanod, refreshRows) {
   name.closest('label').after(createDemographicFields(tanod || {}, creating))
   const gender = form.elements.namedItem('gender')
   const birthday = form.elements.namedItem('birthday')
+  const contact = createTanodContactField(tanod?.contact_number)
+  name.closest('label').after(contact)
+  contact.after(form.querySelector('.staff-demographic-fields'))
   if (creating) {
     const submit = form.querySelector('button[type="submit"]')
     submit.textContent = 'Add tanod'
-    const contact = document.createElement('label')
-    contact.innerHTML = 'Contact number<input type="tel" name="contact" maxlength="21" placeholder="Contact number">'
-    form.prepend(contact)
   }
   const photo = document.createElement('label')
   photo.className = 'tanod-create-photo'
@@ -1574,8 +1829,10 @@ function showTanodProfile(tanod, refreshRows) {
       const body = new FormData()
       body.set('name', value)
       body.set('gender', gender.value)
-      body.set('birthday', birthday.value)
-      if (creating) body.set('contact', form.elements.contact.value.trim())
+      const birthdayValue = birthdayISO(birthday.value)
+      const contactValue = form.elements.namedItem('contact').value.trim()
+      body.set('birthday', birthdayValue)
+      body.set('contact', contactValue)
       if (picker.files.length) body.set('photo', picker.files[0])
       const response = await adminRequest(creating ? '/tanods' : '/tanods/' + encodeURIComponent(tanod.id), {
         method: creating ? 'POST' : 'PATCH',
@@ -1588,9 +1845,13 @@ function showTanodProfile(tanod, refreshRows) {
         if (panel.isConnected) showTanodProfile(result, () => refreshRows())
         return
       }
-      Object.assign(tanod, normalizeTanodRecord(result))
+      Object.assign(tanod, normalizeTanodRecord({
+        ...result,
+        birthday: result.birthday ?? (birthdayValue || null),
+        contact_number: result.contact_number ?? (contactValue || null)
+      }))
       heading.textContent = tanod.name
-      appendDemographicDetails(panel, tanod)
+      appendDemographicDetails(summary, tanod)
       if (result.has_photo) {
         tanod.photoVersion = Date.now()
         image.src = adminApi + '/tanods/' + encodeURIComponent(tanod.id) + '/photo?v=' + tanod.photoVersion
@@ -1775,10 +2036,27 @@ function showAdminNotification(notification) {
     document.body.append(feed)
   }
   const type = notification.id.split(':')[0]
+  playAdminNotificationSound(type)
   const kind = type === 'online' ? 'success' : ['offline', 'history'].includes(type) ? 'alert' : 'info'
   const item = statusBanner(kind, notification.message)
   feed.append(item)
   while (feed.childElementCount > 4) feed.firstElementChild.remove()
+}
+
+const adminNotificationSounds = {
+  online: new Audio('assets/Online.mp3'),
+  offline: new Audio('assets/Offline.mp3'),
+  urgent: new Audio('assets/Urgent.mp3')
+}
+function playAdminNotificationSound(type) {
+  const sound = type === 'online' ? adminNotificationSounds.online
+    : type === 'offline' ? adminNotificationSounds.offline
+      : ['urgent-request', 'history'].includes(type) ? adminNotificationSounds.urgent
+        : null
+  if (!sound) return
+  sound.pause()
+  sound.currentTime = 0
+  sound.play().catch(() => {})
 }
 
 async function pollAdminNotifications() {
@@ -1815,9 +2093,21 @@ document.addEventListener('click', async event=>{
     if (el === dialog && event.target === dialog) { dialog.close(); return }
     const name = el.dataset?.name || ''
     if (el.dataset?.destination) { navigate(Number(el.dataset.destination)); return }
-    if (name === 'Nav item · Admin Directory') { openAdminDirectoryFromNav(); return }
+    if (name === 'Nav item · Admin Directory') {
+      if (event.detail > 0) el.blur()
+      openAdminDirectoryFromNav()
+      return
+    }
+    if (name === 'Nav item · Settings' && returnToSettingsFromAdminDirectory()) {
+      if (event.detail > 0) el.blur()
+      return
+    }
     const section = sections[name.replace('Nav item · ','')]
-    if (section) { navigateWithLoading(section[Number(light())]); return }
+    if (section) {
+      if (event.detail > 0) el.blur()
+      navigateWithLoading(section[Number(light())])
+      return
+    }
     const action = actions[el.dataset?.nodeId]
     if (!action) continue
     let [id, mode] = action
@@ -1981,6 +2271,10 @@ async function showDialog(id, trigger) {
       const form = dialog.querySelector('.dispatcher-photo-form')
       if (form) {
         form.querySelector('[data-name="Close dialog"]')?.remove()
+        const formActions = form.querySelector('[data-name$="form buttons"]')
+        for (const button of formActions?.querySelectorAll('button') || []) {
+          if (/^cancel$/i.test(button.innerText.trim())) button.remove()
+        }
         form.classList.add('dispatcher-inline-reason-form', 'dispatcher-inline-edit-form')
         dialog.replaceChildren(form)
       }
@@ -2311,7 +2605,7 @@ async function createDispatcher() {
         email: draft['Official email'],
         password,
         gender: draft.Gender,
-        birthday: draft.Birthday
+        birthday: birthdayISO(draft.Birthday)
       })
     })
     const result = await response.json().catch(() => ({}))
@@ -2350,7 +2644,7 @@ async function handleFormAction(el, target) {
     if (/^Save dispatcher$/i.test(name)) {
       return updateDispatcher({
         operation: 'edit', name: draft['Full name'], email: draft['Official email'],
-        gender: draft.Gender, birthday: draft.Birthday
+        gender: draft.Gender, birthday: birthdayISO(draft.Birthday)
       })
     }
     if (/^Save permanent password$/i.test(name)) {
@@ -2781,7 +3075,7 @@ async function loadResidentDirectory(panel) {
       for (const resident of visible) {
         const row = document.createElement('div')
         row.className = 'resident-live-row'
-        for (const value of [resident.name + '\n' + (resident.mobile_number || '—'), formatDate(resident.created_at),
+        for (const value of [resident.name, formatDate(resident.created_at),
           resident.is_mobile_verified ? 'Verified' : 'Unverified',
           resident.account_status + (resident.admin_flagged_at ? ' · Flagged' : ''), resident.report_count]) {
           const cell = document.createElement('span')
@@ -2792,7 +3086,14 @@ async function loadResidentDirectory(panel) {
         const identity = document.createElement('div')
         identity.className = 'dispatcher-directory-identity'
         nameCell.replaceWith(identity)
-        identity.append(residentAvatar(resident.id, resident.has_photo, resident.photo_updated_at), nameCell)
+        const residentText = document.createElement('div')
+        residentText.className = 'resident-directory-name'
+        const residentName = document.createElement('span')
+        residentName.textContent = resident.name
+        const residentPhone = document.createElement('span')
+        residentPhone.textContent = resident.mobile_number || '—'
+        residentText.append(residentName, residentPhone)
+        identity.append(residentAvatar(resident.id, resident.has_photo, resident.photo_updated_at), residentText)
         row.children[3].dataset.residentAccountStatus = resident.account_status?.toLowerCase() || 'unknown'
         row.tabIndex = 0
         row.setAttribute('role', 'button')

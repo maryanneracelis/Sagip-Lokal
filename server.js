@@ -23,14 +23,20 @@ function manilaTodayISO() {
 
 function normalizeStaffDemographics(gender, birthday, required = false) {
     const normalizedGender = typeof gender === "string" && gender.trim() ? gender.trim() : null;
-    const normalizedBirthday = typeof birthday === "string" && birthday.trim() ? birthday.trim() : null;
+    let normalizedBirthday = typeof birthday === "string" && birthday.trim() ? birthday.trim() : null;
     if ((required && (!normalizedGender || !normalizedBirthday)) ||
         (normalizedGender && !staffGenders.has(normalizedGender))) return null;
     if (normalizedBirthday) {
+        const displayedDate = normalizedBirthday.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+        if (displayedDate) normalizedBirthday = `${displayedDate[3]}-${displayedDate[1]}-${displayedDate[2]}`;
         if (!/^\d{4}-\d{2}-\d{2}$/.test(normalizedBirthday)) return null;
         const parsed = new Date(`${normalizedBirthday}T00:00:00Z`);
         if (Number.isNaN(parsed.valueOf()) || parsed.toISOString().slice(0, 10) !== normalizedBirthday ||
             normalizedBirthday > manilaTodayISO()) return null;
+        const [birthYear, birthMonth, birthDay] = normalizedBirthday.split('-').map(Number);
+        const [todayYear, todayMonth, todayDay] = manilaTodayISO().split('-').map(Number);
+        const age = todayYear - birthYear - (todayMonth < birthMonth || (todayMonth === birthMonth && todayDay < birthDay) ? 1 : 0);
+        if (age < 18) return null;
     }
     return { gender: normalizedGender, birthday: normalizedBirthday };
 }
@@ -716,8 +722,9 @@ app.get("/api/admin/residents", requireAdmin, async (req, res) => {
         const { rows } = await pool.query(
             `SELECT u.id::text AS id, concat_ws(' ', u.first_name, u.last_name) AS name,
                     u.mobile_number, u.created_at, u.is_mobile_verified, u.account_status,
-                    EXISTS (SELECT 1 FROM public.resident_profile_photos photo WHERE photo.resident_id = u.id) AS has_photo,
-                    (SELECT photo.updated_at FROM public.resident_profile_photos photo WHERE photo.resident_id = u.id) AS photo_updated_at,
+                    EXISTS (SELECT 1 FROM public.resident_profile_pictures photo WHERE photo.user_id = u.id) AS has_photo,
+                    (SELECT photo.updated_at FROM public.resident_profile_pictures photo
+                     WHERE photo.user_id = u.id ORDER BY photo.updated_at DESC LIMIT 1) AS photo_updated_at,
                     to_jsonb(u)->>'admin_review_reason' AS admin_review_reason,
                     to_jsonb(u)->>'admin_review_by' AS admin_review_by,
                     to_jsonb(u)->>'admin_flagged_at' AS admin_flagged_at,
@@ -740,16 +747,17 @@ app.get("/api/admin/residents/:id/photo", requireAdmin, async (req, res) => {
     if (!/^[1-9][0-9]{0,18}$/.test(req.params.id)) return res.sendStatus(404);
     try {
         const { rows: [image] } = await pool.query(
-            `SELECT photo.content_type, photo.photo
-             FROM public.resident_profile_photos photo
-             JOIN public.users u ON u.id = photo.resident_id
+            `SELECT photo.image_data
+             FROM public.resident_profile_pictures photo
+             JOIN public.users u ON u.id = photo.user_id
              WHERE u.id::text = $1 AND u.role = 'resident'
-               AND lower(regexp_replace(trim(u.barangay), '^(brgy\\.?|barangay)[[:space:]]+', '', 'i')) = 'yakal'`,
+               AND lower(regexp_replace(trim(u.barangay), '^(brgy\\.?|barangay)[[:space:]]+', '', 'i')) = 'yakal'
+             ORDER BY photo.updated_at DESC LIMIT 1`,
             [req.params.id]
         );
         if (!image) return res.sendStatus(404);
         res.set({ "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" })
-            .type(image.content_type).send(image.photo);
+            .type("image/webp").send(image.image_data);
     } catch (error) {
         logDatabaseError("Resident photo load failed:", error);
         res.sendStatus(503);
@@ -785,10 +793,11 @@ app.get(["/api/admin/requests", "/api/admin/requests/:reference"], requireAdmin,
                         'is_mobile_verified', u.is_mobile_verified,
                         'account_status', u.account_status,
                         'has_photo', EXISTS (
-                            SELECT 1 FROM public.resident_profile_photos photo WHERE photo.resident_id = u.id
+                            SELECT 1 FROM public.resident_profile_pictures photo WHERE photo.user_id = u.id
                         ),
                         'photo_updated_at', (
-                            SELECT photo.updated_at FROM public.resident_profile_photos photo WHERE photo.resident_id = u.id
+                            SELECT photo.updated_at FROM public.resident_profile_pictures photo
+                            WHERE photo.user_id = u.id ORDER BY photo.updated_at DESC LIMIT 1
                         )
                     ) END AS resident_profile` : ""}
              FROM public.reports r
@@ -837,7 +846,8 @@ app.get("/api/admin/notifications", requireAdmin, async (req, res) => {
                 WHERE a.role = 'dispatcher' AND a.account_status = 'active' AND s.last_seen_at IS NOT NULL
                 GROUP BY a.id
              ), events AS (
-                SELECT 'request:' || id AS id,
+                SELECT CASE WHEN trim(urgency) ~* '^(urgent|critical|high|high priority|very urgent)$'
+                            THEN 'urgent-request:' ELSE 'request:' END || id AS id,
                        'New request submitted · ' || reference AS message, created_at AS at
                 FROM yakal_reports WHERE $1
                 UNION ALL
@@ -937,8 +947,8 @@ app.post("/api/admin/tanods", requireAdmin, (req, res, next) => {
 }, async (req, res) => {
     const { name, contact = "", gender, birthday } = req.body || {};
     const demographics = normalizeStaffDemographics(gender, birthday, true);
-    if (typeof contact !== "string" || (contact && !/^\+?[0-9][0-9 ()-]{6,19}$/.test(contact))) {
-        return res.status(400).json({ message: "Enter a valid contact number." });
+    if (typeof contact !== "string" || (contact && !/^09[0-9]{9}$/.test(contact))) {
+        return res.status(400).json({ message: "Enter an 11-digit Philippine mobile number starting with 09." });
     }
     if (req.file && !validProfilePhoto(req.file.buffer, req.file.mimetype)) {
         return res.status(400).json({ message: "Choose a JPG, PNG, or WebP photo." });
@@ -949,7 +959,7 @@ app.post("/api/admin/tanods", requireAdmin, (req, res, next) => {
     try {
         const { rows: [tanod] } = await pool.query(
             `INSERT INTO public.tanods (name, role, status, contact_number, profile_photo, profile_photo_type, gender, birthday)
-             VALUES ($1, 'Tanod', 'Off-Duty', $2, $3, $4, $5, $6)
+             VALUES ($1, 'Tanod', 'Available', $2, $3, $4, $5, $6)
              RETURNING id::text, name, phase, gender, birthday,
                        CASE WHEN lower(status) = 'off-duty' THEN 'Off-duty'
                             WHEN lower(status) IN ('on-patrol', 'unavailable') THEN 'Unavailable'
@@ -986,8 +996,11 @@ app.patch("/api/admin/tanods/:id", requireAdmin, (req, res, next) => {
         next();
     });
 }, async (req, res) => {
-    const { name, gender, birthday } = req.body || {};
+    const { name, contact = "", gender, birthday } = req.body || {};
     const demographics = normalizeStaffDemographics(gender, birthday);
+    if (typeof contact !== "string" || (contact && !/^09[0-9]{9}$/.test(contact))) {
+        return res.status(400).json({ message: "Enter an 11-digit Philippine mobile number starting with 09." });
+    }
     if (!/^[1-9][0-9]{0,18}$/.test(req.params.id) || typeof name !== "string" ||
         !name.trim() || Array.from(name.trim()).length > 120 || !demographics) {
         return res.status(400).json({ message: "Enter a valid name, gender, and birthday." });
@@ -998,9 +1011,9 @@ app.patch("/api/admin/tanods/:id", requireAdmin, (req, res, next) => {
     try {
         const { rows: [tanod] } = await pool.query(
             `UPDATE public.tanods
-             SET name = $2, gender = $3, birthday = $4,
-                 profile_photo = COALESCE($5, profile_photo),
-                 profile_photo_type = COALESCE($6, profile_photo_type)
+             SET name = $2, gender = $3, birthday = $4, contact_number = $5,
+                 profile_photo = COALESCE($6, profile_photo),
+                 profile_photo_type = COALESCE($7, profile_photo_type)
              WHERE id = $1
              RETURNING id::text, name, phase, gender, birthday,
                        CASE WHEN lower(status) = 'off-duty' THEN 'Off-duty'
@@ -1008,7 +1021,7 @@ app.patch("/api/admin/tanods/:id", requireAdmin, (req, res, next) => {
                             ELSE 'Available' END AS status,
                        contact_number,
                        profile_photo IS NOT NULL AS has_photo`,
-            [req.params.id, name.trim(), demographics.gender, demographics.birthday,
+            [req.params.id, name.trim(), demographics.gender, demographics.birthday, contact || null,
                 req.file?.buffer || null, req.file?.mimetype || null]
         );
         if (!tanod) return res.status(404).json({ message: "Tanod record not found." });
