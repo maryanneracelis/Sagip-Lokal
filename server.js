@@ -2288,18 +2288,17 @@ app.post(
 
             await client.query("BEGIN");
 
-            const year = requestId ? requestId.slice(0, 4) : new Date().getFullYear();
-            const suffix = requestId
-                ? crypto.createHash("sha256").update(`${req.auth.userId}:${requestId}`).digest("hex").slice(0, 10)
-                : crypto.randomBytes(5).toString("hex");
-            const reference = `CN-${year}-${suffix.toUpperCase()}`;
-
             if (requestId) {
-                await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [reference]);
+                // Honor retries of reports submitted before references and request keys were stored separately.
+                const legacyHash = crypto.createHash("sha256").update(`${req.auth.userId}:${requestId}`)
+                    .digest("hex").slice(0, 10).toUpperCase();
+                const legacyReference = `CN-${requestId.slice(0, 4)}-${legacyHash}`;
+                await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [legacyReference]);
                 const { rows: [previous] } = await client.query(`
                     SELECT id, reference, status, created_at FROM public.reports
-                    WHERE reference = $1 AND resident_id = $2
-                `, [reference, req.auth.userId]);
+                    WHERE resident_id = $1 AND (submission_request_id = $2 OR reference = $3)
+                    ORDER BY (submission_request_id IS NOT NULL) DESC LIMIT 1
+                `, [req.auth.userId, requestId, legacyReference]);
                 if (previous) {
                     const { rows: attachments } = await client.query(`
                         SELECT original_name AS name, mime_type AS type, file_size AS size
@@ -2318,7 +2317,8 @@ app.post(
             // =========================================
 
             const { rows: [resident] } = await client.query(
-                `SELECT mobile_number, is_mobile_verified, recovery_email, is_recovery_email_verified
+                `SELECT mobile_number, is_mobile_verified, recovery_email, is_recovery_email_verified,
+                        street_number, to_char(transaction_timestamp() AT TIME ZONE 'Asia/Manila', 'YYYY-MM') AS reference_month
                  FROM public.users WHERE id = $1 AND account_status = 'active' FOR SHARE`,
                 [req.auth.userId]
             );
@@ -2328,6 +2328,32 @@ app.post(
             if (!verifiedContact || (followup === "Email" ? contact.toLowerCase() !== verifiedContact.toLowerCase() : contact !== verifiedContact)) {
                 await client.query("ROLLBACK");
                 return invalidInput(res, !verifiedContact && followup === "Email" ? "UNVERIFIED_EMAIL" : "CONTACT_MISMATCH");
+            }
+
+            const registeredHome = validation.parseHome(resident.street_number);
+            if (!registeredHome) {
+                await client.query("ROLLBACK");
+                return res.status(400).json({
+                    success: false, code: "REGISTERED_ADDRESS_REQUIRED",
+                    message: "Your registered home address must include a valid block and lot number. Contact support to update it before submitting a complaint."
+                });
+            }
+
+            const [, residentBlock, residentLot] = registeredHome;
+            const prefix = `${resident.reference_month}-${residentBlock.padStart(2, "0")}-${residentLot.padStart(2, "0")}`;
+            let reference;
+            // The counter row serializes allocations for this month and address and survives report deletion.
+            while (true) {
+                const { rows: [{ last_number: number }] } = await client.query(`
+                    INSERT INTO public.report_reference_counters (reference_prefix, last_number)
+                    VALUES ($1, 1)
+                    ON CONFLICT (reference_prefix)
+                    DO UPDATE SET last_number = report_reference_counters.last_number + 1
+                    RETURNING last_number
+                `, [prefix]);
+                reference = number === 1 ? prefix : `${prefix}-${String(number).padStart(2, "0")}`;
+                const existing = await client.query("SELECT 1 FROM public.reports WHERE reference = $1", [reference]);
+                if (!existing.rowCount) break;
             }
 
             // =========================================
@@ -2353,7 +2379,8 @@ app.post(
                         block_number,
                         lot_number,
                         contact_email,
-                        status
+                        status,
+                        submission_request_id
                     )
 
                  VALUES (
@@ -2372,7 +2399,8 @@ app.post(
                     $11,
                     $12,
                     $13,
-                    'Submitted'
+                    'Submitted',
+                    $14
 
                  )
 
@@ -2409,7 +2437,9 @@ app.post(
 
                     lotNumber,
 
-                    followup === "Email" ? verifiedContact : null
+                    followup === "Email" ? verifiedContact : null,
+
+                    requestId || null
 
                 ]
 

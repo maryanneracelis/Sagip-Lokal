@@ -17,6 +17,9 @@ test("resident archive, follow-up triggers and attachment ownership in PostgreSQ
     });
     const { app, pool } = require("../server");
     t.after(() => pool.end());
+    await pool.query(require("node:fs").readFileSync(
+        require("node:path").join(__dirname, "../db/resident-report-references.sql"), "utf8"
+    ));
     await pool.query(`
         CREATE TABLE IF NOT EXISTS public.dispatcher_message_reads (
             message_id bigint PRIMARY KEY REFERENCES public.report_messages(id),
@@ -40,8 +43,8 @@ test("resident archive, follow-up triggers and attachment ownership in PostgreSQ
         const mobile = "09" + String(crypto.randomInt(100_000_000, 1_000_000_000));
         const { rows: [user] } = await pool.query(`
             INSERT INTO users (first_name, last_name, birthday, mobile_number, is_mobile_verified,
-                passcode_hash, barangay)
-            VALUES ('Fixture', $1, '1990-01-01', $2, TRUE, 'fixture', 'Yakal') RETURNING id
+                passcode_hash, barangay, street_number)
+            VALUES ('Fixture', $1, '1990-01-01', $2, TRUE, 'fixture', 'Yakal', 'Block 05 Lot 18') RETURNING id
         `, [suffix, mobile]);
         const token = crypto.randomBytes(32).toString("base64url");
         await pool.query("INSERT INTO account_sessions VALUES ($1,$2,now(),now()+interval '10 minutes')",
@@ -219,12 +222,42 @@ test("resident archive, follow-up triggers and attachment ownership in PostgreSQ
         assert.equal(response.status, 400, code);
         assert.equal((await response.json()).code, code);
     }
-    const submits = await Promise.all([1, 2].map(() =>
-        request("/reports", { method: "POST", body: complaint })
-    ));
-    assert.deepEqual(submits.map(response => response.status), [201, 201]);
-    const savedComplaints = await Promise.all(submits.map(response => response.json()));
+    const [firstSubmit, retrySubmit, otherResident] = await Promise.all([
+        request("/reports", { method: "POST", body: complaint }),
+        request("/reports", { method: "POST", body: complaint }),
+        rawRequest("/reports", { ...complaint, contact: users[1].mobile }, users[1].token)
+    ]);
+    assert.deepEqual([firstSubmit.status, retrySubmit.status, otherResident.status], [201, 201, 201]);
+    const savedComplaints = await Promise.all([firstSubmit.json(), retrySubmit.json()]);
     assert.equal(savedComplaints[0].report.id, savedComplaints[1].report.id);
+    assert.equal(savedComplaints[0].report.reference, savedComplaints[1].report.reference);
+    const { rows: [{ prefix }] } = await pool.query(`
+        SELECT to_char(created_at AT TIME ZONE 'Asia/Manila', 'YYYY-MM') || '-05-18' AS prefix
+        FROM public.reports WHERE id = $1
+    `, [savedComplaints[0].report.id]);
+    const firstReference = savedComplaints[0].report.reference;
+    assert.match(firstReference, new RegExp(`^${prefix}(?:-\\d{2,})?$`));
+    const otherReference = (await otherResident.json()).report.reference;
+    assert.match(otherReference, new RegExp(`^${prefix}(?:-\\d{2,})?$`));
+    assert.notEqual(otherReference, firstReference);
+    for (const reference of [firstReference, otherReference]) {
+        const lookup = await pool.query("SELECT id FROM public.reports WHERE reference = $1", [reference]);
+        assert.equal(lookup.rowCount, 1);
+    }
+    const oldRequestId = "2025-" + crypto.randomUUID();
+    const oldHash = crypto.createHash("sha256").update(`${users[0].id}:${oldRequestId}`)
+        .digest("hex").slice(0, 10).toUpperCase();
+    const oldReference = `CN-2025-${oldHash}`;
+    await pool.query("UPDATE public.reports SET reference = $1 WHERE id = $2", [oldReference, report.id]);
+    const legacyRetry = await request("/reports", { method: "POST", body: { ...complaint, requestId: oldRequestId } });
+    assert.equal(legacyRetry.status, 201);
+    assert.equal((await legacyRetry.json()).report.reference, oldReference);
+    await pool.query("UPDATE public.users SET street_number = NULL WHERE id = $1", [users[1].id]);
+    const missingAddress = await rawRequest("/reports", {
+        ...complaint, requestId: undefined, contact: users[1].mobile
+    }, users[1].token);
+    assert.equal(missingAddress.status, 400);
+    assert.equal((await missingAddress.json()).code, "REGISTERED_ADDRESS_REQUIRED");
     const queued = await pool.query("SELECT id FROM resident_push_events WHERE report_id = $1",
         [savedComplaints[0].report.id]);
     assert.equal(queued.rowCount, 0);
@@ -233,6 +266,7 @@ test("resident archive, follow-up triggers and attachment ownership in PostgreSQ
     assert.deepEqual(stored.rows, [{ contact: users[0].mobile, address: "Block 03 Lot 04", block_number: "03", lot_number: "04", followup: "SMS" }]);
     const pushStatus = await request("/reports/" + savedComplaints[0].report.id);
     const { report: savedReport } = await pushStatus.json();
+    assert.equal(savedReport.reference, firstReference);
     assert.equal(savedReport.blockNumber, "03");
     assert.equal(savedReport.lotNumber, "04");
     await pool.query("UPDATE reports SET status = 'Received' WHERE id = $1", [savedReport.id]);

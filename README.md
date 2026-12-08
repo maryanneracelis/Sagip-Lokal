@@ -7,6 +7,13 @@ Use a Node web service with the repository root as the service root. Use Node 24
 `npm ci` for the build, `npm start` to run the service, and `/api/health` for its
 health check. The server binds to `0.0.0.0` and reads the port from `PORT`.
 
+Before deploying structured complaint references, apply
+`db/resident-report-references.sql` to the shared database. The first complaint
+for a registered block and lot in a Manila calendar month uses
+`YYYY-MM-BB-LL`; subsequent complaints add `-02`, `-03`, and so on.
+The migration leaves saved references intact and stores submission retry keys
+separately from the public reference.
+
 Set the service environment variables in the Render dashboard:
 
 - `DATABASE_URL` for the intended Neon database. Confirm the database has the
