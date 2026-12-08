@@ -2144,6 +2144,8 @@ app.post(
             blockNumber,
             lotNumber,
             barangay,
+            incidentLocation,
+            nearestLandmark,
             requestId
         } = req.body;
 
@@ -2205,19 +2207,36 @@ app.post(
         const descriptionError = validation.descriptionError(description);
         if (descriptionError) return invalidInput(res, descriptionError);
         if (!validation.isName(name)) return invalidInput(res, "INVALID_NAME");
-        if (!validation.isAddressNumber(blockNumber)) return invalidInput(res, "INVALID_BLOCK");
-        if (!validation.isAddressNumber(lotNumber)) return invalidInput(res, "INVALID_LOT");
-        if (!validation.isIncidentLocation(barangay, LOCATION_SETTINGS)) return invalidInput(res, "OUT_OF_SCOPE");
-        if (validation.hasEmoji(categoryOther)) return invalidInput(res, "INVALID_CHARACTERS");
-        if (categoryOther !== undefined && (typeof categoryOther !== "string" || categoryOther.length > 150)) {
+        const usesIncidentLocation = incidentLocation !== undefined || nearestLandmark !== undefined;
+        if (usesIncidentLocation) {
+            const locationError = validation.incidentLocationError(incidentLocation, LOCATION_SETTINGS);
+            if (locationError) return invalidInput(res, locationError);
+            const landmarkError = validation.landmarkError(nearestLandmark);
+            if (landmarkError) return invalidInput(res, landmarkError);
+        } else {
+            if (!validation.isAddressNumber(blockNumber)) return invalidInput(res, "INVALID_BLOCK");
+            if (!validation.isAddressNumber(lotNumber)) return invalidInput(res, "INVALID_LOT");
+            if (!validation.isIncidentLocation(barangay, LOCATION_SETTINGS)) return invalidInput(res, "OUT_OF_SCOPE");
+        }
+        const details = usesIncidentLocation && category.trim() !== "Others" ? undefined : categoryOther;
+        if (validation.hasEmoji(details)) return invalidInput(res, "INVALID_CHARACTERS");
+        if (details !== undefined && (typeof details !== "string" || details.length > 150)) {
             return res.status(400).json({ success: false, message: "Additional complaint details must be 150 characters or fewer." });
+        }
+        if (usesIncidentLocation && category.trim() === "Others" && !details?.trim()) {
+            return invalidInput(res, "REQUIRED_COMPLAINT_DETAILS");
         }
         if (!["SMS", "Email"].includes(followup)) return invalidInput(res, "INVALID_FOLLOWUP");
         if (followup === "SMS" && !validation.isMobile(contact)) return invalidInput(res, "INVALID_MOBILE");
         if (followup === "Email" && !req.auth.recoveryEmail) return invalidInput(res, "UNVERIFIED_EMAIL");
         if (followup === "Email" && !validation.isEmail(contact)) return invalidInput(res, "INVALID_EMAIL");
 
-        const address = `Block ${blockNumber} Lot ${lotNumber}`;
+        const location = usesIncidentLocation ? incidentLocation.trim() : null;
+        const landmark = usesIncidentLocation ? nearestLandmark?.trim() || null : null;
+        // Staff clients already read the report's address and barangay columns.
+        const address = location
+            ? (landmark ? `${location} — Nearest landmark: ${landmark}` : location)
+            : `Block ${blockNumber} Lot ${lotNumber}`;
 
         // =========================================
         // EXISTING ATTACHMENTS SUPPORT
@@ -2380,7 +2399,9 @@ app.post(
                         lot_number,
                         contact_email,
                         status,
-                        submission_request_id
+                        submission_request_id,
+                        incident_location,
+                        nearest_landmark
                     )
 
                  VALUES (
@@ -2400,7 +2421,9 @@ app.post(
                     $12,
                     $13,
                     'Submitted',
-                    $14
+                    $14,
+                    $15,
+                    $16
 
                  )
 
@@ -2425,7 +2448,7 @@ app.post(
 
                     category.trim(),
 
-                    categoryOther?.trim() || null,
+                    details?.trim() || null,
 
                     description.trim(),
 
@@ -2433,13 +2456,15 @@ app.post(
 
                     LOCATION_SETTINGS.barangay,
 
-                    blockNumber,
+                    usesIncidentLocation ? null : blockNumber,
 
-                    lotNumber,
+                    usesIncidentLocation ? null : lotNumber,
 
                     followup === "Email" ? verifiedContact : null,
 
-                    requestId || null
+                    requestId || null,
+                    location,
+                    landmark
 
                 ]
 
@@ -2649,6 +2674,8 @@ app.get("/api/reports", requireAuth, async (req, res) => {
                 r.address,
                 r.block_number AS "blockNumber",
                 r.lot_number AS "lotNumber",
+                r.incident_location AS "incidentLocation",
+                r.nearest_landmark AS "nearestLandmark",
                 r.barangay,
                 r.status,
                 r.created_at AS timestamp,
@@ -2845,6 +2872,8 @@ app.get("/api/reports/:id", requireAuth, async (req, res) => {
                 r.address,
                 r.block_number AS "blockNumber",
                 r.lot_number AS "lotNumber",
+                r.incident_location AS "incidentLocation",
+                r.nearest_landmark AS "nearestLandmark",
                 r.barangay,
                 r.status,
                 r.created_at AS timestamp,

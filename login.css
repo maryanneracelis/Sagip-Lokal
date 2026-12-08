@@ -1545,22 +1545,10 @@ button:focus-visible {
   font: inherit;
 }
 
-/* Leave room beside the existing OTP row for the shared visibility control. */
-.registration-passcode {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.registration-passcode .otp-boxes {
-  min-width: 0;
-  margin-top: 0;
-}
-
-.registration-passcode .passcode-toggle {
-  position: static;
-  flex: 0 0 30px;
-  transform: none;
+/* Keep the registration passcode fields consistent */
+#create-passcode-page .passcode-input-wrapper,
+#confirm-passcode-page .passcode-input-wrapper {
+  width: 100%;
 }
 
 
@@ -2562,28 +2550,16 @@ html.keyboard-lock .screen::-webkit-scrollbar {
 }
 
 #registration-terms-content {
-    max-height: 50dvh;
+    max-height: 42dvh;
     overflow-y: auto;
     text-align: start;
-    margin-block: 16px 12px;
+    margin-block: 12px;
 }
 
 #registration-terms {
-    width: calc(100% - 32px);
-    max-width: 380px;
-    min-height: min(740px, calc(45dvh + 240px), 86dvh, calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
-    max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 32px);
     overflow: auto;
     padding: 20px;
-}
-
-#registration-terms[open] {
-    display: grid;
-    grid-template-rows: auto auto minmax(0, 1fr) auto auto;
-}
-
-#registration-terms > .info-logo {
-    justify-self: center;
 }
 #registration-terms-content h3 { margin: 12px 0 4px; }
 #registration-terms-content p { margin: 0 0 8px; }
@@ -2633,7 +2609,8 @@ html.keyboard-lock .screen::-webkit-scrollbar {
 
 
 #registration-terms h2 {
-    margin-top: 19px;
+    position: relative;
+    top: 11px;
 }
 
 /* Warning icon */
@@ -3587,7 +3564,6 @@ html.keyboard-lock .screen::-webkit-scrollbar {
     font-size: 15px !important;
     transform: none !important;
     font-weight: 300;
-    top: -20px;
 }
 
 
@@ -3607,4 +3583,72 @@ html.keyboard-lock .screen::-webkit-scrollbar {
 #home-address-label {
     font-size: 16px !important;
     font-weight: 500 !important;
+}
+
+
+/* =========================================
+   MODERN REFERENCE NUMBER CARD - OPTION B
+========================================= */
+
+.complaint-success-overlay .complaint-reference-box {
+
+    width: 100%;
+
+    margin: 18px 0 0;
+    padding: 18px 12px;
+
+    box-sizing: border-box;
+
+    background: #f6f6f6;
+
+    border: none;
+    border-radius: 12px;
+
+    text-align: center;
+}
+
+
+/* REFERENCE NUMBER LABEL */
+
+.complaint-success-overlay .complaint-reference-label {
+
+    margin: 0 0 12px;
+
+    color: #777777;
+
+    font-size: 13px;
+    font-weight: 500;
+
+    letter-spacing: 0.3px;
+}
+
+
+/* REFERENCE NUMBER */
+
+.complaint-success-overlay #complaint-success-reference {
+
+    margin: 0 0 12px;
+
+    color: #c91f2b;
+
+    font-size: 19px;
+    font-weight: 700;
+
+    line-height: 1.4;
+
+    overflow-wrap: anywhere;
+}
+
+
+/* REFERENCE NUMBER DESCRIPTION */
+
+.complaint-success-overlay .complaint-reference-description {
+
+    margin: 0;
+
+    color: #666666;
+
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.5;
 }

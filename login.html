@@ -20,6 +20,8 @@
     <link rel="stylesheet" href="login.css">
     <link rel="stylesheet" href="language-options.css">
     <link rel="stylesheet" href="interaction.css">
+    <link rel="stylesheet" href="tablet.css">
+    <link rel="stylesheet" href="desktop.css">
 
     <!-- HOME ADDRESS FIELD DESIGN -->
     <style>
@@ -116,7 +118,7 @@
 
                 <button type="button"
                         class="back-arrow"
-                        data-back="registrationTerms"
+                        data-back="cancelRegistration"
                         aria-label="Go back">
 
                     <img src="./images/back-arrow.png" alt="">
@@ -1095,9 +1097,80 @@
 
             <div class="confirmation-card">
 
-                <div class="success-icon">
+                <div class="success-icon sagip-success-illustration"
+                    aria-hidden="true">
 
-                    <img src="./images/success.png" alt="Success">
+                    <svg viewBox="0 0 180 140"
+                        xmlns="http://www.w3.org/2000/svg">
+
+                        <!-- Background circle -->
+
+                        <circle cx="90" cy="70" r="61"
+                                fill="#fff0e9"/>
+
+                        <!-- Resident identification card -->
+
+                        <rect x="35" y="28"
+                            width="110" height="83"
+                            rx="12"
+                            fill="#ffffff"
+                            stroke="#e8c7bf"
+                            stroke-width="1.5"/>
+
+                        <!-- Red card header -->
+
+                        <rect x="35" y="28"
+                            width="110" height="12"
+                            rx="6"
+                            fill="#c91f2b"/>
+
+                        <!-- Profile illustration -->
+
+                        <circle cx="65" cy="65" r="13"
+                                fill="#e9b6a5"/>
+
+                        <path d="M47 94 Q47 79 65 79 Q83 79 83 94 Z"
+                            fill="#e9b6a5"/>
+
+                        <!-- Account information lines -->
+
+                        <path d="M93 58 H130
+                                M93 69 H124
+                                M93 80 H113"
+                            stroke="#d6d6d6"
+                            stroke-width="4"
+                            stroke-linecap="round"/>
+
+                        <!-- Animated success badge -->
+
+                        <g class="sagip-success-badge">
+
+                            <circle cx="132" cy="104" r="26"
+                                    fill="#12b76a"
+                                    stroke="#ffffff"
+                                    stroke-width="4"/>
+
+                            <path class="sagip-success-check"
+                                d="M119 104 l9 9 17 -19"
+                                fill="none"
+                                stroke="#ffffff"
+                                stroke-width="5"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"/>
+
+                        </g>
+
+                        <!-- Decorative accents -->
+
+                        <path d="M151 14 v12
+                                M145 20 h12
+                                M22 111 v10
+                                M17 116 h10"
+                            stroke="#f4511e"
+                            stroke-width="2.5"
+                            stroke-linecap="round"/>
+
+                    </svg>
 
                 </div>
 

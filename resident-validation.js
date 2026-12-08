@@ -5,6 +5,9 @@
         INVALID_BLOCK: ["Invalid Block Number", "Please enter a valid block number containing no more than 2 digits."],
         INVALID_LOT: ["Invalid Lot Number", "Please enter a valid lot number containing no more than 2 digits."],
         INVALID_ADDRESS: ["Invalid Home Address", "Please enter your home address as Block and Lot numbers."],
+        INVALID_INCIDENT_LOCATION: ["Invalid Incident Location", "Enter the exact incident location using at most 300 characters."],
+        INVALID_LANDMARK: ["Invalid Landmark", "Enter a landmark using at most 150 characters."],
+        REQUIRED_COMPLAINT_DETAILS: ["Missing Complaint Details", "Specify your complaint when selecting Others."],
         INVALID_EMAIL: ["Invalid Email Address", "Please enter a valid email address."],
         INVALID_CHARACTERS: ["Invalid Characters", "Emojis are not allowed in this field. Please remove them and try again."],
         INVALID_DESCRIPTION: ["Invalid Report Description", "Please remove emojis from your report description before continuing."],
@@ -37,6 +40,23 @@
         isIncidentLocation: (value, config) => {
             const expected = locationKey(incidentLocation(config));
             return [expected, expected + " " + locationKey(config.country)].includes(locationKey(value));
+        },
+        incidentLocationError(value, config) {
+            const location = text(value).trim();
+            if (!location || location.length > 300) return "INVALID_INCIDENT_LOCATION";
+            if (values.hasEmoji(location)) return "INVALID_CHARACTERS";
+            // Require a specific place followed by the configured jurisdiction in the same field.
+            const parts = location.split(",");
+            for (let separator = 1; separator < parts.length; separator++) {
+                if (locationKey(parts.slice(0, separator).join(",")) &&
+                    values.isIncidentLocation(parts.slice(separator).join(","), config)) return null;
+            }
+            return "OUT_OF_SCOPE";
+        },
+        landmarkError(value) {
+            if (value === undefined) return null;
+            if (typeof value !== "string" || value.trim().length > 150) return "INVALID_LANDMARK";
+            return values.hasEmoji(value) ? "INVALID_CHARACTERS" : null;
         },
         descriptionLength: value => Array.from(text(value).replace(/\r\n?/g, "\n")).length,
         descriptionError(value) {

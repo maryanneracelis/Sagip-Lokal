@@ -179,6 +179,11 @@ test("registration preserves both proofs until matching passcodes and recovers f
     await page.setViewportSize({ width: 390, height: 844 });
     await agree();
     await back("language");
+    await page.locator("#get-started-page").waitFor({ state: "visible" });
+    assert.equal(await page.locator("#registration-terms").isVisible(), false);
+    await click("#register-button");
+    assert.equal(await page.locator("#registration-terms-agreement").isChecked(), false);
+    assert.equal(await page.locator("#registration-terms-continue").isDisabled(), true);
     await agree();
     await click('.language-choice:has(input[value="en"])');
     await fill("#first-name", "Resident");

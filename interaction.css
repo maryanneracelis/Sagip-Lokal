@@ -121,3 +121,7 @@ svg.back-arrow-glyph {
     stroke-linecap: round;
     stroke-linejoin: round;
 }
+
+.sagip-success-illustration {
+    scale: 1.18;
+}

@@ -12,13 +12,17 @@ test("resident archive, follow-up triggers and attachment ownership in PostgreSQ
     t.mock.method(require("axios"), "post", async () => assert.fail("Unexpected real SMS"));
     t.mock.method(require("../email-delivery"), "sendEmail", async () => assert.fail("Unexpected real email"));
     Object.assign(process.env, {
-        DATABASE_URL: fixtureUrl, NODE_ENV: "test", SMS_MODE: "mock",
+        DATABASE_URL: fixtureUrl, SAGIP_TEST_DATABASE_URL: fixtureUrl, SAGIP_MOCK_OTP_CONSOLE: "1",
+        NODE_ENV: "test", SMS_MODE: "mock",
         OTP_SECRET: "resident-fixture-secret-never-used-in-production"
     });
-    const { app, pool } = require("../server");
+    const { app, pool, consumeMockOtp } = require("../server");
     t.after(() => pool.end());
     await pool.query(require("node:fs").readFileSync(
         require("node:path").join(__dirname, "../db/resident-report-references.sql"), "utf8"
+    ));
+    await pool.query(require("node:fs").readFileSync(
+        require("node:path").join(__dirname, "../db/resident-report-incident-location.sql"), "utf8"
     ));
     await pool.query(`
         CREATE TABLE IF NOT EXISTS public.dispatcher_message_reads (
@@ -209,6 +213,7 @@ test("resident archive, follow-up triggers and attachment ownership in PostgreSQ
         [{ blockNumber: "123" }, "INVALID_BLOCK"],
         [{ lotNumber: "2.5" }, "INVALID_LOT"],
         [{ contact: "+639123456789" }, "INVALID_MOBILE"],
+        [{ contact: users[1].mobile }, "CONTACT_MISMATCH"],
         [{ description: "x".repeat(501) }, "DESCRIPTION_LIMIT"],
         [{ description: "Noise 🚨" }, "INVALID_DESCRIPTION"],
         [{ categoryOther: "Noise 1️⃣" }, "INVALID_CHARACTERS"],
@@ -269,6 +274,44 @@ test("resident archive, follow-up triggers and attachment ownership in PostgreSQ
     assert.equal(savedReport.reference, firstReference);
     assert.equal(savedReport.blockNumber, "03");
     assert.equal(savedReport.lotNumber, "04");
+    const incidentLocation = "Court entrance, Phase III, Barangay Yakal, Silang Cavite";
+    const nearestLandmark = "Near the basketball court.";
+    const incidentComplaint = {
+        ...complaint, blockNumber: undefined, lotNumber: undefined, barangay: undefined,
+        incidentLocation, nearestLandmark, category: "Others", categoryOther: "Event obstruction",
+        requestId: "2026-" + crypto.randomUUID()
+    };
+    for (const [fields, code] of [
+        [{ incidentLocation: "" }, "INVALID_INCIDENT_LOCATION"],
+        [{ incidentLocation: "Court entrance, Phase III, Barangay Yakal, Silang Cebu" }, "OUT_OF_SCOPE"],
+        [{ categoryOther: "" }, "REQUIRED_COMPLAINT_DETAILS"]
+    ]) {
+        const invalid = await request("/reports", { method: "POST", body: { ...incidentComplaint, ...fields } });
+        assert.equal(invalid.status, 400);
+        assert.equal((await invalid.json()).code, code);
+    }
+    const accepted = await request("/reports", { method: "POST", body: incidentComplaint });
+    assert.equal(accepted.status, 201);
+    const { report: incidentReport } = await accepted.json();
+    assert.match(incidentReport.reference, new RegExp(`^${prefix}-\\d{2,}$`));
+    const incidentRetry = await request("/reports", { method: "POST", body: incidentComplaint });
+    assert.deepEqual((await incidentRetry.json()).report, incidentReport);
+    const incidentRead = await request("/reports/" + incidentReport.id);
+    const { report: incidentDetails } = await incidentRead.json();
+    assert.equal(incidentDetails.incidentLocation, incidentLocation);
+    assert.equal(incidentDetails.nearestLandmark, nearestLandmark);
+    assert.equal(incidentDetails.blockNumber, null);
+    assert.equal(incidentDetails.lotNumber, null);
+    const { rows: [staffReport] } = await pool.query(
+        "SELECT address, barangay FROM public.reports WHERE reference = $1", [incidentReport.reference]
+    );
+    assert.deepEqual(staffReport, {
+        address: `${incidentLocation} — Nearest landmark: ${nearestLandmark}`, barangay: "Yakal"
+    });
+    const withoutLandmark = await request("/reports", { method: "POST", body: {
+        ...incidentComplaint, nearestLandmark: "", requestId: "2026-" + crypto.randomUUID()
+    } });
+    assert.equal(withoutLandmark.status, 201);
     await pool.query("UPDATE reports SET status = 'Received' WHERE id = $1", [savedReport.id]);
     await pool.query("UPDATE reports SET status = 'Received' WHERE id = $1", [savedReport.id]);
     const statusEvents = await pool.query("SELECT status FROM report_followup_events WHERE report_id = $1 ORDER BY id", [savedReport.id]);
@@ -287,6 +330,29 @@ test("resident archive, follow-up triggers and attachment ownership in PostgreSQ
     assert.deepEqual(emailReport, { contact: null, contact_email: email, followup: "Email" });
     const { rows: emailEvents } = await pool.query("SELECT followup, status FROM report_followup_events WHERE report_id = $1", [emailReportId]);
     assert.deepEqual(emailEvents, [{ followup: "Email", status: "Submitted" }]);
+
+    const updatedMobile = "09" + String(crypto.randomInt(100_000_000, 1_000_000_000));
+    await pool.query("UPDATE users SET passcode_hash = $2 WHERE id = $1",
+        [users[0].id, `${salt.toString("hex")}:${hash.toString("hex")}`]);
+    const otpRequest = await request("/settings/send-otp", { method: "POST", body: {
+        kind: "mobile", destination: updatedMobile, currentPasscode: legacyPasscode
+    } });
+    assert.equal(otpRequest.status, 200);
+    const { challengeId } = await otpRequest.json();
+    const otp = consumeMockOtp(updatedMobile);
+    assert.match(otp, /^[0-9]{6}$/);
+    const verified = await request("/settings/verify-otp", { method: "POST", body: { kind: "mobile", challengeId, otp } });
+    assert.equal(verified.status, 200);
+    assert.equal((await (await request("/auth/me")).json()).user.mobileNumber, updatedMobile);
+    const newComplaint = { ...complaint, requestId: "2026-" + crypto.randomUUID() };
+    const stale = await request("/reports", { method: "POST", body: newComplaint });
+    assert.equal((await stale.json()).code, "CONTACT_MISMATCH");
+    const current = await request("/reports", { method: "POST", body: { ...newComplaint, contact: updatedMobile } });
+    assert.equal(current.status, 201);
+    const newId = (await current.json()).report.id;
+    const { rows: contacts } = await pool.query("SELECT contact FROM reports WHERE id = ANY($1) ORDER BY id",
+        [[savedReport.id, newId]]);
+    assert.deepEqual(contacts, [{ contact: users[0].mobile }, { contact: updatedMobile }]);
     assert.equal((await request("/auth/logout", { method: "POST" })).status, 200);
     assert.equal((await devices()).rowCount, 0);
     const pushes = await pool.query("SELECT kind, status FROM resident_push_events WHERE report_id = $1 ORDER BY id", [report.id]);
