@@ -2,56 +2,104 @@
 <html lang="en">
 
 <head>
+
     <meta charset="UTF-8">
 
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1.0">
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
 
-    <title>Sagip Lokal</title>
+    <meta name="theme-color" content="#a51e2b">
+
+    <title>SAGIP LOKAL - Resident Portal</title>
+
+    <script>
+        (() => {
+            const destination = new URL(
+                "login.html",
+                window.location.href
+            );
+
+            destination.search = window.location.search;
+            destination.hash = window.location.hash;
+
+            window.location.replace(destination.href);
+        })();
+    </script>
 
     <style>
-        * { box-sizing: border-box; }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html,
         body {
-            margin: 0;
+            width: 100%;
+            min-height: 100vh;
             min-height: 100dvh;
+            margin: 0;
+        }
+
+        body {
             display: grid;
             place-items: center;
-            background: #f6f7f9;
+
+            background: linear-gradient(
+                160deg,
+                #861b2b 0%,
+                #a8202c 40%,
+                #c94029 72%,
+                #f05a24 100%
+            );
+
+            font-family: "Albert Sans", sans-serif;
         }
-        .screen-wrapper {
-            width: min(430px, calc(100vw - 24px));
-            height: min(932px, calc(100dvh - 24px));
-            border-radius: 24px;
-            overflow: hidden;
-            background: #fff;
-        }
-        .android-screen, iframe {
-            display: block;
+
+        .desktop-entry {
             width: 100%;
-            height: 100%;
-            border: 0;
+            padding: 32px;
+            text-align: center;
         }
+
+        .desktop-entry img {
+            display: block;
+            width: min(245px, 80vw);
+            height: auto;
+            margin: auto;
+            object-fit: contain;
+        }
+
+        .desktop-entry a {
+            display: inline-block;
+            margin-top: 24px;
+            color: #ffffff;
+            text-decoration: underline;
+        }
+
     </style>
 
 </head>
 
 <body>
 
-    <div class="screen-wrapper" id="screen-wrapper">
+    <noscript>
 
-        <div class="android-screen" id="android-screen">
+        <main class="desktop-entry">
 
-            <iframe
-                src="login.html"
-                title="SAGIP LOKAL Resident Application"
-                allow="camera; microphone; geolocation"
-            ></iframe>
+            <img
+                src="images/logo.png"
+                alt="SAGIP LOKAL"
+            >
 
-        </div>
+            <a href="login.html">
+                Continue to SAGIP LOKAL
+            </a>
 
-    </div>
+        </main>
 
-
+    </noscript>
 
 </body>
 

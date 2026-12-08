@@ -17,7 +17,6 @@
             
             <section class="profile-summary" aria-label="Resident profile">
             
-<<<<<<< ours
                 <button type="button" class="profile-avatar" id="profile-picture-edit" aria-label="Profile picture">
                     <img src="images/User.png" data-resident-picture alt="">
                     <span class="profile-camera" aria-hidden="true">
@@ -27,11 +26,6 @@
                         </svg>
                     </span>
                 </button>
-=======
-                <div class="profile-avatar" aria-hidden="true">
-                <img id="resident-menu-photo" src="images/User.png" alt="">
-            </div>
->>>>>>> theirs
 
                 <h1 id="profile-name"></h1>
             </section>
@@ -148,7 +142,6 @@
     <script src="settings-language.js"></script>
     <script src="profile-picture.js"></script>
     <script>
-<<<<<<< ours
         const profileName = document.getElementById("profile-name");
         const profileMessage = document.getElementById("profile-message");
         let initialProfileLoad = true;
@@ -170,23 +163,6 @@
                 if (!profileName.textContent) profileMessage.textContent = error.message;
             }
         });
-=======
-        (async () => {
-            const response = await SagipApi.request("/api/auth/me", { requireSession: true });
-            if (!response.ok) return;
-            const result = await response.json();
-            document.getElementById("profile-name").dataset.noTranslate = "";
-            document.getElementById("profile-name").textContent = `${result.user.firstName} ${result.user.lastName}`;
-            try {
-                const photoResponse = await SagipApi.request("/api/auth/me/photo", { requireSession: true });
-                if (photoResponse.ok) {
-                    const imageUrl = URL.createObjectURL(await photoResponse.blob());
-                    document.getElementById("resident-menu-photo").src = imageUrl;
-                }
-            } catch (error) { console.warn("Resident photo unavailable:", error); }
-
-        })();
->>>>>>> theirs
         const logoutOverlay = document.getElementById("logout-overlay");
         const logoutButton = document.getElementById("logout-button");
         logoutButton.addEventListener("click", () => {

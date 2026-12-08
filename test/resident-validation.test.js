@@ -41,6 +41,19 @@ test("parses registered Block and Blk addresses without losing leading zeros", (
     }
 });
 
+test("requires an exact place and the configured jurisdiction in the free-text incident location", () => {
+    const jurisdiction = rules.defaultLocation;
+    const area = rules.incidentLocation(jurisdiction);
+    assert.equal(rules.incidentLocationError(`Court, north entrance, ${area}`, jurisdiction), null);
+    assert.equal(rules.incidentLocationError(`Court, ${area} Philippines`, jurisdiction), null);
+    assert.equal(rules.incidentLocationError(area, jurisdiction), "OUT_OF_SCOPE");
+    assert.equal(rules.incidentLocationError(`, , ${area}`, jurisdiction), "OUT_OF_SCOPE");
+    assert.equal(rules.incidentLocationError(`Court, ${area.replace("Cavite", "Cebu")}`, jurisdiction), "OUT_OF_SCOPE");
+    assert.equal(rules.incidentLocationError("", jurisdiction), "INVALID_INCIDENT_LOCATION");
+    assert.equal(rules.landmarkError(""), null);
+    assert.equal(rules.landmarkError("x".repeat(151)), "INVALID_LANDMARK");
+});
+
 test("counts description characters consistently and detects emoji sequences", () => {
     for (const length of [1, 499, 500]) assert.equal(rules.descriptionError("é".repeat(length)), null);
     assert.equal(rules.descriptionError("x".repeat(501)), "DESCRIPTION_LIMIT");

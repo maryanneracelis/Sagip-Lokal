@@ -125,12 +125,14 @@ test("resident registration and conversation on mobile and desktop browser", {
         await page.goto(origin + "/create-complaint.html");
         await page.waitForFunction(() => document.querySelector("#contact").value === "09123456789");
         const contact = page.locator("#contact");
-        await contact.fill("09abcdefgh9");
-        assert.equal(await contact.inputValue(), "09abcdefgh9");
-        await contact.fill("08123456789");
-        assert.equal(await contact.evaluate(input => input.checkValidity()), false);
-        await contact.fill("09987654321");
-        assert.equal(await contact.evaluate(input => input.checkValidity()), true);
+        assert.equal(await contact.evaluate(input => input.readOnly), true);
+        assert.equal(await contact.evaluate(input => getComputedStyle(input).color), "rgb(0, 0, 0)");
+        await contact.press("End");
+        await contact.press("Backspace");
+        await contact.press("1");
+        await contact.press("Control+a");
+        await page.keyboard.insertText("09987654321");
+        assert.equal(await contact.inputValue(), "09123456789");
         for (const size of [viewport, { width: 834, height: 1194 }]) {
             await page.setViewportSize(size);
             const dimensions = await page.evaluate(() => {
@@ -149,46 +151,23 @@ test("resident registration and conversation on mobile and desktop browser", {
                 const sms = measure();
                 select("Email");
                 const email = measure();
+                const emailAddress = field.value;
+                const emailEditable = !field.readOnly;
                 select("SMS");
-                return { sms, email, restored: field.value };
+                return { sms, email, emailAddress, emailEditable, restored: field.value, smsReadOnly: field.readOnly };
             });
             assert.deepEqual(dimensions.email, dimensions.sms);
+            assert.equal(dimensions.emailAddress, "fixture@example.invalid");
+            assert.equal(dimensions.emailEditable, true);
             assert.equal(dimensions.restored, "09123456789");
+            assert.equal(dimensions.smsReadOnly, true);
         }
         await page.setViewportSize(viewport);
-        const [block, lot] = await Promise.all(["#block-number", "#lot-number"].map(selector =>
-            page.locator(selector).boundingBox()
-        ));
-        assert.equal(block.y, lot.y);
-        assert.equal(block.height, lot.height);
-        assert.ok(Math.abs(block.width - lot.width) < 1 && block.x + block.width < lot.x);
-        await page.locator("#block-number").fill("03");
-        await page.locator("#lot-number").fill("04");
+        await page.locator("#incident-location").fill("Court entrance, Phase III, Barangay Yakal, Silang Cavite");
         await page.locator("#description").fill("Synthetic report");
-        await page.evaluate(() => {
-            for (const [id, value] of [["category", "Noise Complaint"], ["followup", "Email"]]) {
-                const select = document.getElementById(id);
-                select.value = value;
-                select.dispatchEvent(new Event("change", { bubbles: true }));
-            }
-        });
-        assert.equal(await page.locator("#contact").getAttribute("type"), "email");
-        assert.equal(await page.locator('#followup option[value="Notification"]').count(), 0);
-        assert.equal(await page.locator("#description-count").textContent(), "16/500");
-        const location = page.locator("#incident-barangay");
-        await location.fill("Phase III, Barangay Yakal, Silang Cebu");
-        await page.locator("#next-complaint").click();
-        await page.locator("#app-alert-modal").waitFor({ state: "visible" });
-        assert.match(await page.locator("#app-alert-title").textContent(), /Out of Scope|Labas sa Saklaw/);
-        await page.locator("#app-alert-ok").click();
-        await location.fill("Phase III, Barangay Yakal, Silang Cavite");
         await page.locator("#next-complaint").click();
         await page.waitForURL("**/confirmation.html");
-        assert.equal(await page.locator("#review-address").textContent(), "Block 03 Lot 04");
-        assert.equal(await page.evaluate(() =>
-            JSON.parse(sessionStorage.getItem("sagip_current_complaint")).followup
-        ), "Email");
-        assert.equal(await page.locator("#review-contact").textContent(), "fixture@example.invalid");
+        assert.equal(await page.locator("#review-incident-location").textContent(), "Court entrance, Phase III, Barangay Yakal, Silang Cavite");
 
         await page.goto(origin + "/index.html");
         await page.locator("a.report-item").first().waitFor();
@@ -727,4 +706,149 @@ test("confirmed logout clears Android and web sessions before the original start
     await reopened.locator("#title-page").waitFor({ state: "visible" });
     await reopened.locator("#get-started-page").waitFor({ state: "visible" });
     assert.ok(await reopened.evaluate(() => performance.now()) >= 2000);
+});
+
+test("Create a Complaint validates, retries submission and shows the saved reference", {
+    skip: !browserModule || !browserBinary, timeout: 60_000
+}, async t => {
+    const { chromium } = require(browserModule);
+    const browser = await chromium.launch({
+        executablePath: browserBinary,
+        args: ["--disable-background-networking", "--no-sandbox", "--disable-gpu"]
+    });
+    t.after(() => browser.close());
+    for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 }]) {
+        const mobile = viewport.width < 600;
+        const origin = mobile ? "http://sagip.test" : "https://sagip.test";
+        const context = await browser.newContext({ viewport, isMobile: mobile, hasTouch: mobile });
+        const savedReference = "2026-12-03-04";
+        const requests = [];
+        let releaseFailure;
+        const pendingFailure = new Promise(resolve => { releaseFailure = resolve; });
+        await context.addInitScript(() => {
+            window.SAGIP_API_BASE_URL = location.origin;
+            sessionStorage.setItem("sagip_session_token", "browser-fixture");
+        });
+        await context.route("**/*", async route => {
+            const url = new URL(route.request().url());
+            if (url.origin !== origin) return route.abort();
+            if (url.pathname === "/api/auth/me") {
+                return route.fulfill({ json: {
+                    success: true,
+                    user: { firstName: "Resident", lastName: "Fixture",
+                        mobileNumber: "09123456789", recoveryEmail: "fixture@example.invalid" }
+                } });
+            }
+            if (url.pathname === "/api/config") return route.fulfill({ json: {} });
+            if (url.pathname === "/api/reports") {
+                assert.equal(route.request().method(), "POST");
+                assert.equal(route.request().headers().authorization, "Bearer browser-fixture");
+                const body = route.request().postData();
+                requests.push(body.match(/name="requestId"\r\n\r\n([^\r\n]+)/)?.[1]);
+                assert.match(body, /name="description"\r\n\r\nSynthetic report/);
+                if (requests.length === 1) {
+                    await pendingFailure;
+                    return route.fulfill({ status: 503, json: { success: false, message: "Fixture submission failed." } });
+                }
+                return route.fulfill({ status: 201, json: {
+                    success: true, report: { id: "42", reference: savedReference }
+                } });
+            }
+            if (!/^\/[a-z-]+\.(html|css|js)$/.test(url.pathname)) return route.abort();
+            return route.fulfill({ path: path.join(__dirname, "..", url.pathname) });
+        });
+        const page = await context.newPage();
+        page.setDefaultTimeout(8000);
+        await page.goto(origin + "/create-complaint.html");
+        await page.waitForFunction(() => document.getElementById("contact").value === "09123456789");
+
+        const nextComplaint = page.locator("#next-complaint");
+        const modal = page.locator("#app-alert-modal");
+        const assertPopup = async message => {
+            await modal.waitFor();
+            assert.match(await page.locator("#app-alert-message").textContent(), message);
+            assert.match(page.url(), /create-complaint\.html$/);
+            assert.equal(await page.locator(".complaint-field-error, #complaint-validation-summary, #complaint-form [aria-invalid]").count(), 0);
+            await page.locator("#app-alert-ok").click();
+            await modal.waitFor({ state: "hidden" });
+        };
+        const requiredMessage = /^Please complete all required fields before proceeding to the next step\.$/;
+        const highlightedFields = () => page.locator(".complaint-required-empty").evaluateAll(
+            fields => fields.map(field => field.id)
+        );
+
+        await nextComplaint.click();
+        await assertPopup(requiredMessage);
+        assert.deepEqual(await highlightedFields(), ["incident-location", "description"]);
+        await page.waitForFunction(() =>
+            getComputedStyle(document.getElementById("incident-location")).borderTopColor === "rgb(201, 21, 43)"
+        );
+
+        const location = page.locator("#incident-location");
+        await location.fill("Court entrance, Phase III, Barangay Yakal, Silang Cavite");
+        assert.deepEqual(await highlightedFields(), ["description"]);
+        await page.waitForFunction(() =>
+            getComputedStyle(document.getElementById("incident-location")).borderTopColor !== "rgb(201, 21, 43)"
+        );
+        await nextComplaint.click();
+        await assertPopup(requiredMessage);
+        assert.equal(await location.inputValue(), "Court entrance, Phase III, Barangay Yakal, Silang Cavite");
+        await page.locator("#description").fill("Synthetic report");
+
+        await page.locator("#category").evaluate(select => { select.selectedIndex = -1; });
+        await nextComplaint.click();
+        await assertPopup(requiredMessage);
+        assert.deepEqual(await highlightedFields(), ["category-trigger"]);
+        await page.locator("#category-trigger").click();
+        await page.locator('#category-menu [data-value="Noise Complaint"]').click();
+        assert.deepEqual(await highlightedFields(), []);
+        await page.evaluate(() => {
+            const select = document.getElementById("followup");
+            select.value = "Email";
+            select.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        assert.equal(await page.locator("#contact").getAttribute("type"), "email");
+        assert.equal(await page.locator('#followup option[value="Notification"]').count(), 0);
+        assert.equal(await page.locator("#description-count").textContent(), "16/500");
+        await location.fill("Court entrance, Phase III, Barangay Yakal, Silang Cebu");
+        await nextComplaint.click();
+        await assertPopup(/outside Barangay Yakal/);
+        await location.fill("Court entrance, Phase III, Barangay Yakal, Silang Cavite");
+        await nextComplaint.click();
+        await page.waitForURL("**/confirmation.html");
+        assert.equal(await page.locator("#review-incident-location").textContent(), "Court entrance, Phase III, Barangay Yakal, Silang Cavite");
+        assert.equal(await page.evaluate(() =>
+            JSON.parse(sessionStorage.getItem("sagip_current_complaint")).followup
+        ), "Email");
+        assert.equal(await page.locator("#review-contact").textContent(), "fixture@example.invalid");
+
+        assert.equal(await page.evaluate(() => typeof crypto.randomUUID), mobile ? "undefined" : "function");
+        const draftBeforeSubmit = await page.evaluate(() => JSON.parse(sessionStorage.getItem("sagip_current_complaint")));
+        const submit = page.locator("#submit-complaint");
+        let requestId;
+        try {
+            await Promise.all([page.waitForRequest(origin + "/api/reports"), submit.click()]);
+            assert.equal(await submit.isDisabled(), true);
+            requestId = await page.evaluate(() => JSON.parse(sessionStorage.getItem("sagip_current_complaint")).requestId);
+            assert.match(requestId, /^\d{4}-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+            await submit.dispatchEvent("click");
+        } finally {
+            releaseFailure();
+        }
+        await modal.waitFor();
+        assert.equal(await page.locator("#app-alert-message").textContent(), "Fixture submission failed.");
+        assert.deepEqual(requests, [requestId]);
+        assert.deepEqual(await page.evaluate(() => JSON.parse(sessionStorage.getItem("sagip_current_complaint"))),
+            { ...draftBeforeSubmit, requestId });
+        await page.locator("#app-alert-ok").click();
+        await page.reload();
+        await submit.click();
+        await page.locator("#complaint-success-overlay").waitFor();
+        assert.deepEqual(requests, [requestId, requestId]);
+        assert.equal(await page.locator("#complaint-success-reference").textContent(), savedReference);
+        assert.equal(await page.evaluate(() => sessionStorage.getItem("sagip_submitted_reference")), savedReference);
+        assert.equal(await page.evaluate(() => sessionStorage.getItem("sagip_current_complaint")), null);
+
+        await context.close();
+    }
 });

@@ -265,6 +265,14 @@
     color: #444;
 }
 
+#complaint-form .complaint-required-empty {
+    border-color: var(--complaint-red);
+}
+
+.complaint-field :is(#fullname, #contact, #reporttype)[readonly] {
+    color: #000000;
+}
+
 .complaint-field textarea {
     line-height: 1.45;
 
@@ -470,13 +478,55 @@
     font-weight: 400;
 }
 
+.complaint-media {
+    position: relative;
+}
 
-/* =========================================
-   HIDE MEDIA UPLOAD SECTION
-========================================= */
+.complaint-media .complaint-upload-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    padding: 12px;
+    border: 1.6px solid var(--complaint-border);
+    border-radius: 8px;
+    background: #fff;
+    text-align: center;
+    cursor: pointer;
+}
 
-.complaint-media,
-.complaint-screen #media-file-list {
+.complaint-upload-icon img {
+    width: 20px;
+    height: 20px;
+    vertical-align: middle;
+}
+
+.complaint-upload-description,
+.complaint-upload-limit,
+#incident-location-hint {
+    color: #555;
+    font-size: 12px;
+    font-weight: 400;
+}
+
+#incident-location-hint {
+    display: block;
+    margin-top: 4px;
+}
+
+.complaint-media .complaint-file-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+}
+
+.complaint-media:has(.complaint-file-input:focus-visible) .complaint-upload-box {
+    outline: 2px solid var(--complaint-red);
+    outline-offset: 2px;
+}
+
+#media-file-list:empty {
     display: none;
 }
 
@@ -1344,4 +1394,73 @@
 
 #description-count.at-limit {
     color: #c62828;
+}
+
+
+
+/* =========================================
+   MODERN REFERENCE NUMBER CARD - OPTION B
+========================================= */
+
+.complaint-success-overlay .complaint-reference-box {
+
+    width: 100%;
+
+    margin: 18px 0 0;
+    padding: 18px 12px;
+
+    box-sizing: border-box;
+
+    background: #f6f6f6;
+
+    border: none;
+    border-radius: 12px;
+
+    text-align: center;
+}
+
+
+/* REFERENCE NUMBER LABEL */
+
+.complaint-success-overlay .complaint-reference-label {
+
+    margin: 0 0 12px;
+
+    color: #777777;
+
+    font-size: 13px;
+    font-weight: 500;
+
+    letter-spacing: 0.3px;
+}
+
+
+/* REFERENCE NUMBER */
+
+.complaint-success-overlay #complaint-success-reference {
+
+    margin: 0 0 12px;
+
+    color: #c91f2b;
+
+    font-size: 19px;
+    font-weight: 700;
+
+    line-height: 1.4;
+
+    overflow-wrap: anywhere;
+}
+
+
+/* REFERENCE NUMBER DESCRIPTION */
+
+.complaint-success-overlay .complaint-reference-description {
+
+    margin: 0;
+
+    color: #666666;
+
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.5;
 }

@@ -329,6 +329,7 @@ if (!directViews.includes(requestedView)) {
     const proceed = document.getElementById("registration-terms-continue");
     const termsContent = document.getElementById("registration-terms-content");
     registerButton.addEventListener("click", () => {
+      if (termsDialog.open || pages.getStarted.classList.contains("hidden")) return;
       acceptedTermsVersion = "";
       termsDialog.returnValue = "";
       agreement.checked = false;
@@ -360,9 +361,9 @@ if (!directViews.includes(requestedView)) {
     button.addEventListener("click", function () {
       const destination = button.dataset.back;
 
-      if (destination === "registrationTerms") {
+      if (destination === "cancelRegistration") {
+        acceptedTermsVersion = "";
         showPage("getStarted");
-        registerButton.click();
       } else if (button.id === "register-email-back" &&
                  emailEnrollmentOrigin === "registration" &&
                  !enrollmentVerifyButton.classList.contains("hidden")) {

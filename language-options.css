@@ -24,3 +24,68 @@
     border-color: var(--red);
     color: var(--red);
 }
+
+/* =========================================
+   REGISTRATION LANGUAGE BUTTON EFFECTS
+========================================= */
+
+#language-page .language-choice {
+    cursor: pointer;
+
+    transition:
+        background-color 0.2s ease,
+        border-color 0.2s ease,
+        color 0.2s ease,
+        box-shadow 0.2s ease,
+        transform 0.15s ease;
+
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* BEFORE CLICKING - DESKTOP HOVER */
+
+@media (hover: hover) and (pointer: fine) {
+    #language-page .language-choice:hover {
+        background-color: #f5f5f5;
+        border-color: #999999;
+        transform: translateY(-1px);
+        box-shadow: 0 3px 8px rgba(0, 0, 0, 0.05);
+    }
+}
+
+/* WHILE CLICKING */
+
+#language-page .language-choice:active {
+    transform: scale(0.98);
+    background-color: #eeeeee;
+}
+
+/* AFTER CLICKING */
+
+#language-page .language-choice:has(input:checked) {
+    background-color: #fff2f2;
+    border-color: #c91f2b;
+    color: #c91f2b;
+}
+
+/* RADIO BUTTON COLOR */
+
+#language-page .language-choice input {
+    accent-color: #c91f2b;
+}
+
+/* KEYBOARD ACCESSIBILITY */
+
+#language-page .language-choice:focus-within {
+    outline: 2px solid #c91f2b;
+    outline-offset: 2px;
+}
+
+/* REDUCED MOTION */
+
+@media (prefers-reduced-motion: reduce) {
+    #language-page .language-choice {
+        transition: none;
+        transform: none !important;
+    }
+}

@@ -457,9 +457,9 @@
                     ["Additional Complaint Details", report.categoryOther, "None"],
                     ["Report Description", report.description], ["Attachments", attachments, "None"]
                 ] },
-                { title: "Incident Location", icon: "location", fields: [
-                    ["Address", report.address], ["Designated Barangay", report.barangay]
-                ] }
+                { title: "Incident Location", icon: "location", fields: report.incidentLocation
+                    ? [["Incident Location", report.incidentLocation], ["Nearest Landmark", report.nearestLandmark, "None"]]
+                    : [["Address", report.address], ["Designated Barangay", report.barangay]] }
             ];
         }
 
@@ -1110,7 +1110,7 @@
 
                     category: report.category,
 
-                    location: [
+                    location: report.incidentLocation || [
                         report.address,
                         report.barangay
                     ]

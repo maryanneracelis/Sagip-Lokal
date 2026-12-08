@@ -2047,59 +2047,10 @@ app.post(
 // CHECK AUTHENTICATED USER
 // =========================================
 
-<<<<<<< ours
 registerPushDeviceRoutes(app, pool, requireAuth, requireResident);
 registerResidentPictureRoutes(app, pool, requireAuth, requireResident);
 
-=======
-app.get("/api/auth/me/photo", requireAuth, requireResident, async (req, res) => {
-    try {
-        const { rows: [image] } = await pool.query(
-            "SELECT content_type, photo FROM public.resident_profile_photos WHERE resident_id = $1",
-            [req.auth.userId]
-        );
-        if (!image) return res.sendStatus(404);
-        res.set({ "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" })
-            .type(image.content_type).send(image.photo);
-    } catch (error) {
-        console.error("Resident photo load failed:", error.code || error.name);
-        res.sendStatus(503);
-    }
-});
 
-const residentProfilePhotoUpload = multer({
-    storage: multer.memoryStorage(),
-    limits: { fileSize: 5 * 1024 * 1024, files: 1 }
-}).single("photo");
-
-app.post("/api/settings/profile-photo", requireAuth, requireResident, residentProfilePhotoUpload, async (req, res) => {
-    const file = req.file;
-    const allowed = new Set(["image/jpeg", "image/png", "image/webp"]);
-    if (!file || !allowed.has(file.mimetype)) {
-        return res.status(400).json({ success: false, message: "Choose a JPG, PNG, or WebP image." });
-    }
-    const bytes = file.buffer;
-    const isJpeg = bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
-    const isPng = bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
-    const isWebp = bytes.length >= 12 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP";
-    if (!(file.mimetype === "image/jpeg" && isJpeg || file.mimetype === "image/png" && isPng || file.mimetype === "image/webp" && isWebp)) {
-        return res.status(400).json({ success: false, message: "The selected file is not a valid image." });
-    }
-    try {
-        await pool.query(
-            `INSERT INTO public.resident_profile_photos (resident_id, content_type, photo)
-             VALUES ($1, $2, $3)
-             ON CONFLICT (resident_id) DO UPDATE
-             SET content_type = EXCLUDED.content_type, photo = EXCLUDED.photo, updated_at = now()`,
-            [req.auth.userId, file.mimetype, bytes]
-        );
-        res.set("Cache-Control", "no-store").json({ success: true, message: "Profile photo saved." });
-    } catch (error) {
-        console.error("Resident photo save failed:", error.code || error.name);
-        res.status(503).json({ success: false, message: "Could not save the profile photo." });
-    }
-});
->>>>>>> theirs
 app.get("/api/auth/me", requireAuth, (req, res) => {
 
     res.set("Cache-Control", "no-store");
@@ -2194,6 +2145,8 @@ app.post(
             blockNumber,
             lotNumber,
             barangay,
+            incidentLocation,
+            nearestLandmark,
             requestId
         } = req.body;
 
@@ -2255,19 +2208,36 @@ app.post(
         const descriptionError = validation.descriptionError(description);
         if (descriptionError) return invalidInput(res, descriptionError);
         if (!validation.isName(name)) return invalidInput(res, "INVALID_NAME");
-        if (!validation.isAddressNumber(blockNumber)) return invalidInput(res, "INVALID_BLOCK");
-        if (!validation.isAddressNumber(lotNumber)) return invalidInput(res, "INVALID_LOT");
-        if (!validation.isIncidentLocation(barangay, LOCATION_SETTINGS)) return invalidInput(res, "OUT_OF_SCOPE");
-        if (validation.hasEmoji(categoryOther)) return invalidInput(res, "INVALID_CHARACTERS");
-        if (categoryOther !== undefined && (typeof categoryOther !== "string" || categoryOther.length > 150)) {
+        const usesIncidentLocation = incidentLocation !== undefined || nearestLandmark !== undefined;
+        if (usesIncidentLocation) {
+            const locationError = validation.incidentLocationError(incidentLocation, LOCATION_SETTINGS);
+            if (locationError) return invalidInput(res, locationError);
+            const landmarkError = validation.landmarkError(nearestLandmark);
+            if (landmarkError) return invalidInput(res, landmarkError);
+        } else {
+            if (!validation.isAddressNumber(blockNumber)) return invalidInput(res, "INVALID_BLOCK");
+            if (!validation.isAddressNumber(lotNumber)) return invalidInput(res, "INVALID_LOT");
+            if (!validation.isIncidentLocation(barangay, LOCATION_SETTINGS)) return invalidInput(res, "OUT_OF_SCOPE");
+        }
+        const details = usesIncidentLocation && category.trim() !== "Others" ? undefined : categoryOther;
+        if (validation.hasEmoji(details)) return invalidInput(res, "INVALID_CHARACTERS");
+        if (details !== undefined && (typeof details !== "string" || details.length > 150)) {
             return res.status(400).json({ success: false, message: "Additional complaint details must be 150 characters or fewer." });
+        }
+        if (usesIncidentLocation && category.trim() === "Others" && !details?.trim()) {
+            return invalidInput(res, "REQUIRED_COMPLAINT_DETAILS");
         }
         if (!["SMS", "Email"].includes(followup)) return invalidInput(res, "INVALID_FOLLOWUP");
         if (followup === "SMS" && !validation.isMobile(contact)) return invalidInput(res, "INVALID_MOBILE");
         if (followup === "Email" && !req.auth.recoveryEmail) return invalidInput(res, "UNVERIFIED_EMAIL");
         if (followup === "Email" && !validation.isEmail(contact)) return invalidInput(res, "INVALID_EMAIL");
 
-        const address = `Block ${blockNumber} Lot ${lotNumber}`;
+        const location = usesIncidentLocation ? incidentLocation.trim() : null;
+        const landmark = usesIncidentLocation ? nearestLandmark?.trim() || null : null;
+        // Staff clients already read the report's address and barangay columns.
+        const address = location
+            ? (landmark ? `${location} — Nearest landmark: ${landmark}` : location)
+            : `Block ${blockNumber} Lot ${lotNumber}`;
 
         // =========================================
         // EXISTING ATTACHMENTS SUPPORT
@@ -2430,7 +2400,9 @@ app.post(
                         lot_number,
                         contact_email,
                         status,
-                        submission_request_id
+                        submission_request_id,
+                        incident_location,
+                        nearest_landmark
                     )
 
                  VALUES (
@@ -2450,7 +2422,9 @@ app.post(
                     $12,
                     $13,
                     'Submitted',
-                    $14
+                    $14,
+                    $15,
+                    $16
 
                  )
 
@@ -2475,7 +2449,7 @@ app.post(
 
                     category.trim(),
 
-                    categoryOther?.trim() || null,
+                    details?.trim() || null,
 
                     description.trim(),
 
@@ -2483,13 +2457,15 @@ app.post(
 
                     LOCATION_SETTINGS.barangay,
 
-                    blockNumber,
+                    usesIncidentLocation ? null : blockNumber,
 
-                    lotNumber,
+                    usesIncidentLocation ? null : lotNumber,
 
                     followup === "Email" ? verifiedContact : null,
 
-                    requestId || null
+                    requestId || null,
+                    location,
+                    landmark
 
                 ]
 
@@ -2699,6 +2675,8 @@ app.get("/api/reports", requireAuth, async (req, res) => {
                 r.address,
                 r.block_number AS "blockNumber",
                 r.lot_number AS "lotNumber",
+                r.incident_location AS "incidentLocation",
+                r.nearest_landmark AS "nearestLandmark",
                 r.barangay,
                 r.status,
                 r.created_at AS timestamp,
@@ -2895,6 +2873,8 @@ app.get("/api/reports/:id", requireAuth, async (req, res) => {
                 r.address,
                 r.block_number AS "blockNumber",
                 r.lot_number AS "lotNumber",
+                r.incident_location AS "incidentLocation",
+                r.nearest_landmark AS "nearestLandmark",
                 r.barangay,
                 r.status,
                 r.created_at AS timestamp,

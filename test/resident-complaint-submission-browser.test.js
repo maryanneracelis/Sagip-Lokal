@@ -6,7 +6,7 @@ const browserModule = process.env.SAGIP_PLAYWRIGHT_MODULE;
 const browserBinary = process.env.SAGIP_BROWSER_BINARY;
 
 test("Complaint submission supports secure UUID fallback, retries and the saved reference", {
-    skip: !browserModule || !browserBinary, timeout: 60_000
+    skip: !browserModule || !browserBinary, timeout: 90_000
 }, async t => {
     const { chromium } = require(browserModule);
     const browser = await chromium.launch({
@@ -20,6 +20,8 @@ test("Complaint submission supports secure UUID fallback, retries and the saved 
         const context = await browser.newContext({ viewport, isMobile: mobile, hasTouch: mobile });
         const savedReference = "2026-12-03-04";
         const requests = [];
+        const incident = "Court entrance, Phase III, Barangay Yakal, Silang Cavite";
+        const landmark = mobile ? "" : "Near the basketball court.";
         let releaseFailure;
         const pendingFailure = new Promise(resolve => { releaseFailure = resolve; });
         await context.addInitScript(() => {
@@ -43,6 +45,11 @@ test("Complaint submission supports secure UUID fallback, retries and the saved 
                 const body = route.request().postData();
                 requests.push(body.match(/name="requestId"\r\n\r\n([^\r\n]+)/)?.[1]);
                 assert.match(body, /name="description"\r\n\r\nSynthetic report/);
+                assert.ok(body.includes(`name="incidentLocation"\r\n\r\n${incident}\r\n`));
+                assert.ok(body.includes(`name="nearestLandmark"\r\n\r\n${landmark}\r\n`));
+                assert.match(body, /name="categoryOther"\r\n\r\nEvent obstruction/);
+                assert.match(body, /filename="fixture.txt"/);
+                assert.doesNotMatch(body, /name="(?:blockNumber|lotNumber|barangay)"/);
                 if (requests.length === 1) {
                     await pendingFailure;
                     return route.fulfill({ status: 503, json: { success: false, message: "Fixture submission failed." } });
@@ -56,16 +63,54 @@ test("Complaint submission supports secure UUID fallback, retries and the saved 
         });
         const page = await context.newPage();
         page.setDefaultTimeout(8000);
-        await context.addInitScript(() => {
-            if (location.pathname !== "/confirmation.html" || sessionStorage.getItem("draft-initialized")) return;
-            sessionStorage.setItem("draft-initialized", "1");
-            sessionStorage.setItem("sagip_current_complaint", JSON.stringify({
-                name: "Resident Fixture", contact: "09123456789", followup: "SMS",
-                category: "Noise Complaint", description: "Synthetic report",
-                blockNumber: "03", lotNumber: "04", barangay: "Phase III, Barangay Yakal, Silang Cavite"
-            }));
+        await page.goto(origin + "/create-complaint.html");
+        await page.waitForFunction(() => document.getElementById("contact").value === "09123456789");
+        assert.equal(await page.locator("#fullname").inputValue(), "Resident Fixture");
+        assert.equal(await page.locator("#reporttype").inputValue(), "Complaint");
+        assert.equal(await page.locator("#block-number, #lot-number, #incident-barangay").count(), 0);
+        const details = page.locator("#other-category");
+        assert.equal(await details.isHidden(), true);
+        await page.locator("#followup-trigger").click();
+        await page.locator('#followup-menu [data-value="Email"]').click();
+        assert.equal(await page.locator("#contact").inputValue(), "fixture@example.invalid");
+        await page.locator("#category-trigger").click();
+        await page.locator('#category-menu [data-value="Others"]').click();
+        assert.equal(await details.isVisible(), true);
+        const next = page.locator("#next-complaint");
+        await next.click();
+        await page.locator("#app-alert-modal").waitFor();
+        assert.match(await page.locator("#app-alert-message").textContent(), /complete all required fields/);
+        await page.locator("#app-alert-ok").click();
+        assert.deepEqual(await page.locator(".complaint-required-empty").evaluateAll(
+            fields => fields.map(field => field.id)
+        ), ["other-category", "incident-location", "description"]);
+        await details.fill("Event obstruction");
+        await page.locator("#description").fill("Synthetic report");
+        await page.locator("#incident-location").fill("Court entrance, Phase III, Barangay Yakal, Silang Cebu");
+        await next.click();
+        await page.locator("#app-alert-modal").waitFor();
+        assert.match(await page.locator("#app-alert-message").textContent(), /outside Barangay Yakal/);
+        await page.locator("#app-alert-ok").click();
+        await page.locator("#incident-location").fill(incident);
+        await page.locator("#nearest-landmark").fill(landmark);
+        await page.locator("#media-files").setInputFiles({
+            name: "fixture.txt", mimeType: "text/plain", buffer: Buffer.from("Supporting evidence")
         });
-        await page.goto(origin + "/confirmation.html");
+        await page.locator("#media-file-list li").waitFor();
+        await next.click();
+        await page.waitForURL("**/confirmation.html");
+        assert.equal(await page.locator("#review-incident-location").textContent(), incident);
+        assert.equal(await page.locator("#review-landmark").textContent(), landmark || "None");
+        assert.equal(await page.locator("#review-other").textContent(), "Event obstruction");
+        assert.match(await page.locator("#review-media").textContent(), /fixture\.txt/);
+        await page.locator("#back-complaint").click();
+        await page.waitForURL("**/create-complaint.html");
+        assert.equal(await details.inputValue(), "Event obstruction");
+        assert.equal(await page.locator("#incident-location").inputValue(), incident);
+        assert.equal(await page.locator("#nearest-landmark").inputValue(), landmark);
+        assert.equal(await page.locator("#media-file-list li").count(), 1);
+        await next.click();
+        await page.waitForURL("**/confirmation.html");
         const modal = page.locator("#app-alert-modal");
         assert.equal(await page.evaluate(() => typeof crypto.randomUUID), mobile ? "undefined" : "function");
         const draftBeforeSubmit = await page.evaluate(() => JSON.parse(sessionStorage.getItem("sagip_current_complaint")));

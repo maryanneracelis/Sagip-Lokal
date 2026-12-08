@@ -83,27 +83,7 @@
                             id="fullname"
                             name="fullname"
                             aria-label="Signed-in resident name"
-                            required
-                        >
-
-                    </div>
-
-
-                    <!-- Contact Number -->
-
-                    <div class="complaint-field">
-
-                        <label id="contact-label" for="contact">
-                            Contact Number
-                        </label>
-
-                        <input
-                            type="tel"
-                            id="contact"
-                            name="contact"
-                            inputmode="numeric"
-                            autocomplete="tel-national"
-                            pattern="09[0-9]{9}"
+                            readonly
                             required
                         >
 
@@ -115,7 +95,7 @@
                     <div class="complaint-field">
 
                         <label for="followup">
-                            Preferred Follow-up
+                            Preferred Follow-up Method
                         </label>
 
                         <select
@@ -134,14 +114,26 @@
                     </div>
 
 
-                    <!-- Hidden backend report type -->
+                    <!-- Contact Number -->
 
-                    <input
-                        type="hidden"
-                        id="reporttype"
-                        name="reporttype"
-                        value="Fire"
-                    >
+                    <div class="complaint-field">
+
+                        <label id="contact-label" for="contact">
+                            Contact Number
+                        </label>
+
+                        <input
+                            type="tel"
+                            id="contact"
+                            name="contact"
+                            readonly
+                            inputmode="numeric"
+                            autocomplete="tel-national"
+                            pattern="09[0-9]{9}"
+                            required
+                        >
+
+                    </div>
 
 
                     <!-- INCIDENT DETAILS -->
@@ -156,6 +148,11 @@
 
                     </h2>
 
+
+                    <div class="complaint-field">
+                        <label for="reporttype">Report Type</label>
+                        <input type="text" id="reporttype" name="reportType" value="Complaint" readonly>
+                    </div>
 
                     <!-- Report Category -->
 
@@ -204,61 +201,24 @@
                     </div>
 
 
-                    <!-- Additional Complaint Details -->
-
-                    <div class="complaint-field"
-                         id="other-category-wrapper">
-
-                        <label for="other-category">
-                            Additional complaint details
-                        </label>
-
-                        <input
-                            type="text"
-                            id="other-category"
-                            name="other-category"
-                            maxlength="150"
-                            placeholder="Enter additional details"
-                            required
-                        >
-
+                    <div class="complaint-field" id="other-category-wrapper" hidden>
+                        <label for="other-category">Specify Your Complaint</label>
+                        <input type="text" id="other-category" name="other-category" maxlength="150"
+                               placeholder="Enter additional details" disabled>
                     </div>
-
-
-                    <div class="complaint-field" role="group" aria-labelledby="complaint-home-address">
-                        <span id="complaint-home-address">Home Address</span>
-                        <div class="complaint-home-address-row">
-                            <div class="complaint-field">
-                                <label for="block-number">Block Number</label>
-                                <input id="block-number" name="blockNumber" type="text" inputmode="numeric"
-                                       pattern="[0-9]{1,2}" placeholder="Block Number" required>
-                            </div>
-                            <div class="complaint-field">
-                                <label for="lot-number">Lot Number</label>
-                                <input id="lot-number" name="lotNumber" type="text" inputmode="numeric"
-                                       pattern="[0-9]{1,2}" placeholder="Lot Number" required>
-                            </div>
-                        </div>
-                    </div>
-
-
-                    <!-- Designated Barangay -->
 
                     <div class="complaint-field">
-
-                        <label for="incident-barangay">
-                            Designated Barangay
-                        </label>
-
-                        <input
-                            type="text"
-                            id="incident-barangay"
-                            value="Phase III, Barangay Yakal, Silang Cavite"
-                            required
-                        >
-
+                        <label for="incident-location">Incident Location</label>
+                        <input type="text" id="incident-location" name="incidentLocation" maxlength="300"
+                               placeholder="Enter the exact location of the incident." aria-describedby="incident-location-hint" required>
+                        <small id="incident-location-hint">Enter the exact location, followed by a comma and <span id="incident-area" data-no-translate></span>.</small>
                     </div>
 
+                    <div class="complaint-field">
+                        <label for="nearest-landmark">Nearest Landmark (Optional)</label>
+                        <input type="text" id="nearest-landmark" name="nearestLandmark" maxlength="150"
+                               placeholder="e.g., Near the basketball court.">
+                    </div>
 
                     <!-- Report Description -->
 
@@ -284,7 +244,7 @@
                          MEDIA UPLOAD
                     ====================================== -->
 
-                    <section class="complaint-media">
+                    <section class="complaint-field complaint-media">
 
                         <label
                             class="complaint-upload-box"
@@ -298,17 +258,12 @@
                                     alt=""
                                 >
 
-                                <span
-                                    class="complaint-upload-plus"
-                                    aria-hidden="true"
-                                >
-                                    +
-                                </span>
+                                <span class="complaint-upload-plus" aria-hidden="true">+</span>
 
                             </span>
 
                             <span class="complaint-upload-title">
-                                Upload Media Evidence (Optional)
+                                Supporting Evidence (Optional)
                             </span>
 
                             <span class="complaint-upload-description">
@@ -481,8 +436,7 @@
             description:
                 document.getElementById("description"),
 
-            blockNumber: document.getElementById("block-number"),
-            lotNumber: document.getElementById("lot-number")
+            landmark: document.getElementById("nearest-landmark")
 
         };
 
@@ -499,8 +453,13 @@
             document.getElementById("cancel-complaint");
 
         const rules = window.SagipValidation;
-        const incident = document.getElementById("incident-barangay");
+        const incident = document.getElementById("incident-location");
         let jurisdiction = rules.defaultLocation;
+        const incidentArea = document.getElementById("incident-area");
+        function updateIncidentHint() {
+            incidentArea.textContent = rules.incidentLocation(jurisdiction);
+        }
+        updateIncidentHint();
         let verifiedResident;
 
         async function fieldError(code, field) {
@@ -514,12 +473,14 @@
             const input = complaintFields.contact;
             document.getElementById("contact-label").textContent = email ? "Email Address" : "Contact Number";
             input.type = email ? "email" : "tel";
+            input.readOnly = !email;
             input.inputMode = email ? "email" : "numeric";
             input.autocomplete = email ? "email" : "tel-national";
             input.placeholder = email ? "Enter your email address" : "Enter your mobile number";
             if (email) input.removeAttribute("pattern");
             else input.pattern = "09[0-9]{9}";
             input.value = (email ? verifiedResident?.recoveryEmail : verifiedResident?.mobileNumber) || "";
+            if (input.value.trim()) input.classList.remove("complaint-required-empty");
         }
 
         let residentLoaded = false;
@@ -596,14 +557,12 @@
                     ]);
                     if (configuration.status === "fulfilled" && configuration.value.location?.barangay) {
                         jurisdiction = { ...rules.defaultLocation, ...configuration.value.location };
-                        if (incident.value === incident.defaultValue) incident.value = rules.incidentLocation(jurisdiction);
+                        updateIncidentHint();
                     }
                     if (session.status === "rejected") throw session.reason;
 
                     verifiedResident = session.value;
-                    if (!complaintFields.fullname.value) {
-                        complaintFields.fullname.value = `${verifiedResident.firstName} ${verifiedResident.lastName}`.trim();
-                    }
+                    complaintFields.fullname.value = [verifiedResident.firstName, verifiedResident.lastName].join(" ").trim();
                     updateContact();
                     residentLoaded = Boolean(complaintFields.fullname.value);
                     if (!residentLoaded) throw new Error("Unable to load your resident information.");
@@ -707,8 +666,9 @@
             complaint.name =
                 complaintFields.fullname.value.trim();
 
-            complaint.contact =
-                complaintFields.contact.value.trim();
+            complaint.contact = complaintFields.followup.value === "Email"
+                ? complaintFields.contact.value.trim()
+                : verifiedResident?.mobileNumber || "";
 
             complaint.followup =
                 complaintFields.followup.value;
@@ -725,12 +685,8 @@
             complaint.description =
                 complaintFields.description.value.trim();
 
-            complaint.blockNumber = complaintFields.blockNumber.value;
-            complaint.lotNumber = complaintFields.lotNumber.value;
-            complaint.address = `Block ${complaint.blockNumber} Lot ${complaint.lotNumber}`;
-
-            complaint.barangay =
-                incident.value;
+            complaint.incidentLocation = incident.value.trim();
+            complaint.nearestLandmark = complaintFields.landmark.value.trim();
 
             saveCurrentComplaint(complaint);
 
@@ -1271,25 +1227,13 @@
 
                 savedComplaint.followup === "Email" ? "Email" : "SMS";
 
-            if (savedComplaint.barangay?.includes(",")) incident.value = savedComplaint.barangay;
-            complaintFields.fullname.value = savedComplaint.name || "";
+            incident.value = savedComplaint.incidentLocation || "";
+            complaintFields.landmark.value = savedComplaint.nearestLandmark || "";
 
-            complaintFields.reporttype.value = "Fire";
+            if (savedComplaint.category !== undefined) complaintFields.category.value = savedComplaint.category;
 
-            complaintFields.category.value =
-
-                savedComplaint.category || "Fire Incident";
-
-            complaintFields.otherCategory.value =
-
-                savedComplaint.categoryOther || "";
-
-            complaintFields.description.value =
-
-                savedComplaint.description || "";
-
-            complaintFields.blockNumber.value = savedComplaint.blockNumber || "";
-            complaintFields.lotNumber.value = savedComplaint.lotNumber || "";
+            complaintFields.otherCategory.value = savedComplaint.categoryOther || "";
+            complaintFields.description.value = savedComplaint.description || "";
 
         } else {
 
@@ -1721,6 +1665,54 @@
 
         createComplaintDropdown("category");
 
+        function updateComplaintDetails() {
+            const other = complaintFields.category.value === "Others";
+            const details = complaintFields.otherCategory;
+            document.getElementById("other-category-wrapper").hidden = !other;
+            details.disabled = !other;
+            details.required = other;
+            if (!other) details.classList.remove("complaint-required-empty");
+        }
+
+        complaintFields.category.addEventListener("change", updateComplaintDetails);
+        updateComplaintDetails();
+
+        function contactError() {
+            const email = complaintFields.followup.value === "Email";
+            const value = complaintFields.contact.value;
+            const expected = email ? verifiedResident?.recoveryEmail : verifiedResident?.mobileNumber;
+            if (email && !expected) return "UNVERIFIED_EMAIL";
+            if (!(email ? rules.isEmail(value) : rules.isMobile(value))) {
+                return email ? "INVALID_EMAIL" : "INVALID_MOBILE";
+            }
+            return value === expected ? null : "CONTACT_MISMATCH";
+        }
+
+        const fieldChecks = new Map([
+            [complaintFields.fullname, value => rules.isName(value) ? null : "INVALID_NAME"],
+            [complaintFields.followup, value => ["SMS", "Email"].includes(value) ? null : "INVALID_FOLLOWUP"],
+            [complaintFields.contact, contactError],
+            [complaintFields.category, value => Array.from(complaintFields.category.options)
+                .some(option => option.value === value && !option.disabled) ? null : "Select a valid report category."],
+            [complaintFields.otherCategory, value => rules.hasEmoji(value) ? "INVALID_CHARACTERS" : null],
+            [incident, value => rules.incidentLocationError(value, jurisdiction)],
+            [complaintFields.landmark, value => rules.landmarkError(value)],
+            [description, value => rules.descriptionError(value)]
+        ]);
+
+        function requiredFieldControl(field) {
+            return document.getElementById(`${field.id}-trigger`) || field;
+        }
+
+        function clearRequiredHighlight(event) {
+            const field = event.target;
+            if (field.required && field.value.trim()) {
+                requiredFieldControl(field).classList.remove("complaint-required-empty");
+            }
+        }
+
+        complaintForm.addEventListener("input", clearRequiredHighlight);
+        complaintForm.addEventListener("change", clearRequiredHighlight);
 
         // =========================================
         // SAVE INPUT CHANGES
@@ -1822,39 +1814,34 @@
                     return;
                 }
 
-                const fields = complaintFields;
-                const email = fields.followup.value === "Email";
-                const expectedContact = email ? verifiedResident.recoveryEmail : verifiedResident.mobileNumber;
-                const problems = [
-                    [rules.isName(fields.fullname.value) ? null : "INVALID_NAME", fields.fullname],
-                    [email ? (!expectedContact ? "UNVERIFIED_EMAIL" : rules.isEmail(fields.contact.value) ? null : "INVALID_EMAIL") :
-                        (rules.isMobile(fields.contact.value) ? null : "INVALID_MOBILE"), fields.contact],
-                    [expectedContact === fields.contact.value ? null : "CONTACT_MISMATCH", fields.contact],
-                    [rules.isAddressNumber(fields.blockNumber.value) ? null : "INVALID_BLOCK", fields.blockNumber],
-                    [rules.isAddressNumber(fields.lotNumber.value) ? null : "INVALID_LOT", fields.lotNumber],
-                    [rules.isIncidentLocation(incident.value, jurisdiction) ? null : "OUT_OF_SCOPE", incident],
-                    [rules.descriptionError(fields.description.value), fields.description],
-                    [rules.hasEmoji(fields.otherCategory.value) ? "INVALID_CHARACTERS" : null, fields.otherCategory]
-                ];
-                const problem = problems.find(([code]) => code);
-                if (problem) {
-                    if (problem[0] === "UNVERIFIED_EMAIL") {
-                        const [title, message] = rules.errors.UNVERIFIED_EMAIL;
-                        void window.showAppAlert(message, title).then(() => {
-                            location.href = "settings.html?edit=email";
-                        });
-                    } else void fieldError(...problem);
+                let hasEmptyRequiredField = false;
+                for (const field of fieldChecks.keys()) {
+                    if (!field.required) continue;
+                    const empty = !field.value.trim();
+                    requiredFieldControl(field).classList.toggle("complaint-required-empty", empty);
+                    if (empty) hasEmptyRequiredField = true;
+                }
+                if (hasEmptyRequiredField) {
+                    void window.showAppAlert("Please complete all required fields before proceeding to the next step.");
                     return;
                 }
 
-                if (!complaintFields.category.value) {
+                for (const [field, check] of fieldChecks) {
+                    if (field.disabled) continue;
+                    const code = check(field.value);
+                    if (!code) continue;
 
-                    alert(
-                        "Please select a report category."
-                    );
-
+                    if (code === "UNVERIFIED_EMAIL") {
+                        const [title, message] = rules.errors[code];
+                        void window.showAppAlert(message, title).then(() => {
+                            location.href = "settings.html?edit=email";
+                        });
+                    } else if (rules.errors[code]) {
+                        void fieldError(code, requiredFieldControl(field));
+                    } else {
+                        void window.showAppAlert(code);
+                    }
                     return;
-
                 }
 
                 saveComplaintDetails();
