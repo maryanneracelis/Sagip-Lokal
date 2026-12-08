@@ -2999,6 +2999,7 @@ async function loadResidentDirectory(panel) {
     const response = await adminRequest('/residents')
     if (!response.ok) throw new Error('Residents unavailable')
     let residents = await response.json()
+    residents.sort((a, b) => Number(b.account_status === 'active') - Number(a.account_status === 'active'))
     if (!panel.isConnected) return
     const filters = {
       All: () => true,

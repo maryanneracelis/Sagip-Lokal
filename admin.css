@@ -3344,12 +3344,14 @@ dialog.anchored-action-menu::backdrop {
   padding: 4px 6px;
   border-radius: 10px;
   background: rgb(128 128 128 / 15%);
+  color: #fff;
 }
 .directory-pages button {
   min-width: 30px;
   height: 30px;
   border-radius: 7px;
   background: #8882;
+  color: inherit;
   padding-inline: 6px;
 }
 .directory-pages > span, .directory-pages .directory-page-jump {
@@ -3366,7 +3368,10 @@ dialog.anchored-action-menu::backdrop {
   padding-inline: 4px;
   border: 1px solid #8888;
   border-radius: 7px;
+  color: inherit;
 }
+.admin-scroll-light .directory-pages { color: #292421; }
+.admin-scroll-light .directory-pages button[aria-current="page"] { color: #fff; }
 .directory-pages button:hover:not(:disabled) {
   background: rgb(128 128 128 / 25%);
 }
