@@ -44,8 +44,8 @@ test("resident archive, follow-up triggers and attachment ownership in PostgreSQ
         const { rows: [user] } = await pool.query(`
             INSERT INTO users (first_name, last_name, birthday, mobile_number, is_mobile_verified,
                 passcode_hash, barangay, street_number)
-            VALUES ('Fixture', $1, '1990-01-01', $2, TRUE, 'fixture', 'Yakal', 'Block 05 Lot 18') RETURNING id
-        `, [suffix, mobile]);
+            VALUES ('Fixture', $1, '1990-01-01', $2, TRUE, 'fixture', 'Yakal', $3) RETURNING id
+        `, [suffix, mobile, index === 0 ? "Block 05 Lot 18" : "  bLK\t05   lOt 18  "]);
         const token = crypto.randomBytes(32).toString("base64url");
         await pool.query("INSERT INTO account_sessions VALUES ($1,$2,now(),now()+interval '10 minutes')",
             [crypto.createHash("sha256").update(token).digest("hex"), user.id]);

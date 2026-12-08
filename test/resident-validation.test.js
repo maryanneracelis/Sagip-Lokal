@@ -31,6 +31,16 @@ test("applies strict local phone, home address and jurisdiction formats", () => 
     }
 });
 
+test("parses registered Block and Blk addresses without losing leading zeros", () => {
+    for (const address of ["Block 05 Lot 08", "Blk 05 Lot 08", "  bLK\t05   lOt  08  ", "BLOCK 05 LOT 08"]) {
+        assert.deepEqual(rules.parseRegisteredHome(address)?.slice(1), ["05", "08"], address);
+    }
+    for (const address of [null, "", "Blk 05", "Lot 08", "Blk 05 Lot", "Blk 123 Lot 08",
+        "Blk 05 Lot 123", "Blk 05A Lot 08", "Block05 Lot 08", "Blk 05 Lot 08 Annex"]) {
+        assert.equal(rules.parseRegisteredHome(address), null, String(address));
+    }
+});
+
 test("counts description characters consistently and detects emoji sequences", () => {
     for (const length of [1, 499, 500]) assert.equal(rules.descriptionError("é".repeat(length)), null);
     assert.equal(rules.descriptionError("x".repeat(501)), "DESCRIPTION_LIMIT");

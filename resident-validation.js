@@ -29,6 +29,7 @@
         isMobile: value => /^09[0-9]{9}$/.test(text(value)),
         isAddressNumber: value => /^[0-9]{1,2}$/.test(text(value)),
         parseHome: value => /^Block ([0-9]{1,2}) Lot ([0-9]{1,2})$/.exec(text(value)),
+        parseRegisteredHome: value => /^(?:Block|Blk)\s+([0-9]{1,2})\s+Lot\s+([0-9]{1,2})$/i.exec(text(value).trim()),
         isEmail: value => text(value).length <= 254 && /^[^\s@,;<>:"\\]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(text(value)) && !values.hasEmoji(value),
         hasEmoji: value => /[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}\u20E3\uFE0F]/u.test(text(value)),
         registrationBarangay: (value, config) =>

@@ -2330,7 +2330,7 @@ app.post(
                 return invalidInput(res, !verifiedContact && followup === "Email" ? "UNVERIFIED_EMAIL" : "CONTACT_MISMATCH");
             }
 
-            const registeredHome = validation.parseHome(resident.street_number);
+            const registeredHome = validation.parseRegisteredHome(resident.street_number);
             if (!registeredHome) {
                 await client.query("ROLLBACK");
                 return res.status(400).json({
