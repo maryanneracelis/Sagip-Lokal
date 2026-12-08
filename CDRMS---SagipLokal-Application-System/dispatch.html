@@ -113,7 +113,9 @@
     <header class="topbar">
 
         <div class="logo">
+            <button type="button" class="logo-btn" id="logoHomeBtn" aria-label="Back to dashboard" title="Back to dashboard">
             <img src="materials/sagip lokal-logo.png" alt="SAGIP LOKAL">
+            </button>
         </div>
 
         <div class="top-actions">
@@ -407,6 +409,8 @@
 
         <div class="pf-card">
 
+            <button class="pf-close-btn pf-card-close" id="profileBackBtn" type="button">Close</button>
+
             <div class="pf-person">
                 <img class="pf-avatar" id="pfAvatar" src="materials/dispatch avatar.png" alt="Dispatcher">
                 <strong id="pfName">—</strong>
@@ -457,12 +461,7 @@
 
         </div>
 
-        <div class="pf-footer">
-            <button class="pf-close-btn" id="profileBackBtn" type="button">Close</button>
-        </div>
-
     </section>
-
 
     <!-- ==========================================
          SETTINGS PAGE
@@ -1463,6 +1462,22 @@
     </div>
 
 </div>
+<!-- ==========================================
+     13. FULL REPORT POP-UP
+========================================== -->
+        <div class="rec-overlay" id="fullReportModal">
+            <div class="rec-modal" role="dialog" aria-modal="true" aria-labelledby="fullReportTitle">
+                <div class="rec-head">
+                    <h3 id="fullReportTitle">Full Report</h3>
+                    <span class="rec-ref" id="fullReportRef">—</span>
+                    <button class="rec-x" id="closeFullReportX" type="button" aria-label="Close">&times;</button>
+                </div>
+                <div class="rec-body" id="fullReportBody"></div>
+                <div class="rec-foot">
+                    <button type="button" class="rec-close-btn" id="closeFullReportBtn">Close</button>
+                </div>
+            </div>
+        </div>
 
 </body>
 </html>

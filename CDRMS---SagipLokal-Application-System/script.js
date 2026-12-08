@@ -1059,6 +1059,7 @@ document.getElementById("settingsDoneBtn")?.addEventListener("click", returnToDa
 
 document.getElementById("tnCloseBtn")?.addEventListener("click", returnToDashboard);
 
+document.getElementById("logoHomeBtn")?.addEventListener("click", returnToDashboard);
 
 // ==================================================
 // 6. GENERAL MESSAGE POP-UP
@@ -1145,7 +1146,10 @@ function complaintCardHtml(ref, c) {
             <h4>${escapeHtml(c.report)}</h4>
             <p>Resident: ${escapeHtml(c.resident)}</p>
             <p>Location: ${escapeHtml(c.location)}</p>
+            <div class="complaint-actions">
+            <button class="view-report-btn" data-id="${escapeHtml(ref)}" type="button">View Full Report</button>
             <button class="dispatch-select-btn" data-id="${escapeHtml(ref)}" type="button">Select to Dispatch</button>
+            </div>
         </article>`;
 }
 
@@ -1375,12 +1379,112 @@ function openDispatchPanel(complaintID) {
 
 }
 
-// works for complaints added later too
-document.getElementById("complaintList")?.addEventListener("click", event => {
-    const button = event.target.closest(".dispatch-select-btn");
-    if (button) openDispatchPanel(button.dataset.id);
+
+// ---------- full report (the "View Full Report" button) ----------
+
+const fullReportModal = document.getElementById("fullReportModal");
+
+function closeFullReportModal() {
+    fullReportModal?.classList.remove("show");
+}
+
+document.getElementById("closeFullReportX")?.addEventListener("click", closeFullReportModal);
+document.getElementById("closeFullReportBtn")?.addEventListener("click", closeFullReportModal);
+
+fullReportModal?.addEventListener("click", event => {
+    if (event.target === fullReportModal) closeFullReportModal();
 });
 
+function renderFullReport(r) {
+
+    const row = (label, value) =>
+        `<div class="rec-row"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value || "Not provided")}</strong></div>`;
+
+    const fileSize = bytes => bytes >= 1048576
+        ? (bytes / 1048576).toFixed(1) + " MB"
+        : Math.max(1, Math.round(bytes / 1024)) + " KB";
+
+    const files = r.attachments.length
+        ? r.attachments.map(a => `
+            <div class="rec-file">
+                ${chatAttachment({ attachmentId: a.id, attachmentType: a.type, attachmentName: a.name })}
+                <small>${escapeHtml(a.name || "Attachment")} • ${fileSize(a.size)}</small>
+            </div>`).join("")
+        : `<p class="rec-empty">No attachments.</p>`;
+
+    document.getElementById("fullReportRef").textContent = r.reference;
+
+    document.getElementById("fullReportBody").innerHTML = `
+        <p class="rec-label">REPORT OVERVIEW</p>
+        <div class="rec-card">
+            ${row("Report category", r.category)}
+            ${row("Reference number", r.reference)}
+            ${row("Submission date", recordDate(r.filedAt))}
+            ${row("Report status", r.status)}
+        </div>
+
+        <p class="rec-label">COMPLAINANT DETAILS</p>
+        <div class="rec-card">
+            ${row("Full name", r.resident)}
+            ${row("Contact number", r.contact)}
+            ${row("Preferred follow-up", r.followUp)}
+        </div>
+
+        <p class="rec-label">COMPLAINT DETAILS</p>
+        <div class="rec-card">
+            ${row("Additional details", r.additional)}
+            ${row("Report description", r.description)}
+        </div>
+
+        <p class="rec-label">ATTACHMENTS</p>
+        <div class="rec-card rec-files">${files}</div>
+
+        <p class="rec-label">INCIDENT LOCATION</p>
+        <div class="rec-card">
+            ${row("Address", r.address)}
+            ${row("Designated barangay", r.barangay)}
+        </div>`;
+
+    document.getElementById("fullReportBody").scrollTop = 0;
+    fullReportModal?.classList.add("show");
+
+    // photos and videos need the login header, so they load after the pop-up opens
+    hydrateChatImages("#fullReportBody");
+
+}
+
+async function openFullReport(ref, button) {
+
+    if (button) button.disabled = true;
+
+    try {
+        renderFullReport(await api("/complaints/" + encodeURIComponent(ref) + "/details"));
+    } catch (error) {
+        if (!error.expired) {
+            console.error("Could not open the full report:", error);
+            showMessage("Could not open the report", error.message);
+        }
+    } finally {
+        if (button) button.disabled = false;
+    }
+
+}
+
+
+// works for complaints added later too
+document.getElementById("complaintList")?.addEventListener("click", event => {
+
+    const viewButton = event.target.closest(".view-report-btn");
+
+    if (viewButton) {
+        openFullReport(viewButton.dataset.id, viewButton);
+        return;
+    }
+
+    const button = event.target.closest(".dispatch-select-btn");
+    if (button) openDispatchPanel(button.dataset.id);
+
+});
 
 // ---------- close dispatch control panel ----------
 
@@ -2605,6 +2709,40 @@ document.getElementById("periodSelect")?.addEventListener("change", event => {
     renderAnalytics(event.target.value);
 });
 
+// clicking a category opens the Archive filtered to that category
+function openArchiveForCategory(name) {
+
+    if (archiveSearch) archiveSearch.value = "";
+    if (archivePhase) archivePhase.value = "all";
+    if (archiveDate) archiveDate.value = "all";
+    if (archiveReceived) archiveReceived.value = "all";
+    if (archiveCategory) archiveCategory.value = name;
+
+    showPage("archive");
+    filterArchiveRecords();
+
+}
+
+document.querySelectorAll(".category-row").forEach(row => {
+
+    const open = () => openArchiveForCategory(
+        (row.querySelector(".category-name")?.textContent || "").replace(/\s+/g, " ").trim()
+    );
+
+    row.setAttribute("role", "button");
+    row.tabIndex = 0;
+    row.title = "View in Archive";
+
+    row.addEventListener("click", open);
+    row.addEventListener("keydown", event => {
+        if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            open();
+        }
+    });
+
+});
+
 // co-member: call SagipCharts.refresh() whenever a new complaint arrives
 window.SagipCharts = { refresh: () => renderAnalytics() };
 
@@ -3401,9 +3539,9 @@ window.addEventListener("pagehide", event => {
 });
 
 // load the photos of the open conversation (they need the login header)
-async function hydrateChatImages() {
+async function hydrateChatImages(root = "#chatMessages") {
 
-    const images = [...document.querySelectorAll("#chatMessages [data-attachment]")];
+    const images = [...document.querySelectorAll(root + " [data-attachment]")];
 
     for (const img of images) {
 
@@ -3738,6 +3876,25 @@ document.getElementById("profileBtn")?.addEventListener("click", () => {
     renderProfile();
 });
 
+// the avatars (top bar and dispatcher bar) open the Profile page
+["topAvatar", "userInitials"].forEach(id => {
+
+    const el = document.getElementById(id);
+    if (!el) return;
+
+    el.setAttribute("role", "button");
+    el.tabIndex = 0;
+    el.title = "Open profile";
+
+    el.addEventListener("click", () => document.getElementById("profileBtn")?.click());
+    el.addEventListener("keydown", event => {
+        if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            document.getElementById("profileBtn")?.click();
+        }
+    });
+
+});
 
 // --------------------------------------------------
 // DUTY SWITCH + EXPORT LOG
@@ -4094,6 +4251,7 @@ document.addEventListener("keydown", event => {
     closeTnStatus();
     closeTnLog();
     closeRecordModal();
+    closeFullReportModal();
 
 });
 

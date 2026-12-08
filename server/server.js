@@ -482,6 +482,79 @@ app.post("/api/complaints/:reference/review", async (req, res) => {
     if (client) client.release();
   }
 });
+
+// =====================================================
+// FULL REPORT DETAILS (the "View Full Report" button)
+// =====================================================
+
+// the first of these columns that has a value
+function firstValue(row, names) {
+  for (const name of names) {
+    const v = row[name];
+    if (v != null && String(v).trim() !== "") return String(v);
+  }
+  return null;
+}
+
+app.get("/api/complaints/:reference/details", async (req, res) => {
+  try {
+    const found = await pool.query(
+      `SELECT * FROM public.reports
+       WHERE reference = $1 AND deleted_at IS NULL`,
+      [req.params.reference]
+    );
+
+    if (found.rows.length === 0) {
+      return res.status(404).json({ ok: false, error: "Report not found." });
+    }
+
+    const r = found.rows[0];
+
+    // the report's files (files the dispatcher desk sent in chat are left out)
+    const files = await pool.query(
+      `SELECT a.id, a.original_name, a.mime_type, a.file_size
+       FROM public.report_attachments a
+       WHERE a.report_id = $1
+         AND NOT EXISTS (
+           SELECT 1 FROM public.report_messages m
+           WHERE m.attachment_id = a.id AND m.sender_role = 'dispatch'
+         )
+       ORDER BY a.id`,
+      [r.id]
+    );
+
+    res.json({
+      reference: r.reference,
+      category: r.category_other || r.category || r.report_type,
+      status: r.status,
+      filedAt: new Date(r.created_at).getTime(),
+      resident: r.name,
+      contact: r.contact,
+      followUp: firstValue(r, [
+        "preferred_follow_up", "follow_up_method", "preferred_contact",
+        "preferred_contact_method", "contact_preference", "follow_up"
+      ]),
+      additional: firstValue(r, [
+        "additional_details", "additional_info", "additional_complaint_details",
+        "other_details", "details"
+      ]),
+      description: r.description,
+      address: r.address,
+      barangay: r.barangay,
+      attachments: files.rows.map(a => ({
+        id: a.id,
+        name: a.original_name,
+        type: a.mime_type,
+        size: Number(a.file_size) || 0
+      }))
+    });
+
+  } catch (e) {
+    console.error("Load full report error:", e.message);
+    res.status(500).json({ ok: false, error: "Could not load the full report." });
+  }
+});
+
 // =====================================================
 // CREATE DISPATCH
 // =====================================================
