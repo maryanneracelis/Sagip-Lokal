@@ -98,6 +98,40 @@ function phaseOf(r) {
   return m ? m[0] : "Unknown";
 }
 
+// the 7 categories the resident app uses (shown in View Full Report)
+const REPORT_CATEGORIES = [
+  "Noise Complaint",
+  "Waste Management",
+  "Road and Infrastructure",
+  "Water and Drainage",
+  "Public Safety",
+  "Environmental Concern",
+  "Other"
+];
+
+// the real category of a report (the "category" column), never the
+// short subject the resident typed (that one is "category_other")
+function reportCategoryLabel(r) {
+  const c = String(r.category || "").trim().toLowerCase();
+
+  const exact = REPORT_CATEGORIES.find(x => x.toLowerCase() === c);
+  if (exact) return exact;
+
+  if (/^others?$/.test(c)) return "Other";
+  if (/fire/.test(c)) return "Public Safety";   // "Fire Incident" is not one of the 7
+
+  const t = `${r.category || ""} ${r.report_type || ""}`.toLowerCase();
+
+  if (/noise|disturb/.test(t)) return "Noise Complaint";
+  if (/waste|garbage|trash|sanitation/.test(t)) return "Waste Management";
+  if (/road|infrastructure|hazard/.test(t)) return "Road and Infrastructure";
+  if (/water|drain|flood/.test(t)) return "Water and Drainage";
+  if (/safety|crime|emergency|medical/.test(t)) return "Public Safety";
+  if (/environment|pollution/.test(t)) return "Environmental Concern";
+
+  return "Other";
+}
+
 // =====================================================
 // LOGIN ATTEMPT LIMIT (stops password guessing)
 // 8 wrong passwords for the same ID from the same address
@@ -525,7 +559,8 @@ app.get("/api/complaints/:reference/details", async (req, res) => {
 
     res.json({
       reference: r.reference,
-      category: r.category_other || r.category || r.report_type,
+      category: reportCategoryLabel(r),
+      categoryOther: r.category_other || null,
       status: r.status,
       filedAt: new Date(r.created_at).getTime(),
       resident: r.name,
@@ -729,7 +764,7 @@ app.post("/api/dispatches", async (req, res) => {
 });
 
 // =====================================================
-// GET ACTIVE DISPATCHES (so they survive a page refresh)
+// GET ACTIVE DISPATCHES 
 // =====================================================
 
 app.get("/api/dispatches", async (req, res) => {

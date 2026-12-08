@@ -1418,6 +1418,7 @@ function renderFullReport(r) {
         <p class="rec-label">REPORT OVERVIEW</p>
         <div class="rec-card">
             ${row("Report category", r.category)}
+            ${row("Subject", r.categoryOther)}
             ${row("Reference number", r.reference)}
             ${row("Submission date", recordDate(r.filedAt))}
             ${row("Report status", r.status)}
