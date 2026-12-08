@@ -271,6 +271,7 @@ const SagipDB = {
     // ---------- placeholders (start empty, delete when DB is connected) ----------
     _threads: [],
     _profile: null,
+    _profilePhotoUrl: null,
     _tanodList: [],
     // -----------------------------------------------------------------------------
 
@@ -520,7 +521,15 @@ const SagipDB = {
             }
         }
 
-        return { ...this._profile };
+        if (this._profile.staffProfile && !this._profilePhotoUrl) {
+            try {
+                this._profilePhotoUrl = URL.createObjectURL(await apiBlob("/me/photo"));
+            } catch (error) {
+                if (!error.expired && !String(error.message).includes("404")) console.warn("Dispatcher photo unavailable:", error.message);
+            }
+        }
+
+        return { ...this._profile, avatar: this._profilePhotoUrl || this._profile.avatar || "materials/dispatch avatar.png" };
 
     },
 
@@ -1015,7 +1024,16 @@ function showDashboard(dispatchId) {
     loadArchive();
     renderAnalytics();
     pollMessages();
-    SagipDB.getDispatcherProfile();
+    SagipDB.getDispatcherProfile().then(profile => {
+        [topAvatar, userInitials].forEach(avatar => {
+            if (!avatar || !profile.avatar) return;
+            avatar.textContent = "";
+            avatar.style.backgroundImage = `url("${profile.avatar}")`;
+            avatar.style.backgroundSize = "cover";
+            avatar.style.backgroundPosition = "center";
+        });
+    });
+    startTanodAvailabilityPolling();
     loadSettings();
     renderTanodDirectory();
 }
@@ -1554,9 +1572,10 @@ if (confirmDispatchBtn) {
         modal.inert = true;
         confirmDispatchBtn.disabled = true;
 
+        let savedDispatch;
         try {
 
-            await api("/dispatches", {
+            savedDispatch = await api("/dispatches", {
                 method: "POST",
                 body: JSON.stringify({
                     report_id: complaint.id,
@@ -1593,7 +1612,7 @@ if (confirmDispatchBtn) {
         availableCount = Math.max(0, availableCount - 1);
 
         // add to Active Dispatches and message the resident
-        addActiveDispatch(complaintID, responder);
+        addActiveDispatch(complaintID, responder, savedDispatch?.assignedTanod);
 
         updateStatistics();
 
@@ -1603,7 +1622,8 @@ if (confirmDispatchBtn) {
         };
 
         set("deploymentReference", complaintID);
-        set("deploymentUnit", "Deploying " + responder + " to " + complaint.location);
+        const assignedUnitLabel = responder + (savedDispatch?.assignedTanod ? " (" + savedDispatch.assignedTanod.name + ")" : "");
+        set("deploymentUnit", "Deploying " + assignedUnitLabel + " to " + complaint.location);
 
         set("deploymentIncident",
             "Incident: " + complaint.report +
@@ -1612,7 +1632,7 @@ if (confirmDispatchBtn) {
             " • Location: " + complaint.location);
 
         set("deploymentSuccessText",
-            "Alert successfully assigned to " + responder + ". The resident has been notified.");
+            "Alert successfully assigned to " + assignedUnitLabel + ". The resident has been notified.");
 
         const deploymentNotes = document.getElementById("deploymentNotes");
 
@@ -1863,14 +1883,17 @@ const dispatchPhaseFilter = document.getElementById("dispatchPhaseFilter");
 const activeDispatchTableBody = document.getElementById("activeDispatchTableBody");
 const dispatchEmptyMessage = document.getElementById("dispatchEmptyMessage");
 
-function addActiveDispatch(ref, responder) {
+function addActiveDispatch(ref, responder, assignedTanod = null) {
 
     const c = complaintData[ref];
     if (!c || activeDispatchRecords.some(r => r.reference === ref)) return;
 
     // team detail from the option the dispatcher picked, e.g. "2 Officers | Silang, Cavite"
     const option = [...document.querySelectorAll('input[name="responder"]')].find(r => r.value === responder);
-    const unitDetail = (option?.closest("label")?.querySelector("small")?.textContent || "").trim().split(" - ")[0];
+    const selectedDetail = (option?.closest("label")?.querySelector("small")?.textContent || "").trim().split(" - ")[0];
+    const unitDetail = assignedTanod
+        ? [assignedTanod.name, selectedDetail].filter(Boolean).join(" • ")
+        : selectedDetail;
 
     activeDispatchRecords.unshift({
         reference: ref,
@@ -2960,11 +2983,53 @@ const STATUS_NAMES = { "Available": "Available", "On-Patrol": "On-Patrol / Break
 
 function statusLabel(s) { return STATUS_NAMES[s] || s; }
 function statusClass(s) { return String(s || "").toLowerCase(); }
-function tanodAvatar(t) { return t.avatar || "materials/dispatch avatar.png"; }
+const tanodPhotoUrls = new Map();
+function tanodAvatar(t) { return tanodPhotoUrls.get(String(t.id)) || t.avatar || "materials/dispatch avatar.png"; }
+
+async function loadTanodPhoto(t) {
+    const id = String(t.id || "");
+    if (!t.hasPhoto || !id || tanodPhotoUrls.has(id)) return;
+    try {
+        const url = URL.createObjectURL(await apiBlob("/tanods/" + encodeURIComponent(id) + "/photo"));
+        tanodPhotoUrls.set(id, url);
+    } catch (error) {
+        if (!error.expired) console.warn("Tanod photo unavailable:", id, error.message);
+    }
+}
 
 let tnList = [];
 let tnTarget = null;
+let tnAvailabilityTimer = null;
 
+async function refreshLiveTanodAvailability() {
+    if (document.hidden || !sessionStorage.getItem("sagip_token")) return;
+    try {
+        const latest = await SagipDB.getTanods();
+        if (!Array.isArray(latest)) return;
+        tnList = latest;
+        const onDuty = latest.filter(t => t.status !== "Off-Duty").length;
+        const available = latest.filter(t => t.status === "Available").length;
+        const deployed = latest.filter(t => t.status === "On-Patrol").length;
+        [["tnTotal", latest.length], ["tnOnDuty", onDuty], ["tnAvailable", available], ["tnDeployed", deployed]]
+            .forEach(([id, value]) => { const el = tn(id); if (el) el.textContent = value; });
+        if (latest.length) {
+            availableCount = available;
+            SagipStore.onDuty = onDuty;
+            updateStatistics();
+        }
+        if (PAGES.tanods && !PAGES.tanods.classList.contains("hidden")) {
+            await renderTanodDirectory(latest);
+        }
+    } catch (error) {
+        if (!error.expired) console.warn("Tanod availability refresh failed:", error.message);
+    }
+}
+
+function startTanodAvailabilityPolling() {
+    clearInterval(tnAvailabilityTimer);
+    void refreshLiveTanodAvailability();
+    tnAvailabilityTimer = setInterval(refreshLiveTanodAvailability, 10000);
+}
 // refill a <select> but keep the choice
 function fillSelect(select, firstLabel, values) {
 
@@ -2984,9 +3049,10 @@ function fillSelect(select, firstLabel, values) {
 // SHOW THE DIRECTORY
 // --------------------------------------------------
 
-async function renderTanodDirectory() {
+async function renderTanodDirectory(freshList) {
 
-    tnList = (await SagipDB.getTanods()) || [];
+    tnList = freshList || (await SagipDB.getTanods()) || [];
+    await Promise.all(tnList.map(loadTanodPhoto));
 
     const onDuty = tnList.filter(t => t.status !== "Off-Duty").length;
     const available = tnList.filter(t => t.status === "Available").length;
@@ -4138,6 +4204,8 @@ document.getElementById("signoutBtn")?.addEventListener("click", openSignOutModa
 // the actual sign-out (runs only after confirming)
 function performSignOut() {
 
+    clearInterval(tnAvailabilityTimer);
+    tnAvailabilityTimer = null;
     sessionStorage.removeItem("sagip_dispatch_logged_in");
     sessionStorage.removeItem("sagip_dispatch_user");
     sessionStorage.removeItem("sagip_token");
@@ -4145,6 +4213,14 @@ function performSignOut() {
     lastUnread = null;
     SagipDB._threads = [];
     SagipDB._profile = null;
+    if (SagipDB._profilePhotoUrl) URL.revokeObjectURL(SagipDB._profilePhotoUrl);
+    SagipDB._profilePhotoUrl = null;
+    tanodPhotoUrls.forEach(url => URL.revokeObjectURL(url));
+    tanodPhotoUrls.clear();
+    ["topAvatar", "userInitials"].forEach(id => {
+        const avatar = document.getElementById(id);
+        if (avatar) { avatar.style.backgroundImage = ""; avatar.textContent = getCurrentDispatcherId().substring(0, 2).toUpperCase(); }
+    });
 
     chatImages.forEach(url => URL.revokeObjectURL(url));
     chatImages.clear();
