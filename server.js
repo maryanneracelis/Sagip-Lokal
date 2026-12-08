@@ -2047,9 +2047,59 @@ app.post(
 // CHECK AUTHENTICATED USER
 // =========================================
 
+<<<<<<< ours
 registerPushDeviceRoutes(app, pool, requireAuth, requireResident);
 registerResidentPictureRoutes(app, pool, requireAuth, requireResident);
 
+=======
+app.get("/api/auth/me/photo", requireAuth, requireResident, async (req, res) => {
+    try {
+        const { rows: [image] } = await pool.query(
+            "SELECT content_type, photo FROM public.resident_profile_photos WHERE resident_id = $1",
+            [req.auth.userId]
+        );
+        if (!image) return res.sendStatus(404);
+        res.set({ "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" })
+            .type(image.content_type).send(image.photo);
+    } catch (error) {
+        console.error("Resident photo load failed:", error.code || error.name);
+        res.sendStatus(503);
+    }
+});
+
+const residentProfilePhotoUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 5 * 1024 * 1024, files: 1 }
+}).single("photo");
+
+app.post("/api/settings/profile-photo", requireAuth, requireResident, residentProfilePhotoUpload, async (req, res) => {
+    const file = req.file;
+    const allowed = new Set(["image/jpeg", "image/png", "image/webp"]);
+    if (!file || !allowed.has(file.mimetype)) {
+        return res.status(400).json({ success: false, message: "Choose a JPG, PNG, or WebP image." });
+    }
+    const bytes = file.buffer;
+    const isJpeg = bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    const isPng = bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+    const isWebp = bytes.length >= 12 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP";
+    if (!(file.mimetype === "image/jpeg" && isJpeg || file.mimetype === "image/png" && isPng || file.mimetype === "image/webp" && isWebp)) {
+        return res.status(400).json({ success: false, message: "The selected file is not a valid image." });
+    }
+    try {
+        await pool.query(
+            `INSERT INTO public.resident_profile_photos (resident_id, content_type, photo)
+             VALUES ($1, $2, $3)
+             ON CONFLICT (resident_id) DO UPDATE
+             SET content_type = EXCLUDED.content_type, photo = EXCLUDED.photo, updated_at = now()`,
+            [req.auth.userId, file.mimetype, bytes]
+        );
+        res.set("Cache-Control", "no-store").json({ success: true, message: "Profile photo saved." });
+    } catch (error) {
+        console.error("Resident photo save failed:", error.code || error.name);
+        res.status(503).json({ success: false, message: "Could not save the profile photo." });
+    }
+});
+>>>>>>> theirs
 app.get("/api/auth/me", requireAuth, (req, res) => {
 
     res.set("Cache-Control", "no-store");

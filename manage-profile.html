@@ -53,12 +53,19 @@
 
             <div class="current-account">
 
+<<<<<<< ours
                 <img
                     src="./images/User.png"
                     alt="Profile picture"
                     class="account-image"
                     data-resident-picture
                 >
+=======
+                <button type="button" class="account-photo-button" id="choose-profile-photo" aria-label="Change profile photo">
+                    <img id="resident-account-photo" src="./images/User.png" alt="Profile picture" class="account-image">
+                </button>
+                <input id="profile-photo-input" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+>>>>>>> theirs
 
                 <div class="account-information">
 
@@ -134,6 +141,36 @@
 
                 const accountCheck =
                     document.getElementById("account-check");
+                const photoInput = document.getElementById("profile-photo-input");
+                const photoImage = document.getElementById("resident-account-photo");
+                let displayedPhotoUrl = null;
+
+                document.getElementById("choose-profile-photo").addEventListener("click", () => photoInput.click());
+                photoInput.addEventListener("change", async () => {
+                    const file = photoInput.files?.[0];
+                    photoInput.value = "";
+                    if (!file) return;
+                    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) {
+                        accountStatus.textContent = "Choose a JPG, PNG, or WebP image under 5 MB.";
+                        return;
+                    }
+                    const form = new FormData();
+                    form.append("photo", file);
+                    accountStatus.textContent = "Saving profile photo…";
+                    try {
+                        const uploadResponse = await window.SagipApi.request("/api/settings/profile-photo", {
+                            method: "POST", body: form, requireSession: true
+                        });
+                        const result = await uploadResponse.json().catch(() => ({}));
+                        if (!uploadResponse.ok || !result.success) throw new Error(result.message || "Could not save the profile photo.");
+                        if (displayedPhotoUrl) URL.revokeObjectURL(displayedPhotoUrl);
+                        displayedPhotoUrl = URL.createObjectURL(file);
+                        photoImage.src = displayedPhotoUrl;
+                        accountStatus.textContent = "Profile photo saved";
+                    } catch (error) {
+                        accountStatus.textContent = error.message || "Could not save the profile photo.";
+                    }
+                });
 
                 try {
                     await window.SagipApi.withLoading(async () => {
@@ -170,8 +207,19 @@
                         accountStatus.textContent =
                             "Signed in";
 
+<<<<<<< ours
                         accountCheck.hidden = false;
                     }, "Loading profile...");
+=======
+                    accountCheck.hidden = false;
+                    try {
+                        const photoResponse = await window.SagipApi.request("/api/auth/me/photo", { requireSession: true });
+                        if (photoResponse.ok) {
+                            displayedPhotoUrl = URL.createObjectURL(await photoResponse.blob());
+                            photoImage.src = displayedPhotoUrl;
+                        }
+                    } catch (error) { console.warn("Resident photo unavailable:", error); }
+>>>>>>> theirs
 
                 } catch (error) {
 
