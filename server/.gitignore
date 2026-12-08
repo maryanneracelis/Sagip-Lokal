@@ -1,3 +1,7 @@
 .env
 node_modules
+<<<<<<< HEAD
 .env.dispatch-test
+=======
+
+>>>>>>> c03c5532ee16ce05c3376405ed8a3677af046dbe
