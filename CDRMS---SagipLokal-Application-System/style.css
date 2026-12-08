@@ -3813,31 +3813,75 @@ body:has(.dashboard-page:not(.hidden)) {
     height: 38px;
     white-space: nowrap;
 }
-/* ----- complaint card: View Full Report + Select to Dispatch side by side ----- */
+/* -----28. complaint card: View Full Report + Select to Dispatch side by side ----- */
 .complaint-actions { display: flex; gap: 8px; margin-top: 10px; }
 .complaint-actions button { flex: 1; margin-top: 0; }
 .view-report-btn { min-height: 25px; border: 1px solid #aaa; color: #555; border-radius: 4px; background: #fff; font-size: 9px; cursor: pointer; }
 .view-report-btn:hover { background: #f1f1f1; }
 
-/* ----- full report pop-up ----- */
+/* -----29. full report pop-up ----- */
 .rec-files .rec-file { margin: 8px 0; }
 .rec-file a { color: #f45c1c; font-size: 11px; font-weight: 600; word-break: break-all; }
 .rec-file small { display: block; margin-top: 3px; font-size: 9px; color: #777; }
 
-/* ----- clickable category rows ----- */
+/* -----30. clickable category rows ----- */
 .category-row { cursor: pointer; border-radius: 6px; transition: background .15s; }
 .category-row:hover { background: #fff7f3; }
 .category-row:focus-visible { outline: 2px solid #ff642c; outline-offset: 2px; }
 
-/* ----- clickable logo ----- */
+/* -----31. clickable logo ----- */
 .logo-btn { display: block; padding: 0; border: 0; background: transparent; cursor: pointer; }
 .logo-btn:focus-visible { outline: 2px solid #fff; outline-offset: 3px; border-radius: 4px; }
 
-/* ----- clickable avatars ----- */
+/* -----32. clickable avatars ----- */
 .avatar, .user-initials { cursor: pointer; }
 .avatar:focus-visible, .user-initials:focus-visible { outline: 2px solid #ff8a60; outline-offset: 2px; }
 
-/* ----- profile: Close in the card's top-right, session log matches the card ----- */
+/* -----33. profile: Close in the card's top-right, session log matches the card ----- */
 .pf-card { position: relative; }
 .pf-card .pf-card-close { position: absolute; top: 14px; right: 16px; min-width: 0; padding: 6px 14px; }
 .pf-log { width: 100%; padding: 22px 30px; border-radius: 8px; }
+
+/* ==========================================
+   34. POP-UP SCROLL LOCK
+   (the page behind a pop-up must not scroll or shift)
+========================================== */
+
+/* keeps the page width the same when the scrollbar disappears (no side-jump) */
+html {
+    scrollbar-gutter: stable;
+}
+
+/* set by script.js while any pop-up is open */
+html.modal-open,
+html.modal-open body {
+    overflow: hidden;
+}
+
+/* the dark backdrops never scroll the page behind them */
+.modal-overlay,
+.deployment-overlay,
+.escalation-overlay,
+.message-modal-overlay,
+.side-overlay,
+.tn-overlay,
+.so-overlay,
+.rec-overlay,
+.dispatch-saving-overlay,
+dialog.message-modal {
+    overscroll-behavior: contain;
+}
+
+/* anything inside a pop-up that scrolls keeps its scrolling to itself */
+.dispatch-modal,
+.escalation-modal,
+.tn-modal,
+.so-modal,
+.rec-body,
+.side-scroll,
+.chat-messages,
+.tn-trail,
+#exportModal .export-modal,
+.dispatch-confirm-dialog {
+    overscroll-behavior: contain;
+}

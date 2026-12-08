@@ -4255,6 +4255,40 @@ document.addEventListener("keydown", event => {
 
 });
 
+// ---------- lock the page while a pop-up is open ----------
+
+const POPUP_SELECTOR = [
+    ".modal-overlay.show",
+    ".deployment-overlay.show",
+    ".escalation-overlay.show",
+    ".message-modal-overlay.show",
+    ".side-overlay.show",
+    ".tn-overlay.show",
+    ".so-overlay.show",
+    ".rec-overlay.show",
+    ".dispatch-saving-overlay",
+    "dialog[open]"
+].join(",");
+
+function syncScrollLock() {
+    document.documentElement.classList.toggle(
+        "modal-open",
+        Boolean(document.querySelector(POPUP_SELECTOR))
+    );
+}
+
+// a pop-up opens or closes (class "show" / attribute "open" changes)
+new MutationObserver(syncScrollLock).observe(document.body, {
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["class", "open"]
+});
+
+// the "Saving dispatch…" overlay is added to / removed from the body
+new MutationObserver(syncScrollLock).observe(document.body, { childList: true });
+
+syncScrollLock();
+
 // load the saved console settings
 loadSettings();
 
