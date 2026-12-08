@@ -1,0 +1,113 @@
+diff --git a/CDRMS---SagipLokal-Application-System/script.js b/CDRMS---SagipLokal-Application-System/script.js
+index c6865b8..0dc0546 100644
+--- a/CDRMS---SagipLokal-Application-System/script.js
++++ b/CDRMS---SagipLokal-Application-System/script.js
+@@ -331,6 +331,12 @@ const SagipDB = {
+ 
+         const list = await api("/threads/" + encodeURIComponent(threadId) + "/messages");
+ 
++        const ids = list.filter(m => m.from !== "officer" && /^\d{1,18}$/.test(String(m.id)))
++            .map(m => String(m.id));
++        if (ids.length) void api("/threads/" + encodeURIComponent(threadId) + "/delivered", {
++            method: "POST", body: JSON.stringify({ ids })
++        }).catch(() => {});
++
+         return list.map(m => ({
+             id: m.id,
+             from: m.from,
+@@ -340,6 +346,7 @@ const SagipDB = {
+             attachmentName: m.attachmentName,
+             attachmentType: m.attachmentType,
+             readByResident: m.readByResident,
++            deliveredToResident: m.deliveredToResident,
+             time: chatTime(m.at)
+         }));
+ 
+@@ -3439,13 +3446,14 @@ function chatAttachment(message) {
+     if (!message.attachmentId || !message.attachmentType) return "";
+     const id = escapeHtml(message.attachmentId);
+     const name = escapeHtml(message.attachmentName || "Attachment");
++    const download = `<a data-attachment="${id}" download="${name}">${name}</a>`;
+     if (message.attachmentType.startsWith("image/")) {
+-        return `<img class="chat-image" data-attachment="${id}" alt="${name}">`;
++        return `<img class="chat-image" data-attachment="${id}" alt="${name}">${download}`;
+     }
+     if (message.attachmentType.startsWith("video/")) {
+-        return `<video class="chat-image" data-attachment="${id}" controls playsinline preload="metadata"></video>`;
++        return `<video class="chat-image" data-attachment="${id}" controls playsinline preload="metadata"></video>${download}`;
+     }
+-    return `<a data-attachment="${id}" download="${name}">${name}</a>`;
++    return download;
+ }
+ 
+ function messageBubble(m) {
+@@ -3458,7 +3466,7 @@ function messageBubble(m) {
+                 <span class="chat-who"><small>${escapeHtml(m.time)}</small></span>
+                 ${m.text ? `<span class="chat-text">${escapeHtml(m.text)}</span>` : ""}
+                 ${chatAttachment(m)}
+-                ${mine && m.readByResident ? "<small>Seen</small>" : ""}
++                ${mine ? "<small>" + (m.readByResident ? "Seen" : m.deliveredToResident ? "Delivered" : "Sent") + "</small>" : ""}
+             </div>
+         </div>`;
+ 
+@@ -3505,7 +3513,7 @@ async function openThread(threadId, keepScroll = false) {
+     if (keepScroll && (panelState !== "chat" || currentThreadId !== threadId)) return;
+ 
+     // nothing new in the open conversation: leave the panel as it is
+-    const signature = JSON.stringify(messages.map(item => [item.id, item.readByResident]));
++    const signature = JSON.stringify(messages.map(item => [item.id, item.readByResident, item.deliveredToResident]));
+     if (keepScroll && chatShown.thread === threadId && chatShown.signature === signature) return;
+ 
+     const previousBox = document.getElementById("chatMessages");
+diff --git a/server/server.js b/server/server.js
+index 3512172..f4eb8d7 100644
+--- a/server/server.js
++++ b/server/server.js
+@@ -1428,7 +1428,8 @@ app.get("/api/threads/:reference/messages", async (req, res) => {
+                 FROM public.report_message_reads rd
+                 JOIN public.reports r ON r.id = m.report_id AND r.resident_id = rd.user_id
+                 WHERE rd.message_id = m.id
+-              ) AS read_by_resident
++              ) AS read_by_resident,
++              EXISTS (SELECT 1 FROM public.report_message_deliveries d WHERE d.message_id = m.id) AS delivered_to_resident
+        FROM public.report_messages m
+        LEFT JOIN public.report_attachments a ON a.id = m.attachment_id AND a.report_id = m.report_id
+        WHERE m.report_id = $1
+@@ -1448,6 +1449,7 @@ app.get("/api/threads/:reference/messages", async (req, res) => {
+       attachmentName: m.attachment_name,
+       attachmentType: m.attachment_type,
+       readByResident: m.read_by_resident,
++      deliveredToResident: m.delivered_to_resident,
+       at: new Date(m.created_at).getTime()
+     }));
+ 
+@@ -1523,6 +1525,29 @@ app.post("/api/threads/:reference/messages", async (req, res) => {
+ });
+ 
+ // mark the resident's messages of a conversation as read (by the dispatcher desk)
++// Capture the dispatcher's receipt after its application receives the message list.
++app.post("/api/threads/:reference/delivered", async (req, res) => {
++  const ids = req.body?.ids;
++  if (!Array.isArray(ids) || ids.length > 500 ||
++      ids.some(id => typeof id !== "string" || !/^\d{1,18}$/.test(id))) {
++    return res.status(400).json({ ok: false, error: "Invalid message selection." });
++  }
++  try {
++    await pool.query(
++      `INSERT INTO public.report_message_deliveries (message_id)
++       SELECT m.id FROM public.report_messages m
++       JOIN public.reports r ON r.id = m.report_id
++       WHERE r.reference = $1 AND r.deleted_at IS NULL
++         AND m.sender_role = 'resident' AND m.id = ANY($2::bigint[])
++       ON CONFLICT DO NOTHING`,
++      [req.params.reference, ids]
++    );
++    return res.json({ ok: true });
++  } catch {
++    return res.status(503).json({ ok: false, error: "Unable to acknowledge messages." });
++  }
++});
++
+ app.post("/api/threads/:reference/read", async (req, res) => {
+   try {
+     const found = await pool.query(

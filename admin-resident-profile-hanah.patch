@@ -1,0 +1,72 @@
+--- a/server.js
++++ b/server.js
+@@ -402,6 +402,26 @@
+     }
+ });
+ 
++app.get("/api/admin/residents/:id/profile-picture", requireAdmin, async (req, res) => {
++    if (!/^[0-9]{1,19}$/.test(req.params.id)) return res.sendStatus(404);
++    res.set("Cache-Control", "private, no-store");
++    res.set("X-Content-Type-Options", "nosniff");
++    try {
++        const { rows: [picture] } = await pool.query(`
++            SELECT p.image_data
++            FROM public.resident_profile_pictures p
++            JOIN public.users u ON u.id = p.user_id
++            WHERE p.user_id::text = $1 AND u.role = 'resident'
++              AND lower(regexp_replace(trim(u.barangay), '^(brgy\\.?|barangay)[[:space:]]+', '', 'i')) = 'yakal'
++        `, [req.params.id]);
++        if (!picture) return res.sendStatus(404);
++        return res.type("image/webp").send(picture.image_data);
++    } catch (error) {
++        logDatabaseError("Resident picture failed:", error);
++        return res.sendStatus(503);
++    }
++});
++
+ app.get(["/api/admin/requests", "/api/admin/requests/:reference"], requireAdmin, async (req, res) => {
+     try {
+         const reference = req.params.reference;
+--- a/admin.js
++++ b/admin.js
+@@ -1450,6 +1450,17 @@
+   dialog.replaceChildren(card)
+ }
+ 
++function residentPicture(resident) {
++  const image = document.createElement('img')
++  image.className = 'resident-record-avatar'
++  image.alt = ''
++  image.hidden = true
++  image.onload = () => { image.hidden = false }
++  image.onerror = () => image.remove()
++  image.src = adminApi + '/residents/' + encodeURIComponent(resident.id) + '/profile-picture'
++  return image
++}
++
+ function showResidentRecord(resident, formatDate) {
+   ++overlayRevision
+   dialog.classList.remove('anchored-action-menu', 'centered-feedback', 'frame-feedback', 'viewport-filter-menu')
+@@ -1480,7 +1491,7 @@
+   close.type = 'button'
+   close.textContent = 'Close'
+   close.onclick = () => dialog.close()
+-  card.append(title, details, close)
++  card.append(residentPicture(resident), title, details, close)
+   dialog.replaceChildren(card)
+   if (!dialog.open) dialog.showModal()
+ }
+--- a/admin.css
++++ b/admin.css
+@@ -1526,3 +1526,11 @@
+   width: 218px;
+   margin-inline-start: 0;
+ }
++
++
++.resident-record-avatar {
++    width: 56px;
++    height: 56px;
++    border-radius: 50%;
++    object-fit: cover;
++}

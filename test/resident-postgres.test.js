@@ -49,7 +49,7 @@ test("resident archive, follow-up triggers and attachment ownership in PostgreSQ
             INSERT INTO users (first_name, last_name, birthday, mobile_number, is_mobile_verified,
                 passcode_hash, barangay, street_number)
             VALUES ('Fixture', $1, '1990-01-01', $2, TRUE, 'fixture', 'Yakal', $3) RETURNING id
-        `, [suffix, mobile, index === 0 ? "Block 05 Lot 18" : "  bLK\t05   lOt 18  "]);
+        `, ["Registered", mobile, index === 0 ? "Block 05 Lot 18" : "  bLK\t05   lOt 18  "]);
         const token = crypto.randomBytes(32).toString("base64url");
         await pool.query("INSERT INTO account_sessions VALUES ($1,$2,now(),now()+interval '10 minutes')",
             [crypto.createHash("sha256").update(token).digest("hex"), user.id]);
@@ -309,9 +309,20 @@ test("resident archive, follow-up triggers and attachment ownership in PostgreSQ
         address: `${incidentLocation} — Nearest landmark: ${nearestLandmark}`, barangay: "Yakal"
     });
     const withoutLandmark = await request("/reports", { method: "POST", body: {
-        ...incidentComplaint, nearestLandmark: "", requestId: "2026-" + crypto.randomUUID()
+        ...incidentComplaint, name: "  ", nearestLandmark: "", requestId: "2026-" + crypto.randomUUID()
     } });
     assert.equal(withoutLandmark.status, 201);
+    const { report: fallbackReport } = await withoutLandmark.json();
+    const { rows: [reportNames] } = await pool.query(`
+        SELECT fallback.name AS fallback, edited.name AS edited, u.first_name || ' ' || u.last_name AS registered
+        FROM public.reports fallback
+        JOIN public.users u ON u.id = fallback.resident_id
+        JOIN public.reports edited ON edited.resident_id = u.id
+        WHERE fallback.id = $1 AND edited.id = $2
+    `, [fallbackReport.id, incidentReport.id]);
+    assert.deepEqual(reportNames, {
+        fallback: "Fixture Registered", edited: incidentComplaint.name, registered: "Fixture Registered"
+    });
     await pool.query("UPDATE reports SET status = 'Received' WHERE id = $1", [savedReport.id]);
     await pool.query("UPDATE reports SET status = 'Received' WHERE id = $1", [savedReport.id]);
     const statusEvents = await pool.query("SELECT status FROM report_followup_events WHERE report_id = $1 ORDER BY id", [savedReport.id]);

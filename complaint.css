@@ -269,7 +269,8 @@
     border-color: var(--complaint-red);
 }
 
-.complaint-field :is(#fullname, #contact, #reporttype)[readonly] {
+.complaint-field #contact[readonly] {
+    background: #f3f3f3;
     color: #000000;
 }
 
@@ -505,7 +506,7 @@
 .complaint-upload-limit,
 #incident-location-hint {
     color: #555;
-    font-size: 12px;
+    font-size: 14px;
     font-weight: 400;
 }
 

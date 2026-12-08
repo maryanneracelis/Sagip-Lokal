@@ -1,0 +1,96 @@
+--- a/server/server.js
++++ b/server/server.js
+@@ -1364,7 +1364,7 @@
+ // =====================================================
+ // RESIDENT MESSAGES (report_messages)
+ // one conversation per complaint
+-// dispatcher messages use sender_role 'dispatch' and no sender_id
++// Keep dispatcher account IDs separate from resident sender_id values.
+ // =====================================================
+ 
+ // conversations + number of unread resident messages
+@@ -1373,8 +1373,9 @@
+     const { rows } = await pool.query(
+       `SELECT r.reference, r.name, r.resident_id, r.category, r.report_type,
+               r.category_other, r.created_at,
+-              m.unread, m.last_at
++              m.unread, m.last_at, 'data:image/webp;base64,' || replace(encode(p.image_data, 'base64'), chr(10), '') AS resident_avatar
+        FROM public.reports r
++       LEFT JOIN public.resident_profile_pictures p ON p.user_id = r.resident_id
+        LEFT JOIN LATERAL (
+          SELECT COUNT(*) FILTER (WHERE x.sender_role = 'resident' AND dr.message_id IS NULL) AS unread,
+                 MAX(x.created_at) AS last_at
+@@ -1391,6 +1392,7 @@
+     res.json(rows.map(r => ({
+       id: r.reference,
+       resident: r.name,
++      avatar: r.resident_avatar,
+       residentId: r.resident_id == null ? "" : String(r.resident_id),
+       ticket: r.reference,
+       subject: r.category_other || r.category || r.report_type,
+@@ -1503,10 +1505,10 @@
+     const senderName = who.rows[0]?.name || "Dispatcher";
+ 
+     const saved = await pool.query(
+-      `INSERT INTO public.report_messages (report_id, sender_id, sender_role, sender_name, message)
+-       VALUES ($1, NULL, 'dispatch', $2, $3)
++      `INSERT INTO public.report_messages (report_id, sender_id, sender_role, sender_name, message, dispatcher_account_id)
++       VALUES ($1, NULL, 'dispatch', $2, $3, $4)
+        RETURNING id, message, created_at`,
+-      [found.rows[0].id, senderName, text]
++      [found.rows[0].id, senderName, text, req.user.id]
+     );
+ 
+     res.status(201).json({
+@@ -1730,10 +1732,10 @@
+ 
+       const message = await client.query(
+         `INSERT INTO public.report_messages
+-           (report_id, sender_id, sender_role, sender_name, message, attachment_id)
+-         VALUES ($1, NULL, 'dispatch', $2, $3, $4)
++           (report_id, sender_id, sender_role, sender_name, message, attachment_id, dispatcher_account_id)
++         VALUES ($1, NULL, 'dispatch', $2, $3, $4, $5)
+          RETURNING id, message, created_at`,
+-        [reportId, senderName, caption, attachment.rows[0].id]
++        [reportId, senderName, caption, attachment.rows[0].id, req.user.id]
+       );
+ 
+       await client.query("COMMIT");
+--- a/CDRMS---SagipLokal-Application-System/script.js
++++ b/CDRMS---SagipLokal-Application-System/script.js
+@@ -3505,7 +3505,7 @@
+     if (keepScroll && (panelState !== "chat" || currentThreadId !== threadId)) return;
+ 
+     // nothing new in the open conversation: leave the panel as it is
+-    const signature = JSON.stringify(messages.map(item => [item.id, item.readByResident]));
++    const signature = JSON.stringify([thread.avatar, messages.map(item => [item.id, item.readByResident])]);
+     if (keepScroll && chatShown.thread === threadId && chatShown.signature === signature) return;
+ 
+     const previousBox = document.getElementById("chatMessages");
+@@ -3522,7 +3522,11 @@
+     currentThreadId = threadId;
+     chatShown = { thread: threadId, signature };
+ 
+-    sidePanelTitle.textContent = "Resident: " + thread.resident;
++    const avatar = document.createElement("img");
++    avatar.className = "thread-avatar-img chat-resident-avatar";
++    avatar.src = thread.avatar || "materials/resident icon 1.png";
++    avatar.alt = "";
++    sidePanelTitle.replaceChildren(avatar, document.createTextNode("Resident: " + thread.resident));
+     sidePanelBack.classList.remove("hidden");
+ 
+     sidePanelBody.innerHTML = `
+--- a/CDRMS---SagipLokal-Application-System/style.css
++++ b/CDRMS---SagipLokal-Application-System/style.css
+@@ -3291,6 +3291,11 @@
+ 
+ /* RESIDENT AVATARS (INBOX) */
+ 
++.chat-resident-avatar {
++    vertical-align: middle;
++    margin-inline-end: 8px;
++}
++
+ .thread-avatar-img {
+     width: 38px;
+     height: 38px;

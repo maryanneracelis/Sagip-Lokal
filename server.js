@@ -2207,7 +2207,10 @@ app.post(
 
         const descriptionError = validation.descriptionError(description);
         if (descriptionError) return invalidInput(res, descriptionError);
-        if (!validation.isName(name)) return invalidInput(res, "INVALID_NAME");
+        const complainantName = name === undefined || (typeof name === "string" && !name.trim())
+            ? [req.auth.firstName, req.auth.lastName].join(" ").trim()
+            : name;
+        if (!validation.isName(complainantName)) return invalidInput(res, "INVALID_NAME");
         const usesIncidentLocation = incidentLocation !== undefined || nearestLandmark !== undefined;
         if (usesIncidentLocation) {
             const locationError = validation.incidentLocationError(incidentLocation, LOCATION_SETTINGS);
@@ -2441,7 +2444,7 @@ app.post(
 
                     req.auth.userId,
 
-                    name.trim(),
+                    complainantName.trim(),
 
                     followup === "SMS" ? verifiedContact : null,
 

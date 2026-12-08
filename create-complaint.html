@@ -82,9 +82,6 @@
                             type="text"
                             id="fullname"
                             name="fullname"
-                            aria-label="Signed-in resident name"
-                            readonly
-                            required
                         >
 
                     </div>
@@ -127,7 +124,7 @@
                             id="contact"
                             name="contact"
                             readonly
-                            inputmode="numeric"
+                            inputmode="none"
                             autocomplete="tel-national"
                             pattern="09[0-9]{9}"
                             required
@@ -148,11 +145,6 @@
 
                     </h2>
 
-
-                    <div class="complaint-field">
-                        <label for="reporttype">Report Type</label>
-                        <input type="text" id="reporttype" name="reportType" value="Complaint" readonly>
-                    </div>
 
                     <!-- Report Category -->
 
@@ -424,9 +416,6 @@
             followup:
                 document.getElementById("followup"),
 
-            reporttype:
-                document.getElementById("reporttype"),
-
             category:
                 document.getElementById("category"),
 
@@ -473,8 +462,6 @@
             const input = complaintFields.contact;
             document.getElementById("contact-label").textContent = email ? "Email Address" : "Contact Number";
             input.type = email ? "email" : "tel";
-            input.readOnly = !email;
-            input.inputMode = email ? "email" : "numeric";
             input.autocomplete = email ? "email" : "tel-national";
             input.placeholder = email ? "Enter your email address" : "Enter your mobile number";
             if (email) input.removeAttribute("pattern");
@@ -484,6 +471,7 @@
         }
 
         let residentLoaded = false;
+        let registeredName = "";
 
         let mediaBusy = false;
 
@@ -562,9 +550,10 @@
                     if (session.status === "rejected") throw session.reason;
 
                     verifiedResident = session.value;
-                    complaintFields.fullname.value = [verifiedResident.firstName, verifiedResident.lastName].join(" ").trim();
+                    registeredName = [verifiedResident.firstName, verifiedResident.lastName].join(" ").trim();
+                    if (getCurrentComplaint().name === undefined) complaintFields.fullname.value = registeredName;
                     updateContact();
-                    residentLoaded = Boolean(complaintFields.fullname.value);
+                    residentLoaded = Boolean(registeredName);
                     if (!residentLoaded) throw new Error("Unable to load your resident information.");
                 }, "Loading complaint form...");
             } catch (error) {
@@ -665,6 +654,7 @@
 
             complaint.name =
                 complaintFields.fullname.value.trim();
+            complaint.registeredName = registeredName;
 
             complaint.contact = complaintFields.followup.value === "Email"
                 ? complaintFields.contact.value.trim()
@@ -673,8 +663,7 @@
             complaint.followup =
                 complaintFields.followup.value;
 
-            complaint.reportType =
-                complaintFields.reporttype.value;
+            complaint.reportType = "Complaint";
 
             complaint.category =
                 complaintFields.category.value;
@@ -1228,6 +1217,7 @@
                 savedComplaint.followup === "Email" ? "Email" : "SMS";
 
             incident.value = savedComplaint.incidentLocation || "";
+            complaintFields.fullname.value = savedComplaint.name ?? "";
             complaintFields.landmark.value = savedComplaint.nearestLandmark || "";
 
             if (savedComplaint.category !== undefined) complaintFields.category.value = savedComplaint.category;
@@ -1689,7 +1679,7 @@
         }
 
         const fieldChecks = new Map([
-            [complaintFields.fullname, value => rules.isName(value) ? null : "INVALID_NAME"],
+            [complaintFields.fullname, value => !value.trim() || rules.isName(value) ? null : "INVALID_NAME"],
             [complaintFields.followup, value => ["SMS", "Email"].includes(value) ? null : "INVALID_FOLLOWUP"],
             [complaintFields.contact, contactError],
             [complaintFields.category, value => Array.from(complaintFields.category.options)

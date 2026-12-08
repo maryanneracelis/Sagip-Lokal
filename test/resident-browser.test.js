@@ -152,13 +152,13 @@ test("resident registration and conversation on mobile and desktop browser", {
                 select("Email");
                 const email = measure();
                 const emailAddress = field.value;
-                const emailEditable = !field.readOnly;
+                const emailReadOnly = field.readOnly;
                 select("SMS");
-                return { sms, email, emailAddress, emailEditable, restored: field.value, smsReadOnly: field.readOnly };
+                return { sms, email, emailAddress, emailReadOnly, restored: field.value, smsReadOnly: field.readOnly };
             });
             assert.deepEqual(dimensions.email, dimensions.sms);
             assert.equal(dimensions.emailAddress, "fixture@example.invalid");
-            assert.equal(dimensions.emailEditable, true);
+            assert.equal(dimensions.emailReadOnly, true);
             assert.equal(dimensions.restored, "09123456789");
             assert.equal(dimensions.smsReadOnly, true);
         }

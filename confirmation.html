@@ -129,11 +129,6 @@
 
 
                     <div class="confirm-field">
-                        <h3>Report Type</h3>
-                        <p>Complaint</p>
-                    </div>
-
-                    <div class="confirm-field">
 
                         <h3>Report Category</h3>
 
@@ -507,11 +502,12 @@
             // DISPLAY COMPLAINANT DETAILS
             // =========================================
 
-            document.getElementById("review-name").toggleAttribute("data-no-translate", Boolean(complaint.name));
+            const complainantName = complaint.name || complaint.registeredName;
+            document.getElementById("review-name").toggleAttribute("data-no-translate", Boolean(complainantName));
             document.getElementById(
                 "review-name"
             ).textContent =
-                complaint.name || "Not provided";
+                complainantName || "Not provided";
 
 
             document.getElementById("review-contact-label").textContent = complaint.followup === "Email" ? "Email Address" : "Contact Number";

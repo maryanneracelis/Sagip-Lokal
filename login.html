@@ -4,6 +4,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="theme-color" content="#a51e2b">
+    <!-- Set the content only after verifying the Barangay Yakal Dispatch number. -->
+    <meta name="sagip-barangay-dispatch-number" content="09929323977">
     <meta name="viewport"
           content="width=device-width, initial-scale=1.0, interactive-widget=resizes-visual">
 
@@ -20,6 +22,7 @@
     <link rel="stylesheet" href="login.css">
     <link rel="stylesheet" href="language-options.css">
     <link rel="stylesheet" href="interaction.css">
+    <link rel="stylesheet" href="emergency-sos.css">
     <link rel="stylesheet" href="tablet.css">
     <link rel="stylesheet" href="desktop.css">
 
@@ -1672,9 +1675,78 @@
     </dialog>
 
 
-    <!-- =====================================
-         GLOBAL CUSTOM ALERT MODAL
-    ====================================== -->
+    <template id="sos-trigger-template">
+        <button class="sos-trigger" type="button" aria-label="Emergency SOS"
+                aria-haspopup="dialog" aria-controls="emergency-assistance">
+            <svg aria-hidden="true"><use href="#sos-phone-icon"></use></svg>
+            <span>SOS</span>
+        </button>
+    </template>
+
+    <svg aria-hidden="true" width="0" height="0" class="sos-symbols">
+        <symbol id="sos-phone-icon" viewBox="0 0 24 24">
+            <path d="M9 4 7 2H4C2 2 2 4 2 5c0 8 8 16 16 16 1 0 3 0 3-2v-3l-2-2-4 2a16 16 0 0 1-7-7z"/>
+            <path d="M14 3a7 7 0 0 1 7 7m-7-3a3 3 0 0 1 3 3"/>
+        </symbol>
+        <symbol id="sos-siren-icon" viewBox="0 0 24 24">
+            <path d="M5 20h14v-3H5zm2-3v-5a5 5 0 0 1 10 0v5m-5-6v3M12 2v2M3 6l2 2m16-2-2 2M2 13h2m16 0h2"/>
+        </symbol>
+        <symbol id="sos-shield-icon" viewBox="0 0 24 24">
+            <path d="m12 2 8 3v6c0 5-3 8-8 11-5-3-8-6-8-11V5zm-3 10 2 2 4-4"/>
+        </symbol>
+    </svg>
+
+    <dialog id="emergency-assistance" class="sos-sheet" aria-labelledby="sos-heading"
+            aria-describedby="sos-introduction" data-android-back>
+        <div class="sos-handle" aria-hidden="true"></div>
+        <form method="dialog" class="sos-close-form">
+            <button class="sos-close" type="submit" aria-label="Close emergency assistance" autofocus>
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+            </button>
+        </form>
+        <h2 id="sos-heading">Emergency Assistance</h2>
+        <p id="sos-introduction">Choose the emergency service appropriate for your situation.</p>
+
+        <section class="sos-card sos-critical" aria-labelledby="sos-critical-title">
+            <div class="sos-card-header">
+                <span class="sos-card-icon"><svg aria-hidden="true"><use href="#sos-siren-icon"></use></svg></span>
+                <div>
+                    <h3 id="sos-critical-title">Critical Emergency</h3>
+                    <p>National Emergency Hotline</p>
+                </div>
+            </div>
+            <p>Life-threatening situations, major fires, serious accidents, and medical emergencies.</p>
+            <a class="sos-call" href="tel:911">
+                <svg aria-hidden="true"><use href="#sos-phone-icon"></use></svg> Call 911
+            </a>
+        </section>
+
+        <section class="sos-card sos-barangay" aria-labelledby="sos-barangay-title">
+            <div class="sos-card-header">
+                <span class="sos-card-icon"><svg aria-hidden="true"><use href="#sos-shield-icon"></use></svg></span>
+                <div>
+                    <h3 id="sos-barangay-title">Barangay Assistance</h3>
+                    <p>Barangay Yakal Dispatch</p>
+                </div>
+            </div>
+            <p>Urgent community concerns and situations that can be handled by barangay responders.</p>
+            <a id="sos-dispatch-call" class="sos-call" hidden>
+                <svg aria-hidden="true"><use href="#sos-phone-icon"></use></svg> Call Barangay Dispatch
+            </a>
+            <p id="sos-dispatch-unavailable" class="sos-unavailable">Barangay number unavailable</p>
+        </section>
+
+        <p id="sos-dialer-status" role="status" hidden></p>
+        <p class="sos-account-note">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8v.1"/></svg>
+            No account required
+        </p>
+        <form method="dialog">
+            <button class="sos-cancel" type="submit">Cancel</button>
+        </form>
+    </dialog>
+
+    <!-- GLOBAL CUSTOM ALERT MODAL -->
 
     <dialog id="app-alert-modal"
             class="app-alert-modal"
@@ -1740,6 +1812,7 @@
     <script src="settings-language.js"></script>
     <script src="registration-birthday.js"></script>
     <script src="registration-terms.js"></script>
+    <script src="emergency-sos.js" defer></script>
     <script type="module" src="auth.js"></script>
 
 
