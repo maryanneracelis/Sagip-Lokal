@@ -1600,6 +1600,14 @@
                         Log in
                     </button>
 
+                    <button type="button" id="login-fingerprint" hidden>
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor"
+                             stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                            <path d="M4 8a9 9 0 0 1 16 0M3 12a9 9 0 0 1 18 0M5 18a13 13 0 0 0 1-5 6 6 0 0 1 12 0v4M9 21a17 17 0 0 0 3-9m4 0c0 4-.7 7-2 9"/>
+                        </svg>
+                        Sign in with fingerprint
+                    </button>
+
                     <button type="button" id="forgot-passcode">
                         Forgot passcode?
                     </button>
@@ -1746,6 +1754,15 @@
         </form>
     </dialog>
 
+    <dialog id="fingerprint-setup" class="app-alert-modal" aria-labelledby="fingerprint-setup-title" data-android-back>
+        <h2 id="fingerprint-setup-title">Enable fingerprint sign-in?</h2>
+        <p>You can enable it after a future passcode sign-in if you skip this step.</p>
+        <form method="dialog">
+            <button type="submit" value="skip" autofocus>Not now</button>
+            <button type="submit" value="enable">Enable</button>
+        </form>
+    </dialog>
+
     <!-- GLOBAL CUSTOM ALERT MODAL -->
 
     <dialog id="app-alert-modal"
@@ -1813,6 +1830,7 @@
     <script src="registration-birthday.js"></script>
     <script src="registration-terms.js"></script>
     <script src="emergency-sos.js" defer></script>
+    <script src="resident-fingerprint-ui.js" defer></script>
     <script type="module" src="auth.js"></script>
 
 

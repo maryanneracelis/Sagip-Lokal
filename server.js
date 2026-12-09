@@ -21,6 +21,7 @@ const { version: registrationTermsVersion } = require("./registration-terms");
 const { startReportFollowupWorker } = require("./report-followup");
 const { registerPushDeviceRoutes, startResidentPush } = require("./resident-push");
 const { registerResidentPictureRoutes } = require("./resident-profile-picture");
+const { registerResidentFingerprint, fingerprintEnabled, fingerprintSetupProof } = require("./resident-fingerprint");
 const { sendEmail } = require("./email-delivery");
 const registrationAgeMessage = "You must be at least 18 years old to create a SAGIP LOKAL account.";
 
@@ -2016,6 +2017,8 @@ app.post(
                 token,
 
                 enrollmentToken,
+                ...(fingerprintEnabled() && user.role === "resident" && !enrollmentToken
+                    ? { fingerprintSetup: fingerprintSetupProof(token) } : {}),
                 language: user.language,
 
                 expiresAt: expiresAt.toISOString()
@@ -2049,6 +2052,8 @@ app.post(
 
 registerPushDeviceRoutes(app, pool, requireAuth, requireResident);
 registerResidentPictureRoutes(app, pool, requireAuth, requireResident);
+registerResidentFingerprint(app, { pool, requireAuth, requireResident, rateLimit, hashSessionToken,
+    createSessionToken, sessionTtl: SESSION_TTL_MS });
 
 
 app.get("/api/auth/me", requireAuth, (req, res) => {
@@ -2678,8 +2683,8 @@ app.get("/api/reports", requireAuth, async (req, res) => {
                 r.address,
                 r.block_number AS "blockNumber",
                 r.lot_number AS "lotNumber",
-                r.incident_location AS "incidentLocation",
-                r.nearest_landmark AS "nearestLandmark",
+                to_jsonb(r)->>'incident_location' AS "incidentLocation",
+                to_jsonb(r)->>'nearest_landmark' AS "nearestLandmark",
                 r.barangay,
                 r.status,
                 r.created_at AS timestamp,
@@ -2876,8 +2881,8 @@ app.get("/api/reports/:id", requireAuth, async (req, res) => {
                 r.address,
                 r.block_number AS "blockNumber",
                 r.lot_number AS "lotNumber",
-                r.incident_location AS "incidentLocation",
-                r.nearest_landmark AS "nearestLandmark",
+                to_jsonb(r)->>'incident_location' AS "incidentLocation",
+                to_jsonb(r)->>'nearest_landmark' AS "nearestLandmark",
                 r.barangay,
                 r.status,
                 r.created_at AS timestamp,
@@ -2889,7 +2894,11 @@ app.get("/api/reports/:id", requireAuth, async (req, res) => {
                             'id', a.id,
                             'name', a.original_name,
                             'type', a.mime_type,
-                            'size', a.file_size
+                            'size', a.file_size,
+                            'submittedEvidence', NOT EXISTS (
+                                SELECT 1 FROM public.report_messages attachment_message
+                                WHERE attachment_message.attachment_id = a.id
+                            )
                         )
                      ORDER BY a.id) FILTER (WHERE a.id IS NOT NULL),
                     '[]'

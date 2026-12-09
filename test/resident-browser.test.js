@@ -123,16 +123,8 @@ test("resident registration and conversation on mobile and desktop browser", {
 
         await page.evaluate(() => sessionStorage.setItem("sagip_session_token", "browser-fixture"));
         await page.goto(origin + "/create-complaint.html");
-        await page.waitForFunction(() => document.querySelector("#contact").value === "09123456789");
-        const contact = page.locator("#contact");
-        assert.equal(await contact.evaluate(input => input.readOnly), true);
-        assert.equal(await contact.evaluate(input => getComputedStyle(input).color), "rgb(0, 0, 0)");
-        await contact.press("End");
-        await contact.press("Backspace");
-        await contact.press("1");
-        await contact.press("Control+a");
-        await page.keyboard.insertText("09987654321");
-        assert.equal(await contact.inputValue(), "09123456789");
+        await page.waitForFunction(() => document.querySelector("#sms-contact").textContent === "09123456789");
+        assert.equal(await page.locator("#contact").isHidden(), true);
         for (const size of [viewport, { width: 834, height: 1194 }]) {
             await page.setViewportSize(size);
             const dimensions = await page.evaluate(() => {
@@ -142,25 +134,26 @@ test("resident registration and conversation on mobile and desktop browser", {
                     followup.value = value;
                     followup.dispatchEvent(new Event("change", { bubbles: true }));
                 };
-                const measure = () => {
-                    const rect = field.getBoundingClientRect();
-                    const styles = getComputedStyle(field);
+                const measure = element => {
+                    const rect = element.getBoundingClientRect();
+                    const styles = getComputedStyle(element);
                     return [rect.width, rect.height, styles.fontSize, styles.borderRadius];
                 };
                 select("SMS");
-                const sms = measure();
+                const smsField = document.getElementById("sms-contact");
+                const sms = measure(smsField);
                 select("Email");
-                const email = measure();
+                const email = measure(field);
                 const emailAddress = field.value;
                 const emailReadOnly = field.readOnly;
                 select("SMS");
-                return { sms, email, emailAddress, emailReadOnly, restored: field.value, smsReadOnly: field.readOnly };
+                return { sms, email, emailAddress, emailReadOnly, restored: smsField.textContent, smsNonInteractive: !smsField.matches("input, a, [tabindex]") };
             });
             assert.deepEqual(dimensions.email, dimensions.sms);
             assert.equal(dimensions.emailAddress, "fixture@example.invalid");
             assert.equal(dimensions.emailReadOnly, true);
             assert.equal(dimensions.restored, "09123456789");
-            assert.equal(dimensions.smsReadOnly, true);
+            assert.equal(dimensions.smsNonInteractive, true);
         }
         await page.setViewportSize(viewport);
         await page.locator("#incident-location").fill("Court entrance, Phase III, Barangay Yakal, Silang Cavite");
@@ -760,7 +753,7 @@ test("Create a Complaint validates, retries submission and shows the saved refer
         const page = await context.newPage();
         page.setDefaultTimeout(8000);
         await page.goto(origin + "/create-complaint.html");
-        await page.waitForFunction(() => document.getElementById("contact").value === "09123456789");
+        await page.waitForFunction(() => document.getElementById("sms-contact").textContent === "09123456789");
 
         const nextComplaint = page.locator("#next-complaint");
         const modal = page.locator("#app-alert-modal");

@@ -2565,6 +2565,25 @@ body, button, input, select, textarea {
     margin-bottom: 0;
 }
 
+.report-summary-bubble dl {
+    margin: 0 0 8px;
+}
+
+.report-summary-bubble dt {
+    font-weight: 700;
+}
+
+.report-summary-bubble dd {
+    margin: 0 0 8px;
+    white-space: pre-wrap;
+}
+
+.report-summary-evidence {
+    display: grid;
+    gap: 8px;
+    margin-top: 4px;
+}
+
 /*Footer box conversation*/
 .conversation-composer {
     box-sizing: border-box;
@@ -4557,3 +4576,36 @@ body.media-screen-open #report-media-screen {
     }
 }
 
+
+
+/* REMOVE MOBILE SIDE GAPS */
+
+@media screen and (max-width: 599px) {
+
+    html,
+    body {
+        width: 100%;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    .home-screen {
+        width: 100%;
+        max-width: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    .home-page {
+        width: 100% !important;
+        max-width: none !important;
+        margin: 0 !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+    }
+
+    body.media-screen-open #report-media-screen {
+        width: 100% !important;
+        max-width: none !important;
+    }
+}

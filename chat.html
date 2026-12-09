@@ -295,6 +295,78 @@
             return attachmentPlaceholder ? "" : text;
         }
 
+        function renderChatAttachment(item) {
+            let attachmentMarkup = "";
+
+            if (item.attachmentId) {
+
+                const attachmentId = escapeHtml(item.attachmentId);
+                const filename = escapeHtml(item.attachmentName || "Attachment");
+                const fileType = item.attachmentType || "";
+
+                if (fileType.startsWith("image/")) {
+
+
+                    attachmentMarkup = `
+                        <button type="button"
+                            class="chat-image-button chat-attachment-button"
+                            data-attachment-id="${attachmentId}"
+                            data-file-name="${filename}"
+                            data-file-type="${escapeHtml(fileType)}"
+                            aria-label="Open attached photo">
+
+                            <span class="chat-image-placeholder skeleton-block skeleton-message" aria-hidden="true"></span>
+
+                        </button>
+                    `;
+
+                } else if (fileType.startsWith("video/")) {
+
+
+                    attachmentMarkup = `
+                        <button type="button"
+                            class="chat-video-button chat-attachment-button"
+                            data-attachment-id="${attachmentId}"
+                            data-file-name="${filename}"
+                            data-file-type="${escapeHtml(fileType)}"
+                            aria-label="Play attached video">
+
+                            <span class="chat-video-placeholder skeleton-block skeleton-message" aria-hidden="true"></span>
+
+                        </button>
+                    `;
+
+                } else {
+                    attachmentMarkup = `
+                        <button type="button"
+                            class="chat-file-button chat-attachment-button"
+                            data-attachment-id="${attachmentId}"
+                            data-file-name="${filename}"
+                            data-file-type="${escapeHtml(fileType)}">
+
+                            <span class="chat-file-icon">
+                                <svg viewBox="0 0 24 24" width="27" height="27"
+                                    fill="none" stroke="currentColor"
+                                    stroke-width="1.8" stroke-linecap="round"
+                                    stroke-linejoin="round">
+                                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                                    <path d="M14 2v6h6"/>
+                                    <path d="M8 13h8M8 17h8"/>
+                                </svg>
+                            </span>
+
+                            <span class="chat-file-details">
+                                <span class="chat-file-name" ${item.attachmentName ? "data-no-translate" : ""}>${filename}</span>
+                            </span>
+
+
+                        </button>
+                    `;
+                }
+            }
+            return attachmentMarkup;
+        }
+
         function renderConversation(messages, stickToBottom = true) {
 
             conversationPreviewUrls.forEach(url =>
@@ -315,74 +387,7 @@
                     "$1<strong class=\"chat-status-prefix\">$2</strong>"
                 );
 
-                let attachmentMarkup = "";
-
-                if (item.attachmentId) {
-
-                    const attachmentId = escapeHtml(item.attachmentId);
-                    const filename = escapeHtml(item.attachmentName || "Attachment");
-                    const fileType = item.attachmentType || "";
-
-                    if (fileType.startsWith("image/")) {
-
-
-                        attachmentMarkup = `
-                            <button type="button"
-                                class="chat-image-button chat-attachment-button"
-                                data-attachment-id="${attachmentId}"
-                                data-file-name="${filename}"
-                                data-file-type="${escapeHtml(fileType)}"
-                                aria-label="Open attached photo">
-
-                                <span class="chat-image-placeholder skeleton-block skeleton-message" aria-hidden="true"></span>
-
-                            </button>
-                        `;
-
-                    } else if (fileType.startsWith("video/")) {
-
-
-                        attachmentMarkup = `
-                            <button type="button"
-                                class="chat-video-button chat-attachment-button"
-                                data-attachment-id="${attachmentId}"
-                                data-file-name="${filename}"
-                                data-file-type="${escapeHtml(fileType)}"
-                                aria-label="Play attached video">
-
-                                <span class="chat-video-placeholder skeleton-block skeleton-message" aria-hidden="true"></span>
-
-                            </button>
-                        `;
-
-                    } else {
-                        attachmentMarkup = `
-                            <button type="button"
-                                class="chat-file-button chat-attachment-button"
-                                data-attachment-id="${attachmentId}"
-                                data-file-name="${filename}"
-                                data-file-type="${escapeHtml(fileType)}">
-
-                                <span class="chat-file-icon">
-                                    <svg viewBox="0 0 24 24" width="27" height="27"
-                                        fill="none" stroke="currentColor"
-                                        stroke-width="1.8" stroke-linecap="round"
-                                        stroke-linejoin="round">
-                                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                                        <path d="M14 2v6h6"/>
-                                        <path d="M8 13h8M8 17h8"/>
-                                    </svg>
-                                </span>
-
-                                <span class="chat-file-details">
-                                    <span class="chat-file-name" ${item.attachmentName ? "data-no-translate" : ""}>${filename}</span>
-                                </span>
-
-
-                            </button>
-                        `;
-                    }
-                }
+                const attachmentMarkup = renderChatAttachment(item);
 const attachmentOnly =
     item.attachmentId && !text.trim();
 
@@ -447,20 +452,40 @@ return `
 `;
             }).join("");
 
+            const report = activeReport;
+            const location = report.incidentLocation || [report.address, report.barangay].filter(Boolean).join(", ");
+            const fields = [
+                ["Reference Number", report.reference],
+                ["Complainant Name", report.name],
+                ["Report Category", report.category],
+                ["Specify Your Complaint", report.category === "Others" ? report.categoryOther : null],
+                ["Incident Location", location],
+                ["Nearest Landmark", report.nearestLandmark],
+                ["Report Description", report.description]
+            ].filter(([, value]) => typeof value === "string" && value.trim());
+            const evidence = activeAttachments.filter(file => file.submittedEvidence && file.id);
             const details = `
                 <div class="chat-message-row own special-message-row">
                     <article class="chat-bubble own report-summary-bubble">
-                        <p><strong>Incident location</strong><br>${escapeHtml(activeReport.address)}, Barangay Yakal</p>
-                        <p>${escapeHtml(activeReport.description)}</p>
+                        <dl>
+                            ${fields.map(([label, value]) => `
+                                <dt>${label}</dt><dd data-no-translate>${escapeHtml(value)}</dd>
+                            `).join("")}
+                        </dl>
+                        ${evidence.length ? `
+                            <strong>Supporting Evidence</strong>
+                            <div class="report-summary-evidence">
+                                ${evidence.map(file => renderChatAttachment({
+                                    attachmentId: file.id, attachmentName: file.name, attachmentType: file.type
+                                })).join("")}
+                            </div>
+                        ` : ""}
                     </article>
-
-                    <small class="chat-message-timestamp">
-                        ${escapeHtml(formatTime(activeReport.timestamp))}
-                    </small>
+                    <small class="chat-message-timestamp">${escapeHtml(formatTime(report.timestamp))}</small>
                 </div>
             `;
 
-thread.innerHTML = `${details}${messageMarkup}`;
+            thread.innerHTML = `${details}${messageMarkup}`;
 
 
             // LOAD PHOTO ATTACHMENTS
@@ -876,7 +901,8 @@ thread.innerHTML = `${details}${messageMarkup}`;
 
                 const messagesChanged = !previousReport ||
                     JSON.stringify(messages) !== JSON.stringify(previousMessages);
-                if (!messagesChanged && JSON.stringify(report) === JSON.stringify(previousReport)) {
+                const reportChanged = JSON.stringify(report) !== JSON.stringify(previousReport);
+                if (!messagesChanged && !reportChanged) {
                     void acknowledgeVisibleMessages();
                     return;
                 }
@@ -888,7 +914,7 @@ thread.innerHTML = `${details}${messageMarkup}`;
                 mediaNeedsRender ||= JSON.stringify(activeAttachments) !== JSON.stringify(report.media || []);
                 setConversationReport(report);
                 conversationMessages = messages;
-                if (messagesChanged) {
+                if (messagesChanged || reportChanged) {
                     thread.removeAttribute("aria-busy");
                     const oldIds = new Set(previousMessages.map(message => String(message.id)));
                     renderConversation(messages, atBottom);

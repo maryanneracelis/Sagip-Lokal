@@ -4,6 +4,7 @@
 <head>
 
     <meta charset="UTF-8">
+    <meta name="format-detection" content="telephone=no">
 
     <meta name="viewport"
           content="width=device-width, initial-scale=1.0">
@@ -115,20 +116,21 @@
 
                     <div class="complaint-field">
 
-                        <label id="contact-label" for="contact">
+                        <label id="contact-label">
                             Contact Number
                         </label>
 
                         <input
-                            type="tel"
+                            type="email"
                             id="contact"
                             name="contact"
                             readonly
                             inputmode="none"
-                            autocomplete="tel-national"
-                            pattern="09[0-9]{9}"
-                            required
+                            autocomplete="email"
+                            hidden
                         >
+                        <div id="sms-contact" class="complaint-contact-display" role="group"
+                             aria-labelledby="contact-label" data-no-translate></div>
 
                     </div>
 
@@ -457,17 +459,22 @@
             field?.focus();
         }
 
+        const smsContact = document.getElementById("sms-contact");
+        const contactLabel = document.getElementById("contact-label");
+
         function updateContact() {
             const email = complaintFields.followup.value === "Email";
             const input = complaintFields.contact;
-            document.getElementById("contact-label").textContent = email ? "Email Address" : "Contact Number";
-            input.type = email ? "email" : "tel";
-            input.autocomplete = email ? "email" : "tel-national";
-            input.placeholder = email ? "Enter your email address" : "Enter your mobile number";
-            if (email) input.removeAttribute("pattern");
-            else input.pattern = "09[0-9]{9}";
-            input.value = (email ? verifiedResident?.recoveryEmail : verifiedResident?.mobileNumber) || "";
-            if (input.value.trim()) input.classList.remove("complaint-required-empty");
+            contactLabel.textContent = email ? "Email Address" : "Contact Number";
+            if (email) contactLabel.htmlFor = input.id;
+            else contactLabel.removeAttribute("for");
+            input.hidden = !email;
+            input.required = email;
+            input.placeholder = "Enter your email address";
+            input.value = email ? verifiedResident?.recoveryEmail || "" : "";
+            if (!email || input.value.trim()) input.classList.remove("complaint-required-empty");
+            smsContact.hidden = email;
+            smsContact.textContent = email ? "" : verifiedResident?.mobileNumber || "";
         }
 
         let residentLoaded = false;
@@ -1669,7 +1676,7 @@
 
         function contactError() {
             const email = complaintFields.followup.value === "Email";
-            const value = complaintFields.contact.value;
+            const value = email ? complaintFields.contact.value : verifiedResident?.mobileNumber;
             const expected = email ? verifiedResident?.recoveryEmail : verifiedResident?.mobileNumber;
             if (email && !expected) return "UNVERIFIED_EMAIL";
             if (!(email ? rules.isEmail(value) : rules.isMobile(value))) {

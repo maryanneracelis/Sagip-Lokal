@@ -2456,9 +2456,9 @@ body {
         padding: 0;
     }
 
-    .app {
+    body > main.app {
         width: 100%;
-        max-width: 430px;
+        max-width: none;
         min-height: 100dvh;
         border-radius: 0;
     }
@@ -2468,6 +2468,11 @@ body {
     .login-screen,
     .login-card {
         min-height: 100dvh;
+    }
+
+    body #login-page,
+    .login-card {
+        max-width: none;
     }
 
     .login-card {
@@ -3456,6 +3461,35 @@ html.keyboard-lock .screen::-webkit-scrollbar {
 #login-page .main-login-form #login-submit:disabled {
     opacity: 0.6;
     cursor: wait;
+}
+
+#login-page .main-login-form #login-fingerprint:not([hidden]) {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+    width: var(--login-field-width);
+    min-height: 44px;
+    padding: 10px 15px;
+    border: 1px solid var(--red);
+    border-radius: 30px;
+    background: #fff;
+    color: var(--red);
+    font: 600 15px "Albert Sans", sans-serif;
+}
+
+#fingerprint-setup h2 { margin: 0 0 10px; font-size: 20px; }
+#fingerprint-setup p { margin: 0 0 20px; font-size: 14px; }
+#fingerprint-setup form { display: flex; gap: 10px; }
+#fingerprint-setup form button {
+    flex: 1;
+    min-height: 44px;
+    border-radius: 30px;
+    background: #ededed;
+}
+#fingerprint-setup button[value="enable"] {
+    background: linear-gradient(100deg, #f4511e, #c91f2b);
+    color: #fff;
 }
 
 /* =========================================

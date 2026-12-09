@@ -193,3 +193,28 @@ test("Emergency SOS respects reduced motion and uses browser dialer links for co
     await page.mouse.click(10, 10);
     await sheet.waitFor({ state: "hidden" });
 });
+
+test("mobile authentication screens fill both viewport edges", options, async t => {
+    const page = await fixture(t, { viewport: { width: 480, height: 850 } });
+    for (const width of [360, 480, 599]) {
+        await page.setViewportSize({ width, height: 850 });
+        const widths = await page.locator(".app > .screen").evaluateAll(screens => {
+            const hidden = screens.map(screen => screen.classList.contains("hidden"));
+            const measured = screens.map(active => {
+                screens.forEach(screen => screen.classList.toggle("hidden", screen !== active));
+                const rect = active.getBoundingClientRect();
+                const card = active.querySelector(".login-card");
+                return { id: active.id, left: rect.left, right: rect.right,
+                    cardWidth: card?.getBoundingClientRect().width ?? innerWidth,
+                    scrollWidth: document.documentElement.scrollWidth };
+            });
+            screens.forEach((screen, index) => screen.classList.toggle("hidden", hidden[index]));
+            return measured;
+        });
+        assert.ok(widths.length > 10);
+        for (const result of widths) {
+            assert.deepEqual([result.left, result.right, result.cardWidth, result.scrollWidth], [0, width, width, width],
+                JSON.stringify(result));
+        }
+    }
+});

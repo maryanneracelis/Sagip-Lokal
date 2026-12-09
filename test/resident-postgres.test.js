@@ -135,6 +135,79 @@ test("resident archive, follow-up triggers and attachment ownership in PostgreSQ
     };
 
     const base = "/reports/" + report.id;
+    // Simulate the schema used before the optional location migration.
+    await pool.query(`
+        ALTER TABLE public.reports RENAME COLUMN incident_location TO fixture_incident_location;
+        ALTER TABLE public.reports RENAME COLUMN nearest_landmark TO fixture_nearest_landmark;
+    `);
+    try {
+        for (const endpoint of ["/reports", "/reports?view=conversation"]) {
+            const [owned] = await matchingReport(endpoint);
+            assert.equal(owned.reference, "CN-" + suffix);
+            assert.equal(owned.incidentLocation, null);
+            assert.equal(owned.nearestLandmark, null);
+            const empty = await request(endpoint, { token: users[1].token });
+            assert.equal(empty.status, 200);
+            assert.deepEqual((await empty.json()).reports, []);
+        }
+        const detail = await request(base);
+        assert.equal(detail.status, 200);
+        assert.equal((await detail.json()).report.reference, "CN-" + suffix);
+        if (process.env.SAGIP_PLAYWRIGHT_MODULE && process.env.SAGIP_BROWSER_BINARY) {
+            const { chromium } = require(process.env.SAGIP_PLAYWRIGHT_MODULE);
+            const browser = await chromium.launch({ executablePath: process.env.SAGIP_BROWSER_BINARY, args: ["--no-sandbox"] });
+            try {
+                const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+                await page.addInitScript(token => {
+                    window.SAGIP_API_BASE_URL = location.origin;
+                    if (!sessionStorage.getItem("sagip_session_token")) {
+                        sessionStorage.setItem("sagip_session_token", token);
+                    }
+                }, users[0].token);
+                const failedPaths = new Set();
+                await page.route("**/*", async route => {
+                    const url = new URL(route.request().url());
+                    if (url.origin !== "http://sagip.test") return route.abort();
+                    if (url.pathname.startsWith("/api/")) {
+                        if (url.pathname === "/api/reports" && !failedPaths.has(url.search)) {
+                            failedPaths.add(url.search);
+                            return route.fulfill({ status: 500, json: { success: false, message: "Unable to retrieve reports." } });
+                        }
+                        const response = await route.fetch({ url: `http://127.0.0.1:${server.address().port}${url.pathname}${url.search}` });
+                        return route.fulfill({ response });
+                    }
+                    if (!/^\/[a-z-]+\.(html|css|js)$/.test(url.pathname)) return route.abort();
+                    return route.fulfill({ path: require("node:path").join(__dirname, "..", url.pathname) });
+                });
+                for (const screen of ["index.html", "reports.html"]) {
+                    await page.goto("http://sagip.test/" + screen);
+                    await page.getByRole("button", { name: "Retry", exact: true }).click();
+                    if (screen === "index.html") {
+                        await page.locator(`[data-conversation="${report.id}"]`).waitFor();
+                    } else {
+                        await page.getByText("CN-" + suffix, { exact: true }).first().waitFor();
+                    }
+                }
+                assert.equal(failedPaths.size, 2);
+                await page.evaluate(token => sessionStorage.setItem("sagip_session_token", token), users[1].token);
+                await page.goto("http://sagip.test/index.html");
+                await page.locator("#home-empty-state").waitFor();
+                await page.goto("http://sagip.test/reports.html");
+                await page.getByText("No reports yet.", { exact: true }).waitFor();
+            } finally {
+                await browser.close();
+            }
+        }
+        const expiredToken = crypto.randomBytes(32).toString("base64url");
+        await pool.query("INSERT INTO account_sessions VALUES ($1,$2,now()-interval '2 hours',now()-interval '1 hour')",
+            [crypto.createHash("sha256").update(expiredToken).digest("hex"), users[0].id]);
+        assert.equal((await request("/reports", { token: expiredToken })).status, 401);
+    } finally {
+        await pool.query(`
+            ALTER TABLE public.reports RENAME COLUMN fixture_incident_location TO incident_location;
+            ALTER TABLE public.reports RENAME COLUMN fixture_nearest_landmark TO nearest_landmark;
+        `);
+    }
     const download = base + "/attachments/" + file.id;
     const original = await request(download);
     assert.equal(original.status, 200);
@@ -290,16 +363,34 @@ test("resident archive, follow-up triggers and attachment ownership in PostgreSQ
         assert.equal(invalid.status, 400);
         assert.equal((await invalid.json()).code, code);
     }
-    const accepted = await request("/reports", { method: "POST", body: incidentComplaint });
+    const upload = (endpoint, fields, filename) => {
+        const body = new FormData();
+        for (const [key, value] of Object.entries(fields)) {
+            if (value !== undefined) body.append(key, value);
+        }
+        body.append("attachments", new Blob(["fixture"], { type: "text/plain" }), filename);
+        return fetch(`http://127.0.0.1:${server.address().port}/api${endpoint}`, {
+            method: "POST", headers: { Authorization: `Bearer ${users[0].token}` }, body
+        });
+    };
+    const accepted = await upload("/reports", incidentComplaint, "evidence.txt");
     assert.equal(accepted.status, 201);
     const { report: incidentReport } = await accepted.json();
     assert.match(incidentReport.reference, new RegExp(`^${prefix}-\\d{2,}$`));
-    const incidentRetry = await request("/reports", { method: "POST", body: incidentComplaint });
+    const incidentRetry = await upload("/reports", incidentComplaint, "evidence.txt");
     assert.deepEqual((await incidentRetry.json()).report, incidentReport);
-    const incidentRead = await request("/reports/" + incidentReport.id);
+    const incidentPath = "/reports/" + incidentReport.id;
+    const threadUpload = await upload(incidentPath + "/messages", { message: "Ordinary chat" }, "chat.txt");
+    assert.equal(threadUpload.status, 201);
+    const incidentRead = await request(incidentPath + "?view=conversation");
     const { report: incidentDetails } = await incidentRead.json();
     assert.equal(incidentDetails.incidentLocation, incidentLocation);
     assert.equal(incidentDetails.nearestLandmark, nearestLandmark);
+    assert.deepEqual(incidentDetails.media.map(item => [item.name, item.submittedEvidence]),
+        [["evidence.txt", true], ["chat.txt", false]]);
+    const evidencePath = incidentPath + "/attachments/" + incidentDetails.media[0].id + "?view=conversation";
+    assert.equal(await (await request(evidencePath)).text(), "fixture");
+    assert.equal((await request(evidencePath, { token: users[1].token })).status, 404);
     assert.equal(incidentDetails.blockNumber, null);
     assert.equal(incidentDetails.lotNumber, null);
     const { rows: [staffReport] } = await pool.query(

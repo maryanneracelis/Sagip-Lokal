@@ -11,3 +11,11 @@ google-services.json
 
 /www/
 /android/.idea/
+
+# Local development and review files
+/.vscode/
+/Sagip-Lokal-Review/
+/Sagip-Lokal-Review.zip
+
+# Android signature sidecar files
+*.idsig

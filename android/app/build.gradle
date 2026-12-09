@@ -1,28 +1,45 @@
+
 apply plugin: 'com.android.application'
 
 android {
     namespace = "com.sagiplokal.resident"
     compileSdk = rootProject.ext.compileSdkVersion
+    buildFeatures { buildConfig = true }
+
     defaultConfig {
+        buildConfigField "boolean", "RESIDENT_FINGERPRINT_DEBUG", "false"
+        buildConfigField "boolean", "RESIDENT_FINGERPRINT_ENABLED", "false"
+
         applicationId "com.sagiplokal.resident"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
         versionName "1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+
         aaptOptions {
-             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
-             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+            // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+
     buildTypes {
         debug {
+            if (providers.gradleProperty("residentFingerprintDebug").orNull == "true") {
+                buildConfigField "boolean", "RESIDENT_FINGERPRINT_DEBUG", "true"
+            }
+
             if (providers.gradleProperty("residentFixtureInstall").isPresent()) {
                 applicationIdSuffix ".fixture"
             }
         }
+
         release {
+            if (providers.gradleProperty("residentFingerprintEnabled").orNull == "true") {
+                buildConfigField "boolean", "RESIDENT_FINGERPRINT_ENABLED", "true"
+            }
+
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
@@ -30,7 +47,7 @@ android {
 }
 
 repositories {
-    flatDir{
+    flatDir {
         dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
     }
 }

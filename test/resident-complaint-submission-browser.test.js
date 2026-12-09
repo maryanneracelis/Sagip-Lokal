@@ -23,6 +23,7 @@ test("Complaint submission supports secure UUID fallback, retries and the saved 
         const requests = [];
         const incident = "Court entrance, Phase III, Barangay Yakal, Silang Cavite";
         const landmark = mobile ? "" : "Near the basketball court.";
+        const description = "Synthetic report. " + "Full detail. ".repeat(30) + "Final line.";
         let releaseFailure;
         const pendingFailure = new Promise(resolve => { releaseFailure = resolve; });
         await context.addInitScript(() => {
@@ -51,7 +52,8 @@ test("Complaint submission supports secure UUID fallback, retries and the saved 
                 assert.ok(body.includes(`name="incidentLocation"\r\n\r\n${incident}\r\n`));
                 assert.ok(body.includes(`name="nearestLandmark"\r\n\r\n${landmark}\r\n`));
                 assert.match(body, /name="categoryOther"\r\n\r\nEvent obstruction/);
-                assert.match(body, /filename="fixture.txt"/);
+                assert.ok(body.includes('filename="fixture.txt"') === !mobile);
+                assert.ok(body.includes(`name="contact"\r\n\r\n${mobile ? "09123456789" : "fixture@example.invalid"}\r\n`));
                 assert.doesNotMatch(body, /name="(?:blockNumber|lotNumber|barangay)"/);
                 if (requests.length === 1) {
                     await pendingFailure;
@@ -61,13 +63,33 @@ test("Complaint submission supports secure UUID fallback, retries and the saved 
                     success: true, report: { id: "42", reference: savedReference }
                 } });
             }
+            if (url.pathname === "/api/reports/42") return route.fulfill({ json: {
+                success: true, report: {
+                    id: "42", reference: savedReference, name: enteredName || "Resident Fixture",
+                    category: "Others", categoryOther: "Event obstruction", incidentLocation: incident,
+                    nearestLandmark: landmark, description, timestamp: "2026-12-01T01:00:00Z",
+                    media: [
+                        ...(!mobile ? [{ id: "10", name: "fixture.txt", type: "text/plain", submittedEvidence: true }] : []),
+                        { id: "11", name: "chat.txt", type: "text/plain", submittedEvidence: false }
+                    ]
+                }
+            } });
+            if (url.pathname === "/api/reports/42/messages") return route.fulfill({ json: {
+                success: true, messages: [{ id: "20", senderRole: "resident", message: "Ordinary chat",
+                    attachmentId: "11", attachmentName: "chat.txt", attachmentType: "text/plain",
+                    timestamp: "2026-12-01T01:01:00Z" }]
+            } });
+            if (url.pathname === "/api/reports/42/attachments/10") {
+                assert.equal(route.request().headers().authorization, "Bearer browser-fixture");
+                return route.fulfill({ contentType: "text/plain", body: "Supporting evidence" });
+            }
             if (!/^\/[a-z-]+\.(html|css|js)$/.test(url.pathname)) return route.abort();
             return route.fulfill({ path: path.join(__dirname, "..", url.pathname) });
         });
         const page = await context.newPage();
         page.setDefaultTimeout(8000);
         await page.goto(origin + "/create-complaint.html");
-        await page.waitForFunction(() => document.getElementById("contact").value === "09123456789");
+        await page.waitForFunction(() => document.getElementById("sms-contact").textContent === "09123456789");
         const name = page.locator("#fullname");
         const contact = page.locator("#contact");
         assert.equal(await name.inputValue(), "Resident Fixture");
@@ -83,7 +105,16 @@ test("Complaint submission supports secure UUID fallback, retries and the saved 
             assert.equal(await contact.getAttribute("inputmode"), "none");
             assert.equal(await contact.evaluate(input => getComputedStyle(input).backgroundColor), "rgb(243, 243, 243)");
         }
-        await assertReadOnlyContact("09123456789");
+        const sms = page.locator("#sms-contact");
+        assert.equal(await contact.isHidden(), true);
+        assert.equal(await sms.locator("a, input, [tabindex]").count(), 0);
+        assert.equal(await page.locator('meta[name="format-detection"]').getAttribute("content"), "telephone=no");
+        if (mobile) {
+            const bounds = await sms.boundingBox();
+            await page.touchscreen.tap(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+            assert.equal(await page.evaluate(() => document.activeElement.matches("input, a, textarea")), false);
+            assert.equal(new URL(page.url()).pathname, "/create-complaint.html");
+        }
         await name.fill(enteredName);
         assert.equal(await page.locator("#block-number, #lot-number, #incident-barangay").count(), 0);
         const details = page.locator("#other-category");
@@ -91,6 +122,10 @@ test("Complaint submission supports secure UUID fallback, retries and the saved 
         await page.locator("#followup-trigger").click();
         await page.locator('#followup-menu [data-value="Email"]').click();
         await assertReadOnlyContact("fixture@example.invalid");
+        if (mobile) {
+            await page.locator("#followup-trigger").click();
+            await page.locator('#followup-menu [data-value="SMS"]').click();
+        }
         await page.locator("#category-trigger").click();
         await page.locator('#category-menu [data-value="Others"]').click();
         assert.equal(await details.isVisible(), true);
@@ -103,7 +138,7 @@ test("Complaint submission supports secure UUID fallback, retries and the saved 
             fields => fields.map(field => field.id)
         ), ["other-category", "incident-location", "description"]);
         await details.fill("Event obstruction");
-        await page.locator("#description").fill("Synthetic report");
+        await page.locator("#description").fill(description);
         await page.locator("#incident-location").fill("Court entrance, Phase III, Barangay Yakal, Silang Cebu");
         await next.click();
         await page.locator("#app-alert-modal").waitFor();
@@ -111,10 +146,12 @@ test("Complaint submission supports secure UUID fallback, retries and the saved 
         await page.locator("#app-alert-ok").click();
         await page.locator("#incident-location").fill(incident);
         await page.locator("#nearest-landmark").fill(landmark);
-        await page.locator("#media-files").setInputFiles({
-            name: "fixture.txt", mimeType: "text/plain", buffer: Buffer.from("Supporting evidence")
-        });
-        await page.locator("#media-file-list li").waitFor();
+        if (!mobile) {
+            await page.locator("#media-files").setInputFiles({
+                name: "fixture.txt", mimeType: "text/plain", buffer: Buffer.from("Supporting evidence")
+            });
+            await page.locator("#media-file-list li").waitFor();
+        }
         await next.click();
         await page.waitForURL("**/confirmation.html");
         assert.equal(await page.getByText("Report Type", { exact: true }).count(), 0);
@@ -122,15 +159,17 @@ test("Complaint submission supports secure UUID fallback, retries and the saved 
         assert.equal(await page.locator("#review-incident-location").textContent(), incident);
         assert.equal(await page.locator("#review-landmark").textContent(), landmark || "None");
         assert.equal(await page.locator("#review-other").textContent(), "Event obstruction");
-        assert.match(await page.locator("#review-media").textContent(), /fixture\.txt/);
+        assert.match(await page.locator("#review-media").textContent(), mobile ? /None/ : /fixture\.txt/);
         await page.locator("#back-complaint").click();
         await page.waitForURL("**/create-complaint.html");
-        await page.waitForFunction(() => document.getElementById("contact").value === "fixture@example.invalid");
+        await page.waitForFunction(({ mobile }) => mobile
+            ? document.getElementById("sms-contact").textContent === "09123456789"
+            : document.getElementById("contact").value === "fixture@example.invalid", { mobile });
         assert.equal(await name.inputValue(), enteredName);
         assert.equal(await details.inputValue(), "Event obstruction");
         assert.equal(await page.locator("#incident-location").inputValue(), incident);
         assert.equal(await page.locator("#nearest-landmark").inputValue(), landmark);
-        assert.equal(await page.locator("#media-file-list li").count(), 1);
+        assert.equal(await page.locator("#media-file-list li").count(), mobile ? 0 : 1);
         await next.click();
         await page.waitForURL("**/confirmation.html");
         const modal = page.locator("#app-alert-modal");
@@ -161,6 +200,26 @@ test("Complaint submission supports secure UUID fallback, retries and the saved 
         assert.equal(await page.evaluate(() => sessionStorage.getItem("sagip_submitted_reference")), savedReference);
         assert.equal(await page.evaluate(() => sessionStorage.getItem("sagip_current_complaint")), null);
 
+        await page.goto(origin + "/chat.html?id=42");
+        const summary = page.locator(".report-summary-bubble");
+        await summary.waitFor();
+        assert.equal(await summary.count(), 1);
+        for (const value of [savedReference, enteredName || "Resident Fixture", "Others", "Event obstruction", incident, description]) {
+            assert.equal(await summary.getByText(value, { exact: true }).count(), 1);
+        }
+        assert.equal(await summary.getByText("Nearest Landmark", { exact: true }).count(), mobile ? 0 : 1);
+        assert.equal(await summary.getByText("Supporting Evidence", { exact: true }).count(), mobile ? 0 : 1);
+        assert.equal(await summary.locator('[data-attachment-id="11"]').count(), 0);
+        assert.equal(await page.getByText("Ordinary chat", { exact: true }).count(), 1);
+        if (!mobile) {
+            await Promise.all([
+                page.waitForRequest(request => new URL(request.url()).pathname === "/api/reports/42/attachments/10"),
+                summary.getByRole("button", { name: "fixture.txt" }).click()
+            ]);
+        }
+        await page.reload();
+        await summary.waitFor();
+        assert.equal(await summary.count(), 1);
         await context.close();
     }
 });

@@ -11,6 +11,10 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(SaveDocumentPlugin.class);
         registerPlugin(ResidentSessionPlugin.class);
         registerPlugin(EmergencyDialerPlugin.class);
+        if ((BuildConfig.DEBUG && BuildConfig.RESIDENT_FINGERPRINT_DEBUG)
+                || (!BuildConfig.DEBUG && BuildConfig.RESIDENT_FINGERPRINT_ENABLED)) {
+            registerPlugin(ResidentFingerprintPlugin.class);
+        }
         super.onCreate(savedInstanceState);
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override

@@ -1191,7 +1191,7 @@ if (loginSubmitButton) {
         loginSubmitButton.disabled = true;
 
         try {
-            await window.SagipApi.withLoading(async () => {
+            const fingerprintSetup = await window.SagipApi.withLoading(async () => {
                 const response = await window.SagipApi.request(
                     "/api/auth/login",
                     {
@@ -1232,6 +1232,7 @@ if (loginSubmitButton) {
                     if (result.enrollmentToken) {
                         openEmailEnrollment(result.enrollmentToken, "login");
                     } else {
+                        if (result.fingerprintSetup && window.SagipFingerprint) return result.fingerprintSetup;
                         window.location.href = "index.html";
                     }
                 } else {
@@ -1242,6 +1243,10 @@ if (loginSubmitButton) {
                     );
                 }
             }, "Signing in...");
+            if (fingerprintSetup) {
+                await window.SagipFingerprint.offerSetup(fingerprintSetup, mobileNumber);
+                window.location.href = "index.html";
+            }
 
         } catch (error) {
 

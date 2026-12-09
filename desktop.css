@@ -1861,7 +1861,7 @@
     }
 
     html:not(.desktop-embedded)
-    .complaint-field :is(input, select) {
+    .complaint-field :is(input, select, .complaint-contact-display) {
         max-width: 100%;
 
         min-height: 48px;

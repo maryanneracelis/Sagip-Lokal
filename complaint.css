@@ -225,7 +225,8 @@
 
 .complaint-field input,
 .complaint-field select,
-.complaint-field textarea {
+.complaint-field textarea,
+.complaint-contact-display {
     display: block;
     width: 100%;
     max-width: none;
@@ -269,9 +270,18 @@
     border-color: var(--complaint-red);
 }
 
-.complaint-field #contact[readonly] {
+.complaint-field #contact[readonly],
+.complaint-field .complaint-contact-display {
     background: #f3f3f3;
     color: #000000;
+}
+
+.complaint-contact-display {
+    color: #666;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+    line-height: normal;
 }
 
 .complaint-field textarea {

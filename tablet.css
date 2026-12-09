@@ -45,7 +45,7 @@ body .home-page .home-bottom-nav {
 :is(.settings-page, .manage-profile-page, .archive-page, .switch-login-page) header h1 { font-size: 28px; }
 
 :is(.settings-page, .manage-profile-page, .archive-page, .switch-login-page, .complaint-page, .app)
-    :is(input:not([type=checkbox], [type=radio], [type=range]), select, textarea, .primary-button) {
+    :is(input:not([type=checkbox], [type=radio], [type=range]), select, textarea, .primary-button, .complaint-contact-display) {
     font-size: 17px;
 }
 
