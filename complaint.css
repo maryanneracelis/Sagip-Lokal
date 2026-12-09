@@ -1582,3 +1582,82 @@
     display: flex;
     flex-shrink: 0;
 }
+
+
+/* Required field explanation icons */
+#complaint-form .complaint-help-heading {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin: 0 0 7px;
+}
+
+#complaint-form .complaint-help-heading label {
+    margin: 0;
+}
+
+#complaint-form .complaint-help-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 28px;
+    width: 28px;
+    height: 28px;
+    min-height: 0;
+    padding: 0;
+    margin: -5px 0;
+    border: none;
+    background: transparent;
+    color: #888;
+    box-shadow: none;
+    cursor: pointer;
+}
+
+#complaint-form .complaint-help-button span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 17px;
+    height: 17px;
+    border: 1.5px solid currentColor;
+    border-radius: 50%;
+    font-family: "Albert Sans", sans-serif;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+}
+
+#complaint-form .complaint-help-button.is-invalid {
+    color: var(--complaint-red, #c9152b);
+}
+
+#complaint-form .complaint-help-button:focus-visible {
+    outline: 2px solid currentColor;
+    border-radius: 50%;
+}
+
+#complaint-form .complaint-help-panel {
+    margin: 0 0 10px;
+    padding: 10px 12px;
+    background: #f3f3f3;
+    border-radius: 8px;
+    color: #555;
+    font-family: "Albert Sans", sans-serif;
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.5;
+}
+
+#complaint-form .complaint-help-panel[hidden] {
+    display: none !important;
+}
+
+
+/* Supporting evidence help icon */
+#complaint-form .evidence-help-button {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    margin: 0;
+    z-index: 2;
+}

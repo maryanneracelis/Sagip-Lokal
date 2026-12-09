@@ -1773,13 +1773,190 @@
 
         function clearRequiredHighlight(event) {
             const field = event.target;
-            if (field.required && field.value.trim()) {
+            if (field.required && field.value.trim() && !fieldChecks.get(field)?.(field.value)) {
                 requiredFieldControl(field).classList.remove("complaint-required-empty");
             }
         }
 
         complaintForm.addEventListener("input", clearRequiredHighlight);
         complaintForm.addEventListener("change", clearRequiredHighlight);
+
+        // REQUIRED FIELD EXPLANATIONS
+        function initializeComplaintHelp() {
+            const explanations = {
+                "fullname": "Enter your full name. Your registered name is automatically provided, but you may change it. This field is optional.",
+
+                "nearest-landmark": "Enter a nearby recognizable place that can help responders locate the incident. For example, a basketball court, store, or school. This field is optional.",
+
+                "followup": "Choose SMS or Email to receive updates about your complaint. Your registered contact information will be used.",
+
+                "category": "Select the report category that best describes your concern. If none applies, select Others.",
+
+                "other-category": "Enter the specific type of complaint that is not included in the available categories.",
+
+                "incident-location": "Enter the exact location where the incident happened, such as the street, block and lot, or nearby establishment. The barangay address is already provided.",
+
+                "description": "Explain what happened, when it happened, and any important details that may help the barangay respond. Maximum of 500 characters."
+            };
+
+            const helpItems = [];
+
+            function closeHelp() {
+                helpItems.forEach(({ button, panel }) => {
+                    panel.hidden = true;
+                    button.setAttribute("aria-expanded", "false");
+                });
+            }
+
+            for (const [id, message] of Object.entries(explanations)) {
+                const field = document.getElementById(id);
+                if (!field) continue;
+
+                const wrapper = field.closest(".complaint-field");
+                const label = wrapper?.querySelector("label");
+
+                if (!label) continue;
+
+                const heading = document.createElement("div");
+                heading.className = "complaint-help-heading";
+
+                label.before(heading);
+                heading.append(label);
+
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = "complaint-help-button";
+                button.setAttribute("aria-label", "Help: " + label.textContent.trim());
+                button.setAttribute("aria-expanded", "false");
+                button.setAttribute("aria-controls", id + "-help");
+
+                const symbol = document.createElement("span");
+                symbol.textContent = "!";
+                symbol.setAttribute("aria-hidden", "true");
+                button.append(symbol);
+
+                const panel = document.createElement("div");
+                panel.id = id + "-help";
+                panel.className = "complaint-help-panel";
+                panel.textContent = message;
+                panel.hidden = true;
+
+                heading.append(button);
+                heading.after(panel);
+
+                helpItems.push({ button, panel, field });
+
+                button.addEventListener("click", () => {
+                    const wasOpen = !panel.hidden;
+                    closeHelp();
+
+                    if (!wasOpen) {
+                        panel.hidden = false;
+                        button.setAttribute("aria-expanded", "true");
+                    }
+                });
+
+                const control = requiredFieldControl(field);
+
+                function updateHelpColor() {
+                    const invalid = control.classList.contains("complaint-required-empty");
+
+                    button.classList.toggle("is-invalid", invalid);
+
+                    if (invalid) {
+                        control.setAttribute("aria-invalid", "true");
+                    } else {
+                        control.removeAttribute("aria-invalid");
+                    }
+
+                    if (field.disabled) {
+                        panel.hidden = true;
+                        button.setAttribute("aria-expanded", "false");
+                    }
+                }
+
+                const observer = new MutationObserver(updateHelpColor);
+
+                observer.observe(control, {
+                    attributes: true,
+                    attributeFilter: ["class"]
+                });
+
+                if (control !== field) {
+                    observer.observe(field, {
+                        attributes: true,
+                        attributeFilter: ["required", "disabled"]
+                    });
+                }
+
+                updateHelpColor();
+            }
+
+            document.addEventListener("click", event => {
+                if (!event.target.closest(
+                    ".complaint-help-heading, .complaint-help-panel"
+                )) {
+                    closeHelp();
+                }
+            });
+
+            document.addEventListener("keydown", event => {
+                if (event.key === "Escape") closeHelp();
+            });
+        }
+
+        initializeComplaintHelp();
+
+        // Supporting evidence explanation
+        const evidenceTitle = document.querySelector(".complaint-upload-title");
+        const evidenceLabel = document.querySelector(".complaint-upload-box");
+
+        if (evidenceTitle && evidenceLabel) {
+            const evidenceHelp = document.createElement("button");
+            evidenceHelp.type = "button";
+            evidenceHelp.className = "complaint-help-button evidence-help-button";
+            evidenceHelp.setAttribute("aria-label", "Help: Supporting Evidence");
+            evidenceHelp.innerHTML = '<span aria-hidden="true">!</span>';
+
+            evidenceLabel.after(evidenceHelp);
+
+            evidenceHelp.addEventListener("click", () => {
+                void window.showAppAlert(
+                    "Upload photos, videos, or documents that support your complaint. You may upload up to 5 files, with a maximum size of 10 MB each. Supporting evidence is optional.",
+                    "Supporting Evidence"
+                );
+            });
+
+            mediaInput.addEventListener("change", () => {
+                const files = Array.from(mediaInput.files || []);
+                evidenceHelp.classList.toggle("is-invalid",
+                    files.some(file =>
+                        !getSupportedMediaType(file) ||
+                        file.size > MAX_ATTACHMENT_SIZE
+                    ) ||
+                    (getCurrentComplaint().media || []).length +
+                    files.length > MAX_ATTACHMENT_COUNT
+                );
+            }, true);
+        }
+
+        function refreshEditableHelp(event) {
+            const field = event.target;
+            const check = fieldChecks.get(field);
+            if (!check || field.disabled || field.id === "contact") return;
+
+            const control = requiredFieldControl(field);
+            if (!control.classList.contains("complaint-required-empty")) return;
+
+            const invalid = (field.required && !field.value.trim()) ||
+                Boolean(check(field.value));
+
+            control.classList.toggle("complaint-required-empty", invalid);
+        }
+
+        complaintForm.addEventListener("input", refreshEditableHelp);
+        complaintForm.addEventListener("change", refreshEditableHelp);
+
 
         // =========================================
         // SAVE INPUT CHANGES
@@ -1896,7 +2073,14 @@
                 for (const [field, check] of fieldChecks) {
                     if (field.disabled) continue;
                     const code = check(field.value);
-                    if (!code) continue;
+                    if (!code) {
+                        requiredFieldControl(field).classList.remove("complaint-required-empty");
+                        continue;
+                    }
+
+                    if (field.id !== "contact") {
+                        requiredFieldControl(field).classList.add("complaint-required-empty");
+                    }
 
                     if (code === "UNVERIFIED_EMAIL") {
                         const [title, message] = rules.errors[code];

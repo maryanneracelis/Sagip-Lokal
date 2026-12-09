@@ -34,6 +34,119 @@
 
     let opener;
 
+    const triggers = [];
+    const storageKey = "sagip-sos-position";
+    let savedPosition = null;
+
+    try {
+        const stored = JSON.parse(localStorage.getItem(storageKey));
+        if (stored && Number.isFinite(stored.x) && Number.isFinite(stored.y)) {
+            savedPosition = stored;
+        }
+    } catch {}
+
+    function clamp(value, min, max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
+    function limits(trigger) {
+        return {
+            x: Math.max(0, window.innerWidth - (trigger.offsetWidth || 48) - 12),
+            y: Math.max(0, window.innerHeight - (trigger.offsetHeight || 48) - 12)
+        };
+    }
+
+    function applyPosition(trigger) {
+        if (!savedPosition) return;
+
+        const max = limits(trigger);
+        const x = clamp(savedPosition.x, 0, 1) * max.x;
+        const y = clamp(savedPosition.y, 0, 1) * max.y;
+
+        trigger.style.setProperty("--sos-left", `${x}px`);
+        trigger.style.setProperty("--sos-top", `${y}px`);
+        trigger.classList.add("sos-positioned");
+    }
+
+    function updatePositions() {
+        triggers.forEach(applyPosition);
+    }
+
+    function enableDrag(trigger) {
+        let pointerId = null;
+        let startX = 0;
+        let startY = 0;
+        let originX = 0;
+        let originY = 0;
+        let dragging = false;
+        let suppressClick = false;
+
+        trigger.addEventListener("pointerdown", event => {
+            if (!event.isPrimary || event.button !== 0) return;
+
+            const bounds = trigger.getBoundingClientRect();
+            pointerId = event.pointerId;
+            startX = event.clientX;
+            startY = event.clientY;
+            originX = bounds.left;
+            originY = bounds.top;
+            dragging = false;
+            suppressClick = false;
+
+            trigger.setPointerCapture(pointerId);
+        });
+
+        trigger.addEventListener("pointermove", event => {
+            if (event.pointerId !== pointerId) return;
+
+            const dx = event.clientX - startX;
+            const dy = event.clientY - startY;
+
+            if (!dragging && Math.hypot(dx, dy) < 8) return;
+
+            dragging = true;
+            suppressClick = true;
+            trigger.classList.add("is-dragging");
+
+            const max = limits(trigger);
+            savedPosition = {
+                x: clamp(originX + dx, 0, max.x) / (max.x || 1),
+                y: clamp(originY + dy, 0, max.y) / (max.y || 1)
+            };
+
+            updatePositions();
+        });
+
+        function finishDrag(event) {
+            if (event.pointerId !== pointerId) return;
+
+            if (dragging) {
+                try {
+                    localStorage.setItem(storageKey, JSON.stringify(savedPosition));
+                } catch {}
+            }
+
+            pointerId = null;
+            dragging = false;
+            trigger.classList.remove("is-dragging");
+        }
+
+        trigger.addEventListener("pointerup", finishDrag);
+        trigger.addEventListener("pointercancel", finishDrag);
+        trigger.addEventListener("lostpointercapture", finishDrag);
+
+        trigger.addEventListener("click", event => {
+            if (!suppressClick || event.detail === 0) return;
+
+            suppressClick = false;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+        }, true);
+    }
+
+    window.addEventListener("resize", updatePositions);
+
+
     // ========================================
     // CREATE SOS BUTTONS FOR EVERY SCREEN
     // ========================================
@@ -46,6 +159,9 @@
         const trigger = template.content.firstElementChild.cloneNode(true);
 
         screen.prepend(trigger);
+        triggers.push(trigger);
+        applyPosition(trigger);
+        enableDrag(trigger);
         trigger.addEventListener("click", () => {
             if (sheet.open) return;
 

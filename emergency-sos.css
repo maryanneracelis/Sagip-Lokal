@@ -232,12 +232,35 @@ body:has(#registration-terms[open]) #get-started-page > .sos-trigger {
 .sos-trigger.is-dragging {
     cursor: grabbing;
 }
-/* Fixed, non-draggable SOS button */
+
+
+
+/* Draggable SOS with persistent position */
 .sos-trigger {
     position: fixed !important;
     inset: auto !important;
     right: max(30px, env(safe-area-inset-right)) !important;
     bottom: 25vh !important;
-    cursor: pointer !important;
-    touch-action: manipulation !important;
+    touch-action: none !important;
+    cursor: grab !important;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.sos-trigger.sos-positioned {
+    left: var(--sos-left) !important;
+    top: var(--sos-top) !important;
+    right: auto !important;
+    bottom: auto !important;
+}
+
+.sos-trigger.is-dragging {
+    cursor: grabbing !important;
+}
+
+
+/* Prioritize Terms and Conditions over SOS */
+body:has(#registration-terms[open]) .sos-trigger {
+    visibility: hidden !important;
+    pointer-events: none !important;
 }
