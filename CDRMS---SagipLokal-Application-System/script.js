@@ -165,6 +165,21 @@ const PAGES = {
     tanods: tnPage
 };
 
+// ---------- report categories (the 7 the resident app uses) ----------
+// name, icon and bar colour of every category (used by the Archive and the breakdown)
+
+const REPORT_CATEGORY_STYLES = [
+    ["Noise Complaint",        "◖", "#e52c0b"],
+    ["Waste Management",       "▤", "#ffb000"],
+    ["Road and Infrastructure","▲", "#ff6528"],
+    ["Water and Drainage",     "≈", "#ff8a60"],
+    ["Public Safety",          "▣", "#d92b08"],
+    ["Environmental Concern",  "✿", "#2e9e3c"],
+    ["Other",                  "◇", "#888888"]
+];
+
+const REPORT_CATEGORY_NAMES = REPORT_CATEGORY_STYLES.map(c => c[0]);
+
 // ---------- shared helpers ----------
 
 function escapeHtml(value) {
@@ -250,9 +265,9 @@ async function logSession(action) {
 }
 
 
-// ========================
-// 3. DATABASE LAYER  
-// ========================
+// ==================================================
+//              3. DATABASE LAYER  
+// ==================================================
 
 const SagipDB = {
 
@@ -265,6 +280,7 @@ const SagipDB = {
 
 
     // ---------- LOGIN ----------
+
     async login(dispatchId, password) {
 
         const res = await fetch(API + "/login", {
@@ -398,10 +414,7 @@ const SagipDB = {
 
     async getAnalytics(period) {
 
-        const CATEGORIES = [
-            "Noise & Disturbance", "Hazard & Infrastructure", "Medical & Emergency",
-            "Sanitation & Waste", "Lupon / Dispute"
-        ];
+        const CATEGORIES = REPORT_CATEGORY_NAMES;
 
         const DAY = 86400000;
         const now = new Date();
@@ -575,6 +588,7 @@ const SagipDB = {
 
 
     // ---------- SIGN OUT & HANDOVER ----------
+
     async getHandoverOfficers() {
 
         if (!sessionStorage.getItem("sagip_token")) return [];
@@ -887,7 +901,9 @@ async function loadActiveDispatches() {
                 reference: d.reference, incident: d.incident, phase: d.phase,
                 resident: d.resident, urgency: d.urgency,
                 receivedBy: d.receivedBy || "Dispatcher",
-                unit: d.unit, unitDetail: d.unitDetail || "", status: d.status,
+                unit: d.unit,
+                unitDetail: [d.tanodName, d.unitDetail].filter(Boolean).join(" • "),
+                status: d.status,
                 dispatchedAt: d.dispatchedAt, arrivedAt: d.arrivedAt,
                 eta: d.eta, responseMinutes: d.responseMinutes
             });
@@ -1301,6 +1317,7 @@ async function markReviewed(ref) {
 
 // ---------- responder units: availability ----------
 
+
 const SYNCED_UNIT = "Barangay Health & Utility Team";
 
 function syncResponderUnits() {
@@ -1566,6 +1583,8 @@ if (confirmDispatchBtn) {
                     dispatchMessage.textContent = "Could not save the dispatch: " + error.message;
                     dispatchMessage.style.color = "#d9362b";
                 }
+
+                renderTanodDirectory();   // the roster may have changed
             }
 
             return;
@@ -1580,12 +1599,12 @@ if (confirmDispatchBtn) {
 
         unassignedCount = Math.max(0, unassignedCount - 1);
         activeCount++;
-        availableCount = Math.max(0, availableCount - 1);
 
         // add to Active Dispatches and message the resident
         addActiveDispatch(complaintID, responder, savedDispatch?.assignedTanod);
 
         updateStatistics();
+        renderTanodDirectory();   // the assigned tanod is now deployed: Available goes down
 
         const set = (id, value) => {
             const el = document.getElementById(id);
@@ -2022,7 +2041,6 @@ function finishDispatch(record, outcome) {
     else record.closed = true;
 
     activeCount = Math.max(0, activeCount - 1);
-    availableCount++;
 
     const entry = archiveComplaint(record.reference, outcome, record.unit);
     entry.incident = record.incident;
@@ -2039,6 +2057,7 @@ function finishDispatch(record, outcome) {
 
     updateStatistics();
     renderActiveDispatches();
+    renderTanodDirectory();   // the tanod is Available again
 
 }
 
@@ -2182,6 +2201,13 @@ const archiveDate = document.getElementById("archiveDate");
 const archiveReceived = document.getElementById("archiveReceived");
 const archiveTableBody = document.getElementById("archiveTableBody");
 const archiveEmptyMessage = document.getElementById("archiveEmptyMessage");
+
+
+// the Category filter lists the 7 report categories
+if (archiveCategory) {
+    archiveCategory.innerHTML = `<option value="all">All Categories</option>` +
+        REPORT_CATEGORY_NAMES.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join("");
+}
 
 
 // ---------- filter archived records ----------
@@ -2361,6 +2387,10 @@ archiveTableBody?.addEventListener("click", async event => {
 
 function addArchiveRow(e) {
 
+    // AUTO-ARCHIVE RESOLVED TICKETS (24h)
+    // ON  = resolved tickets go to the Archive right away
+    // OFF = resolved tickets stay in "Resolved Today" and move to the
+    //       Archive after 24 hours
     if (e.status === "Resolved" && !e.release && !consoleSettings.autoArchive) {
         SagipStore.held.push(e);
         return;
@@ -2442,7 +2472,6 @@ function releaseHeldTickets(all = false) {
 // ==================================================
 // 13. ANALYTICS CHART (TODAY / YESTERDAY / WEEK)
 // ==================================================
-// The data comes from SagipDB.getAnalytics (section 3).
 
 // --------------------------------------------------
 // A. CHART DRAWING  (no changes needed when connecting the DB)
@@ -2714,25 +2743,51 @@ function openArchiveForCategory(name) {
 
 }
 
-document.querySelectorAll(".category-row").forEach(row => {
+// the breakdown rows are built from the 7 report categories
+function buildCategoryRows() {
 
-    const open = () => openArchiveForCategory(
+    const box = document.querySelector(".category-breakdown");
+    if (!box) return;
+
+    box.querySelectorAll(".category-row").forEach(row => row.remove());
+
+    box.insertAdjacentHTML("beforeend", REPORT_CATEGORY_STYLES.map(([name, icon, color]) => `
+        <div class="category-row" role="button" tabindex="0" title="View in Archive">
+            <span class="category-icon">${icon}</span>
+            <span class="category-name">${escapeHtml(name)}</span>
+            <div class="category-track"><div class="category-fill" style="width:0%;background:${color}"></div></div>
+            <span class="percentage">0%</span>
+            <small>0 complaints</small>
+        </div>`).join(""));
+
+}
+
+buildCategoryRows();
+
+// clicking (or pressing Enter on) a row opens the Archive for that category
+(function () {
+
+    const box = document.querySelector(".category-breakdown");
+    if (!box) return;
+
+    const open = row => openArchiveForCategory(
         (row.querySelector(".category-name")?.textContent || "").replace(/\s+/g, " ").trim()
     );
 
-    row.setAttribute("role", "button");
-    row.tabIndex = 0;
-    row.title = "View in Archive";
-
-    row.addEventListener("click", open);
-    row.addEventListener("keydown", event => {
-        if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            open();
-        }
+    box.addEventListener("click", event => {
+        const row = event.target.closest(".category-row");
+        if (row) open(row);
     });
 
-});
+    box.addEventListener("keydown", event => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        const row = event.target.closest(".category-row");
+        if (!row) return;
+        event.preventDefault();
+        open(row);
+    });
+
+})();
 
 // co-member: call SagipCharts.refresh() whenever a new complaint arrives
 window.SagipCharts = { refresh: () => renderAnalytics() };
@@ -2931,7 +2986,7 @@ if (downloadExportBtn) {
 // ==================================================
 // 15. TANOD & RESPONDER DIRECTORY
 // ==================================================
-// The data comes from SagipDB (section 3).
+
 
 window.SagipTanods = {
     load(list) { SagipDB._tanodList = Array.isArray(list) ? list : []; renderTanodDirectory(); },
@@ -3262,11 +3317,13 @@ tn("tnLgExport")?.addEventListener("click", () => {
 // ==================================================
 // 16. SIDE PANELS + RESIDENT MESSAGES (INBOX / CHAT)
 // ==================================================
+// The data comes from SagipDB (section 3).
 
 
 // --------------------------------------------------
-// A. REAL-TIME HOOK  
+//           A. REAL-TIME HOOK 
 // --------------------------------------------------
+
 
 window.SagipInbox = {
 
@@ -3835,7 +3892,7 @@ async function sendChatMessage(payload) {
 }
 
 // Sends a status message from the dispatcher to the resident of a complaint
-
+// (saved in report_messages, so the resident sees it in their app too)
 async function notifyResident(ref, text) {
 
     if (!complaintData[ref]) return;
@@ -3855,7 +3912,7 @@ async function notifyResident(ref, text) {
 // ==================================================
 // 17. PROFILE PAGE (DETAILS + SESSION LOG)
 // ==================================================
-
+// The data comes from SagipDB (section 3).
 
 async function renderProfile() {
 
@@ -3979,7 +4036,7 @@ document.getElementById("pfExportLog")?.addEventListener("click", async () => {
 // ==================================================
 // 18. DISPATCH CONSOLE SETTINGS
 // ==================================================
-
+// The data comes from SagipDB (section 3).
 
 const stEl = id => document.getElementById(id);
 
@@ -4105,7 +4162,7 @@ stEl("stAutoArchive")?.addEventListener("change", e => {
 // ==================================================
 // 19. CONFIRM SIGN OUT & END SHIFT
 // ==================================================
-
+// The data comes from SagipDB (section 3).
 
 const soModal = document.getElementById("signoutModal");
 const soHandover = document.getElementById("soHandover");
