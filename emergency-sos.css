@@ -232,3 +232,12 @@ body:has(#registration-terms[open]) #get-started-page > .sos-trigger {
 .sos-trigger.is-dragging {
     cursor: grabbing;
 }
+/* Fixed, non-draggable SOS button */
+.sos-trigger {
+    position: fixed !important;
+    inset: auto !important;
+    right: max(30px, env(safe-area-inset-right)) !important;
+    bottom: 25vh !important;
+    cursor: pointer !important;
+    touch-action: manipulation !important;
+}
