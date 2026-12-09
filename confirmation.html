@@ -170,7 +170,7 @@
 
                         <h3>Supporting Evidence (Optional)</h3>
 
-                        <p id="review-media"></p>
+                        <div id="review-media" aria-live="polite"></div>
 
                     </div>
 
@@ -567,14 +567,66 @@
                 : [];
 
 
-            document.getElementById("review-media").toggleAttribute("data-no-translate", Boolean(media.length));
-            document.getElementById(
-                "review-media"
-            ).textContent = media.length
+            const reviewMedia = document.getElementById("review-media");
+            reviewMedia.replaceChildren();
 
-                ? media.map(item => item.name).join("\n")
+            if (!media.length) {
+                reviewMedia.textContent = "None";
+            }
 
-                : "None";
+            for (const item of media) {
+                const card = document.createElement("div");
+                card.className = "review-evidence-card";
+
+                const name = document.createElement("span");
+                name.dataset.noTranslate = "";
+                name.textContent = item.name;
+
+                card.append(name);
+                reviewMedia.append(card);
+
+                if (/^(image|video)\//.test(item.type || "")) {
+                    card.classList.add("review-evidence-visual");
+
+                    void getMediaFile(item.id).then(record => {
+                        if (!record?.blob || !card.isConnected) return;
+                        if (record.draftId !== complaint.draftId) return;
+
+                        const url = URL.createObjectURL(record.blob);
+                        const video = item.type.startsWith("video/");
+                        const preview = document.createElement(video ? "video" : "img");
+
+                        preview.src = url;
+                        preview.setAttribute("aria-label", item.name);
+
+                        if (video) {
+                            preview.controls = true;
+                            preview.playsInline = true;
+                            preview.preload = "metadata";
+                        } else {
+                            preview.alt = item.name;
+                        }
+
+                        preview.addEventListener("error", () => {
+                            card.replaceChildren(name);
+                            URL.revokeObjectURL(url);
+                        }, { once: true });
+
+                        card.replaceChildren(preview);
+
+                        window.addEventListener("pagehide", () => {
+                            URL.revokeObjectURL(url);
+                        }, { once: true });
+                    }).catch(console.error);
+                } else {
+                    card.classList.add("review-evidence-document");
+
+                    const icon = document.createElement("span");
+                    icon.className = "review-file-icon";
+                    icon.innerHTML = '<svg viewBox="0 0 24 24" width="27" height="27" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></svg>';
+                    card.prepend(icon);
+                }
+            }
 
         }
 

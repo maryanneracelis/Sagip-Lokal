@@ -203,9 +203,9 @@
 
                     <div class="complaint-field">
                         <label for="incident-location">Incident Location</label>
+                        <div id="incident-area" class="complaint-contact-display fixed-incident-area" data-no-translate></div>
                         <input type="text" id="incident-location" name="incidentLocation" maxlength="300"
-                               placeholder="Enter the exact location of the incident." aria-describedby="incident-location-hint" required>
-                        <small id="incident-location-hint">Enter the exact location, followed by a comma and <span id="incident-area" data-no-translate></span>.</small>
+                               placeholder="Enter the exact location of the incident." required>
                     </div>
 
                     <div class="complaint-field">
@@ -449,8 +449,13 @@
         const incidentArea = document.getElementById("incident-area");
         function updateIncidentHint() {
             incidentArea.textContent = rules.incidentLocation(jurisdiction);
+            incident.maxLength = 298 - incidentArea.textContent.length;
         }
         updateIncidentHint();
+        function fullIncidentLocation(value) {
+            const exact = value.trim();
+            return exact ? `${exact}, ${rules.incidentLocation(jurisdiction)}` : "";
+        }
         let verifiedResident;
 
         async function fieldError(code, field) {
@@ -466,15 +471,15 @@
             const email = complaintFields.followup.value === "Email";
             const input = complaintFields.contact;
             contactLabel.textContent = email ? "Email Address" : "Contact Number";
-            if (email) contactLabel.htmlFor = input.id;
-            else contactLabel.removeAttribute("for");
-            input.hidden = !email;
-            input.required = email;
+            contactLabel.removeAttribute("for");
+            
+            input.hidden = true;
+            input.required = false;
             input.placeholder = "Enter your email address";
             input.value = email ? verifiedResident?.recoveryEmail || "" : "";
             if (!email || input.value.trim()) input.classList.remove("complaint-required-empty");
-            smsContact.hidden = email;
-            smsContact.textContent = email ? "" : verifiedResident?.mobileNumber || "";
+            smsContact.hidden = false;
+            smsContact.textContent = email ? (verifiedResident?.recoveryEmail || "") : (verifiedResident?.mobileNumber || "");
         }
 
         let residentLoaded = false;
@@ -681,7 +686,8 @@
             complaint.description =
                 complaintFields.description.value.trim();
 
-            complaint.incidentLocation = incident.value.trim();
+            complaint.incidentLocation = fullIncidentLocation(incident.value);
+            complaint.exactIncidentLocation = incident.value.trim();
             complaint.nearestLandmark = complaintFields.landmark.value.trim();
 
             saveCurrentComplaint(complaint);
@@ -902,7 +908,44 @@
         // DISPLAY UPLOADED FILES
         // =========================================
 
+        const evidencePreviewUrls = new Set();
+        function releaseEvidencePreviews() {
+            for (const url of evidencePreviewUrls) URL.revokeObjectURL(url);
+            evidencePreviewUrls.clear();
+        }
+        window.addEventListener("pagehide", releaseEvidencePreviews);
+        window.addEventListener("pageshow", event => { if (event.persisted) renderMediaList(); });
+        async function loadEvidencePreview(item, target) {
+            if (!/^(image|video)\//.test(item.type || "")) return;
+            try {
+                const db = await openMediaDatabase();
+                const record = await new Promise((resolve, reject) => {
+                    const tx = db.transaction(MEDIA_STORE_NAME, "readonly");
+                    const req = tx.objectStore(MEDIA_STORE_NAME).get(item.id);
+                    req.onsuccess = () => resolve(req.result);
+                    req.onerror = () => reject(req.error);
+                    tx.oncomplete = tx.onabort = () => db.close();
+                });
+                if (!target.isConnected || !record?.blob) return;
+                const url = URL.createObjectURL(record.blob);
+                evidencePreviewUrls.add(url);
+                const video = item.type.startsWith("video/");
+                const media = document.createElement(video ? "video" : "img");
+                if (video) { media.muted = true; media.playsInline = true; media.preload = "metadata"; }
+                else media.alt = item.name;
+                media.addEventListener("error", () => { target.textContent = item.name; });
+                media.src = url;
+                target.replaceChildren(media);
+                if (video) {
+                    const play = document.createElement("span");
+                    play.className = "evidence-play";
+                    play.textContent = "\u25B6";
+                    target.append(play);
+                }
+            } catch { /* Retain filename fallback. */ }
+        }
         function renderMediaList() {
+            releaseEvidencePreviews();
 
             const complaint =
                 getCurrentComplaint();
@@ -930,6 +973,7 @@
                     document.createElement("span");
 
                 fileName.dataset.noTranslate = "";
+                fileName.className = "evidence-preview";
                 fileName.textContent =
 
                     `${item.name} (${formatFileSize(
@@ -942,7 +986,9 @@
 
                 removeButton.type = "button";
 
-                removeButton.textContent = "Remove";
+                removeButton.textContent = "\u00D7";
+                removeButton.className = "evidence-remove";
+                removeButton.setAttribute("aria-label", "Remove " + item.name);
 
                 removeButton.disabled = mediaBusy;
 
@@ -1003,6 +1049,30 @@
                 );
 
                 mediaList.appendChild(listItem);
+                if (/^(image|video)\//.test(item.type || "")) {
+                    void loadEvidencePreview(item, fileName);
+                } else {
+                    listItem.classList.add("evidence-document");
+                    fileName.className = "chat-file-button evidence-file-card";
+
+                    fileName.innerHTML = `
+                        <span class="chat-file-icon">
+                            <svg viewBox="0 0 24 24" width="27" height="27"
+                                fill="none" stroke="currentColor"
+                                stroke-width="1.8" stroke-linecap="round"
+                                stroke-linejoin="round">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                                <path d="M14 2v6h6"/>
+                                <path d="M8 13h8M8 17h8"/>
+                            </svg>
+                        </span>
+                        <span class="chat-file-details">
+                            <span class="chat-file-name" data-no-translate></span>
+                        </span>
+                    `;
+
+                    fileName.querySelector(".chat-file-name").textContent = item.name;
+                }
 
             });
 
@@ -1223,7 +1293,7 @@
 
                 savedComplaint.followup === "Email" ? "Email" : "SMS";
 
-            incident.value = savedComplaint.incidentLocation || "";
+            incident.value = savedComplaint.exactIncidentLocation ?? (savedComplaint.incidentLocation || "").replace(/,\s*Phase III,\s*Barangay Yakal,\s*Silang Cavite(?:,\s*Philippines)?$/i, "");
             complaintFields.fullname.value = savedComplaint.name ?? "";
             complaintFields.landmark.value = savedComplaint.nearestLandmark || "";
 
@@ -1692,7 +1762,7 @@
             [complaintFields.category, value => Array.from(complaintFields.category.options)
                 .some(option => option.value === value && !option.disabled) ? null : "Select a valid report category."],
             [complaintFields.otherCategory, value => rules.hasEmoji(value) ? "INVALID_CHARACTERS" : null],
-            [incident, value => rules.incidentLocationError(value, jurisdiction)],
+            [incident, value => rules.incidentLocationError(fullIncidentLocation(value), jurisdiction)],
             [complaintFields.landmark, value => rules.landmarkError(value)],
             [description, value => rules.descriptionError(value)]
         ]);

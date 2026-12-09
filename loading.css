@@ -169,3 +169,67 @@ dialog.app-alert-modal.sagip-connection {
     outline-offset: 3px;
 }
 
+
+/* Preserve the original heartbeat loading design */
+dialog.sagip-loading[open] {
+    display: block !important;
+    position: fixed !important;
+    inset: var(--app-center-y, 50%) auto auto var(--app-center-x, 50%) !important;
+    translate: -50% -50%;
+    transform: none;
+    width: max-content;
+    height: auto;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    overflow: visible;
+}
+
+dialog.sagip-loading:not([open]) {
+    display: none !important;
+}
+
+.sagip-loading .heartbeat-loader {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+}
+
+.sagip-loading .heartbeat-loader > svg {
+    display: block !important;
+    width: 110px !important;
+    height: 46px !important;
+    flex-shrink: 0;
+    overflow: visible;
+}
+
+.sagip-loading .heartbeat-loader svg path {
+    fill: none;
+    stroke-width: 3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.sagip-loading .heartbeat-loader .ecg-trace {
+    stroke: url(#ecg-gradient);
+    stroke-dasharray: 40 100;
+    animation: ecg-scan 1.6s linear infinite;
+}
+
+.sagip-loading .heartbeat-loading-text {
+    margin: 0;
+    font: 400 15px "Albert Sans", sans-serif;
+    color: #777;
+    text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sagip-loading .heartbeat-loader .ecg-trace {
+        animation: none;
+        stroke-dasharray: none;
+    }
+}
+

@@ -238,6 +238,14 @@
                 return account.mobileNumber.slice(0, 2) + "\u2022".repeat(5) + account.mobileNumber.slice(-4);
             }
 
+            function closeAccountMenus() {
+                document.querySelectorAll(".saved-account-remove").forEach(button => button.hidden = true);
+                document.querySelectorAll(".saved-account-menu-toggle").forEach(button => button.setAttribute("aria-expanded", "false"));
+            }
+            document.addEventListener("click", event => {
+                if (!event.target.closest(".saved-account-actions")) closeAccountMenus();
+            });
+            document.addEventListener("keydown", event => { if (event.key === "Escape") closeAccountMenus(); });
             function renderSavedAccounts() {
                 const list = document.getElementById("saved-accounts-list");
                 list.replaceChildren();
@@ -250,8 +258,7 @@
                     open.type = "button";
                     open.className = "saved-account-button";
                     open.innerHTML = '<img src="./images/User.png" alt="" class="account-image">' +
-                        '<span class="account-information"><strong data-no-translate></strong><span data-no-translate></span></span>' +
-                        '<span class="saved-account-arrow" aria-hidden="true">&rsaquo;</span>';
+                        '<span class="account-information"><strong data-no-translate></strong><span data-no-translate></span></span>';
                     open.querySelector("strong").textContent = account.name;
                     open.querySelector(".account-information span").textContent = maskedMobile(account);
                     open.addEventListener("click", () => openSignIn(account));
@@ -268,7 +275,25 @@
                         removeDialog.showModal();
                     });
 
-                    row.append(open, remove);
+                    const actions = document.createElement("div");
+                    actions.className = "saved-account-actions";
+                    const toggle = document.createElement("button");
+                    toggle.type = "button";
+                    toggle.className = "saved-account-menu-toggle";
+                    toggle.setAttribute("aria-label", "Options for " + account.name);
+                    toggle.setAttribute("aria-expanded", "false");
+                    toggle.textContent = "\u2022\u2022\u2022";
+                    remove.textContent = "Remove account";
+                    remove.hidden = true;
+                    toggle.addEventListener("click", () => {
+                        const show = remove.hidden;
+                        closeAccountMenus();
+                        remove.hidden = !show;
+                        toggle.setAttribute("aria-expanded", String(show));
+                    });
+                    remove.addEventListener("click", closeAccountMenus);
+                    actions.append(toggle, remove);
+                    row.append(open, actions);
                     list.append(row);
                 }
             }
@@ -289,9 +314,16 @@
                 signInError.hidden = true;
                 for (const button of [passcode, fingerprint, close, cancel]) button.disabled = true;
                 try {
-                    await window.SagipFingerprint.signIn({ account, stillCurrent: () => api.selectSavedAccount(account.id) });
+                    await window.SagipFingerprint.signIn({
+                        account,
+                        stillCurrent: () => api.selectSavedAccount(account.id),
+                        onVerified: () => {
+                            if (signIn.open) signIn.close();
+                        }
+                    });
                 } catch (error) {
                     if (error.code !== "FINGERPRINT_CANCELED") {
+                        if (!signIn.open) signIn.showModal();
                         signInError.textContent = error.message;
                         signInError.hidden = false;
                     }

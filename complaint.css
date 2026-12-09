@@ -754,9 +754,7 @@
 
 
 /* Hide media evidence in confirmation */
-.complaint-confirm-page .confirm-field:has(#review-media) {
-    display: none;
-}
+
 
 
 /* =========================================
@@ -1031,9 +1029,7 @@
 
 
 /* Hide media evidence in receipt-style confirmation */
-.complaint-review-page .report-detail-field:has(#review-media) {
-    display: none;
-}
+
 
 
 /*Modal*/
@@ -1474,4 +1470,115 @@
     font-size: 13px;
     font-weight: 400;
     line-height: 1.5;
+}
+
+/* Resident design refinement */
+.complaint-field .fixed-incident-area { margin-bottom:8px; overflow-wrap:anywhere; }
+#media-file-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; padding:0; margin:10px 0 0; list-style:none; }
+#media-file-list li { position:relative; min-width:0; margin:0; padding:0; border:0; }
+#media-file-list .evidence-preview { display:flex; position:relative; align-items:center; justify-content:center; aspect-ratio:4/3; overflow:hidden; border-radius:8px; background:#f3f3f3; color:#555; font-size:12px; overflow-wrap:anywhere; }
+.evidence-preview img,.evidence-preview video { width:100%; height:100%; object-fit:cover; }
+.evidence-play { position:absolute; color:white; background:#0009; border-radius:50%; padding:8px 11px; }
+#media-file-list .evidence-remove { position:absolute; top:5px; right:5px; width:32px; height:32px; padding:0; margin:0; border:0; border-radius:50%; background:#000a; color:white; font-size:22px; line-height:1; }
+/* Incident location spacing correction */
+.complaint-field .fixed-incident-area {
+    margin-bottom: 16px;
+}
+
+/* Supporting evidence document cards */
+#media-file-list .evidence-document {
+    grid-column: 1 / -1;
+}
+
+#media-file-list .evidence-file-card {
+    display: flex !important;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    max-width: 100%;
+    min-height: 58px;
+    margin: 0;
+    padding: 12px 44px 12px 12px;
+    border-radius: 12px;
+    background: #f0f2f5 !important;
+    color: #222 !important;
+    box-sizing: border-box;
+}
+
+.evidence-file-card .chat-file-icon {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.evidence-file-card .chat-file-details {
+    flex: 1;
+    min-width: 0;
+}
+
+.evidence-file-card .chat-file-name {
+    font-size: 15px;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
+#media-file-list .evidence-document .evidence-remove {
+    top: 50%;
+    right: 10px;
+    transform: translateY(-50%);
+    width: 26px;
+    height: 26px;
+    font-size: 18px;
+    background: #777;
+}
+
+
+
+/* Review Your Complaint - supporting evidence */
+#review-media {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 10px;
+    font-family: inherit;
+}
+
+#review-media .review-evidence-card {
+    min-width: 0;
+    overflow: hidden;
+    border-radius: 8px;
+    background: #f0f2f5;
+    color: #222;
+}
+
+#review-media .review-evidence-visual {
+    aspect-ratio: 4 / 3;
+    display: grid;
+    place-items: center;
+}
+
+#review-media img,
+#review-media video {
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-height: 200px;
+    object-fit: contain;
+    border-radius: 8px;
+}
+
+#review-media .review-evidence-document {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 58px;
+    padding: 12px;
+    font-size: 15px;
+    overflow-wrap: anywhere;
+}
+
+#review-media .review-file-icon {
+    display: flex;
+    flex-shrink: 0;
 }

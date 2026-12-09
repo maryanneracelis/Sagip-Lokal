@@ -2565,25 +2565,6 @@ body, button, input, select, textarea {
     margin-bottom: 0;
 }
 
-.report-summary-bubble dl {
-    margin: 0 0 8px;
-}
-
-.report-summary-bubble dt {
-    font-weight: 700;
-}
-
-.report-summary-bubble dd {
-    margin: 0 0 8px;
-    white-space: pre-wrap;
-}
-
-.report-summary-evidence {
-    display: grid;
-    gap: 8px;
-    margin-top: 4px;
-}
-
 /*Footer box conversation*/
 .conversation-composer {
     box-sizing: border-box;
@@ -4578,34 +4559,44 @@ body.media-screen-open #report-media-screen {
 
 
 
-/* REMOVE MOBILE SIDE GAPS */
+/* Restore original report summary typography */
+.report-summary-bubble dl dt {
+    font-weight: 700 !important;
+    margin-bottom: 4px;
+}
 
-@media screen and (max-width: 599px) {
+.report-summary-bubble dl dd {
+    font-weight: 400;
+    margin: 0 0 12px;
+}
 
-    html,
-    body {
-        width: 100%;
-        margin: 0 !important;
-        padding: 0 !important;
-    }
+/* Gray container for submitted evidence only */
+.report-summary-bubble .report-summary-evidence {
+    display: flex !important;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 8px;
+    background: #e6e6e6 !important;
+    border-radius: 10px;
+    padding: 10px;
+    margin-top: 10px;
+    width: 100%;
+    box-sizing: border-box;
+}
 
-    .home-screen {
-        width: 100%;
-        max-width: none !important;
-        margin: 0 !important;
-        padding: 0 !important;
-    }
+.report-summary-bubble .report-summary-evidence .chat-attachment-button {
+    width: auto;
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
+}
 
-    .home-page {
-        width: 100% !important;
-        max-width: none !important;
-        margin: 0 !important;
-        border-radius: 0 !important;
-        box-shadow: none !important;
-    }
-
-    body.media-screen-open #report-media-screen {
-        width: 100% !important;
-        max-width: none !important;
-    }
+.report-summary-bubble .report-summary-evidence .chat-image-preview,
+.report-summary-bubble .report-summary-evidence .chat-video-thumbnail {
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 260px;
+    object-fit: contain;
+    border-radius: 8px;
 }

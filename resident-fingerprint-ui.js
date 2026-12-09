@@ -48,7 +48,7 @@
         }
     }
 
-    async function signIn({ account, mobileNumber, stillCurrent } = {}) {
+    async function signIn({ account, mobileNumber, stillCurrent, onVerified } = {}) {
         const previous = await api.getSession();
         const selection = account
             ? { residentId: account.id, mobileNumber: account.mobileNumber }
@@ -72,6 +72,7 @@
             const { challenge } = await request("challenge", { credentialId: state.credentialId });
             challengeIssued = true;
             const { signature } = await fingerprint.sign({ ...selector, challenge });
+            onVerified?.();
 
             await api.withLoading(async () => {
                 const result = await request("login", { credentialId: state.credentialId, challenge, signature });
