@@ -40,10 +40,36 @@ const REPORT_STATUSES = new Set([
 ]);
 
 // Resident and dispatcher accounts belong to different directories.
-function messageDispatcherSql(hasDirectory) {
+function dispatcherAvatarSql(hasPhotos) {
+    const legacy = "NULLIF(to_jsonb(d)->>'avatar', '')";
+
+    if (!hasPhotos) return legacy;
+
+    return `CASE
+        WHEN EXISTS (
+            SELECT 1 FROM public.staff_accounts sa
+            WHERE sa.login_id = d.dispatch_id
+              AND sa.role = 'dispatcher'
+        ) THEN (
+            SELECT 'data:' || p.content_type || ';base64,' ||
+                regexp_replace(encode(p.photo, 'base64'), '[[:space:]]', '', 'g')
+            FROM public.dispatcher_profile_photos p
+            JOIN public.staff_accounts sa ON sa.id = p.staff_account_id
+            WHERE sa.login_id = d.dispatch_id
+              AND sa.role = 'dispatcher'
+              AND p.content_type IN ('image/jpeg', 'image/png', 'image/webp')
+              AND octet_length(p.photo) BETWEEN 1 AND 1048576
+            ORDER BY sa.id
+            LIMIT 1
+        )
+        ELSE ${legacy}
+    END`;
+}
+
+function messageDispatcherSql(hasDirectory, hasPhotos = false) {
     return `COALESCE(
         ${hasDirectory ? `(
-            SELECT jsonb_build_object('id', 'dispatcher:' || d.id, 'name', d.name, 'avatar', to_jsonb(d)->>'avatar')
+            SELECT jsonb_build_object('id', 'dispatcher:' || d.id, 'name', d.name, 'avatar', ${dispatcherAvatarSql(hasPhotos)})
             FROM public.dispatchers d
             WHERE d.id::text = to_jsonb(m)->>'dispatcher_account_id'
         ),` : ""}
@@ -53,7 +79,7 @@ function messageDispatcherSql(hasDirectory) {
         ${hasDirectory ? `, CASE WHEN m.sender_id IS NULL AND to_jsonb(m)->>'dispatcher_account_id' IS NULL
             AND NULLIF(LOWER(BTRIM(m.sender_name)), '') <> 'dispatcher' THEN (
                 SELECT jsonb_build_object('id', 'dispatcher:' || min(d.id), 'name', min(d.name),
-                    'avatar', min(to_jsonb(d)->>'avatar'))
+                    'avatar', min(${dispatcherAvatarSql(hasPhotos)}))
                 FROM public.dispatchers d
                 WHERE LOWER(BTRIM(d.name)) = LOWER(BTRIM(m.sender_name))
                 HAVING count(*) = 1
@@ -61,10 +87,10 @@ function messageDispatcherSql(hasDirectory) {
     )`;
 }
 
-function reportDispatcherSql({ directory, assignment }, residentOnly) {
+function reportDispatcherSql({ directory, assignment, photos: hasPhotos }, residentOnly) {
     return `COALESCE((
         SELECT candidate.profile FROM (
-            SELECT ${messageDispatcherSql(directory)} AS profile, m.created_at, m.id
+            SELECT ${messageDispatcherSql(directory, hasPhotos)} AS profile, m.created_at, m.id
             FROM public.report_messages m
             LEFT JOIN public.users sender ON sender.id = m.sender_id AND sender.role = 'dispatch'
             WHERE m.report_id = r.id AND m.sender_role = 'dispatch'
@@ -74,7 +100,7 @@ function reportDispatcherSql({ directory, assignment }, residentOnly) {
         ORDER BY candidate.created_at DESC, candidate.id DESC
         LIMIT 1
     )${assignment ? `, (
-        SELECT jsonb_build_object('id', 'dispatcher:' || d.id, 'name', d.name, 'avatar', to_jsonb(d)->>'avatar')
+        SELECT jsonb_build_object('id', 'dispatcher:' || d.id, 'name', d.name, 'avatar', ${dispatcherAvatarSql(hasPhotos)})
         FROM public.dispatches a JOIN public.dispatchers d ON d.id = a.assigned_dispatcher_id
         WHERE a.report_id = r.id AND a.closed_at IS NULL
         ORDER BY a.id DESC LIMIT 1
@@ -86,6 +112,8 @@ let dispatcherDirectory;
 function getDispatcherDirectory() {
     dispatcherDirectory ??= pool.query(`
         SELECT to_regclass('public.dispatchers') IS NOT NULL AS directory,
+            (to_regclass('public.dispatcher_profile_photos') IS NOT NULL
+             AND to_regclass('public.staff_accounts') IS NOT NULL) AS photos,
             (SELECT count(*) = 3 FROM information_schema.columns
              WHERE table_schema = 'public' AND table_name = 'dispatches'
                AND column_name IN ('report_id', 'assigned_dispatcher_id', 'closed_at'))
@@ -3151,7 +3179,7 @@ app.get(
 
                     m.sender_role AS "senderRole",
 
-                    CASE WHEN m.sender_role = 'dispatch' THEN ${messageDispatcherSql(directory)} END AS "dispatcherProfile",
+                    CASE WHEN m.sender_role = 'dispatch' THEN ${messageDispatcherSql(directory, hasPhotos)} END AS "dispatcherProfile",
 
                     m.message,
 
