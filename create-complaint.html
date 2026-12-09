@@ -1907,39 +1907,6 @@
 
         initializeComplaintHelp();
 
-        // Supporting evidence explanation
-        const evidenceTitle = document.querySelector(".complaint-upload-title");
-        const evidenceLabel = document.querySelector(".complaint-upload-box");
-
-        if (evidenceTitle && evidenceLabel) {
-            const evidenceHelp = document.createElement("button");
-            evidenceHelp.type = "button";
-            evidenceHelp.className = "complaint-help-button evidence-help-button";
-            evidenceHelp.setAttribute("aria-label", "Help: Supporting Evidence");
-            evidenceHelp.innerHTML = '<span aria-hidden="true">!</span>';
-
-            evidenceLabel.after(evidenceHelp);
-
-            evidenceHelp.addEventListener("click", () => {
-                void window.showAppAlert(
-                    "Upload photos, videos, or documents that support your complaint. You may upload up to 5 files, with a maximum size of 10 MB each. Supporting evidence is optional.",
-                    "Supporting Evidence"
-                );
-            });
-
-            mediaInput.addEventListener("change", () => {
-                const files = Array.from(mediaInput.files || []);
-                evidenceHelp.classList.toggle("is-invalid",
-                    files.some(file =>
-                        !getSupportedMediaType(file) ||
-                        file.size > MAX_ATTACHMENT_SIZE
-                    ) ||
-                    (getCurrentComplaint().media || []).length +
-                    files.length > MAX_ATTACHMENT_COUNT
-                );
-            }, true);
-        }
-
         function refreshEditableHelp(event) {
             const field = event.target;
             const check = fieldChecks.get(field);

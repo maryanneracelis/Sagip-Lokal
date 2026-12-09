@@ -1651,13 +1651,3 @@
 #complaint-form .complaint-help-panel[hidden] {
     display: none !important;
 }
-
-
-/* Supporting evidence help icon */
-#complaint-form .evidence-help-button {
-    position: absolute;
-    top: 10px;
-    right: 10px;
-    margin: 0;
-    z-index: 2;
-}
