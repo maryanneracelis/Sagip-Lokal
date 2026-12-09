@@ -2995,11 +2995,12 @@ async function loadResidentDirectory(panel) {
   panel.append(list)
   const formatDate = value => value
     ? new Date(value).toLocaleDateString('en-PH', { timeZone: 'Asia/Manila' }) : '—'
+  const sortActiveResidentsFirst = rows => rows.sort((a, b) =>
+    Number(b.account_status === 'active') - Number(a.account_status === 'active'))
   try {
     const response = await adminRequest('/residents')
     if (!response.ok) throw new Error('Residents unavailable')
-    let residents = await response.json()
-    residents.sort((a, b) => Number(b.account_status === 'active') - Number(a.account_status === 'active'))
+    let residents = sortActiveResidentsFirst(await response.json())
     if (!panel.isConnected) return
     const filters = {
       All: () => true,
@@ -3114,7 +3115,7 @@ async function loadResidentDirectory(panel) {
       try {
         const response = await adminRequest('/residents')
         if (!response.ok) return
-        const latest = await response.json()
+        const latest = sortActiveResidentsFirst(await response.json())
         const changed = latest.length !== residents.length || latest.some((row, index) => {
           const previous = residents[index]
           return !previous || row.id !== previous.id || row.has_photo !== previous.has_photo
