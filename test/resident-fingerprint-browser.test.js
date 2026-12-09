@@ -44,6 +44,43 @@ test("fingerprint opt-in and sign-in preserve the passcode fallback", {
         if (url.pathname === "/api/auth/login") return route.fulfill({ json: {
             success: true, token: "passcode-session", language: "en", fingerprintSetup: "a".repeat(64)
         } });
+        if (url.pathname === "/api/auth/me") {
+            const authorization =
+                route.request().headers().authorization;
+
+            if (![
+                "Bearer passcode-session",
+                "Bearer fingerprint-session"
+            ].includes(authorization)) {
+                return route.fulfill({
+                    status: 401,
+                    json: { success: false }
+                });
+            }
+
+            return route.fulfill({
+                json: {
+                    success: true,
+                    authenticated: true,
+                    user: {
+                        id: "101",
+                        role: "resident",
+                        firstName: "Test",
+                        lastName: "Resident",
+                        mobileNumber: "09123456789",
+                        recoveryEmail: "resident@example.com",
+                        barangay: "Yakal"
+                    }
+                }
+            });
+        }
+
+        if (url.pathname === "/api/auth/logout") {
+            return route.fulfill({
+                json: { success: true }
+            });
+        }
+
         if (url.pathname === "/api/auth/fingerprint/enroll") {
             enrollments++;
             assert.equal(route.request().headers().authorization, "Bearer passcode-session");

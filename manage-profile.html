@@ -91,6 +91,11 @@
                     Other accounts
                 </h2>
 
+                <div id="saved-accounts-list"
+                    class="saved-accounts-list"
+                    aria-live="polite">
+                </div>
+
                 <a href="switch-login.html"
                    class="add-account-button">
 
@@ -117,81 +122,220 @@
 
     </main>
 
+    <dialog id="account-signin-modal"
+        class="account-signin-modal"
+        aria-labelledby="account-signin-title"
+        data-android-back>
+
+    <div class="account-sheet-handle"></div>
+
+    <div class="account-sheet-header">
+        <h2 id="account-signin-title">
+            Switch Account
+        </h2>
+
+        <button type="button"
+                id="account-signin-close"
+                class="account-sheet-close"
+                aria-label="Close">
+            &times;
+        </button>
+    </div>
+
+    <div class="selected-account">
+        <img src="./images/User.png"
+             alt="Profile picture"
+             class="selected-account-image">
+
+        <h3 id="selected-account-name"
+            data-no-translate></h3>
+
+        <p id="selected-account-mobile"
+           data-no-translate></p>
+    </div>
+
+    <p class="account-signin-description">
+        Choose how you want to sign in.
+    </p>
+
+    <button type="button"
+            id="account-use-passcode"
+            class="account-passcode-button">
+        Sign in with Passcode
+    </button>
+
+    <button type="button"
+            id="account-use-fingerprint"
+            class="account-fingerprint-button">
+
+        <svg viewBox="0 0 24 24"
+             fill="none"
+             stroke="currentColor"
+             stroke-width="1.7"
+             stroke-linecap="round"
+             aria-hidden="true">
+            <path d="M12 11a2 2 0 0 0-2 2c0 2-.2 5-1 7"/>
+            <path d="M14 13c0 4-.5 7-1 9"/>
+            <path d="M6 13a6 6 0 0 1 12 0c0 3-.3 5-1 7"/>
+            <path d="M3 13a9 9 0 0 1 18 0"/>
+            <path d="M6 16c0 2-.5 3-1 4"/>
+        </svg>
+
+        Sign in with Fingerprint
+    </button>
+
+    <button type="button"
+            id="account-signin-cancel"
+            class="account-cancel-button">
+        Cancel
+    </button>
+
+    <p id="account-signin-error" role="alert" hidden></p>
+</dialog>
+
+    <dialog id="account-remove-modal" aria-labelledby="account-remove-title" data-android-back>
+        <form method="dialog">
+            <h2 id="account-remove-title">Remove saved account?</h2>
+            <p id="account-remove-name" data-no-translate></p>
+            <p id="account-remove-error" role="alert" hidden></p>
+            <div class="account-remove-actions">
+                <button value="cancel" autofocus>Cancel</button>
+                <button id="account-confirm-remove" type="button">Remove</button>
+            </div>
+        </form>
+    </dialog>
+
     <script src="api.js"></script>
     <script src="settings-language.js"></script>
     <script src="profile-picture.js"></script>
+    <script src="resident-fingerprint-ui.js"></script>
 
     <script>
-        document.addEventListener(
-            "DOMContentLoaded",
-            async function () {
+        document.addEventListener("DOMContentLoaded", async () => {
+            const api = window.SagipApi;
+            const signIn = document.getElementById("account-signin-modal");
+            const signInError = document.getElementById("account-signin-error");
+            const removeDialog = document.getElementById("account-remove-modal");
+            const removeError = document.getElementById("account-remove-error");
+            const passcode = document.getElementById("account-use-passcode");
+            const fingerprint = document.getElementById("account-use-fingerprint");
+            const close = document.getElementById("account-signin-close");
+            const cancel = document.getElementById("account-signin-cancel");
+            let currentId;
+            let selected;
+            let removal;
+            let signingIn = false;
 
-                const accountName =
-                    document.getElementById("account-name");
-
-                const accountStatus =
-                    document.getElementById("account-status");
-
-                const accountCheck =
-                    document.getElementById("account-check");
-
-                try {
-                    await window.SagipApi.withLoading(async () => {
-
-                        const response =
-                            await window.SagipApi.request(
-                                "/api/auth/me",
-                                { requireSession: true }
-                            );
-
-                        const result = await response.json();
-
-                        if (
-                            !response.ok ||
-                            !result.success ||
-                            !result.user
-                        ) {
-                            throw new Error(
-                                "Unable to retrieve account."
-                            );
-                        }
-
-                        const user = result.user;
-
-                        const fullName = [
-                            user.firstName,
-                            user.lastName
-                        ].filter(Boolean).join(" ");
-
-                        accountName.toggleAttribute("data-no-translate", Boolean(fullName));
-                        accountName.textContent =
-                            fullName || "Resident";
-
-                        accountStatus.textContent =
-                            "Signed in";
-
-                        accountCheck.hidden = false;
-                    }, "Loading profile...");
-
-                } catch (error) {
-
-                    console.error(
-                        "Profile loading error:",
-                        error
-                    );
-
-                    accountName.textContent =
-                        "Unable to load your profile. Please try again.";
-
-                    accountStatus.textContent =
-                        "Please try again.";
-
-                    accountCheck.hidden = true;
-
-                }
-
+            function openSignIn(account) {
+                selected = account;
+                document.getElementById("selected-account-name").textContent = account.name;
+                document.getElementById("selected-account-mobile").textContent = maskedMobile(account);
+                signInError.hidden = true;
+                signIn.showModal();
             }
-        );
+
+            function maskedMobile(account) {
+                return account.mobileNumber.slice(0, 2) + "\u2022".repeat(5) + account.mobileNumber.slice(-4);
+            }
+
+            function renderSavedAccounts() {
+                const list = document.getElementById("saved-accounts-list");
+                list.replaceChildren();
+                for (const account of api.getSavedAccounts()) {
+                    if (account.id === currentId) continue;
+                    const row = document.createElement("div");
+                    row.className = "saved-account-row";
+
+                    const open = document.createElement("button");
+                    open.type = "button";
+                    open.className = "saved-account-button";
+                    open.innerHTML = '<img src="./images/User.png" alt="" class="account-image">' +
+                        '<span class="account-information"><strong data-no-translate></strong><span data-no-translate></span></span>' +
+                        '<span class="saved-account-arrow" aria-hidden="true">&rsaquo;</span>';
+                    open.querySelector("strong").textContent = account.name;
+                    open.querySelector(".account-information span").textContent = maskedMobile(account);
+                    open.addEventListener("click", () => openSignIn(account));
+
+                    const remove = document.createElement("button");
+                    remove.type = "button";
+                    remove.className = "saved-account-remove";
+                    remove.textContent = "Remove";
+                    remove.setAttribute("aria-label", "Remove " + account.name);
+                    remove.addEventListener("click", () => {
+                        removal = account;
+                        document.getElementById("account-remove-name").textContent = account.name;
+                        removeError.hidden = true;
+                        removeDialog.showModal();
+                    });
+
+                    row.append(open, remove);
+                    list.append(row);
+                }
+            }
+
+            for (const button of [close, cancel]) {
+                button.addEventListener("click", () => signIn.close());
+            }
+            signIn.addEventListener("cancel", event => {
+                if (signingIn) event.preventDefault();
+            });
+            passcode.addEventListener("click", () => {
+                if (selected) location.href = "switch-login.html?account=" + encodeURIComponent(selected.id);
+            });
+            fingerprint.addEventListener("click", async () => {
+                if (!selected || signingIn) return;
+                const account = selected;
+                signingIn = true;
+                signInError.hidden = true;
+                for (const button of [passcode, fingerprint, close, cancel]) button.disabled = true;
+                try {
+                    await window.SagipFingerprint.signIn({ account, stillCurrent: () => api.selectSavedAccount(account.id) });
+                } catch (error) {
+                    if (error.code !== "FINGERPRINT_CANCELED") {
+                        signInError.textContent = error.message;
+                        signInError.hidden = false;
+                    }
+                } finally {
+                    signingIn = false;
+                    for (const button of [passcode, fingerprint, close, cancel]) button.disabled = false;
+                }
+            });
+            fingerprint.disabled = !window.SagipFingerprint;
+            document.getElementById("account-confirm-remove").addEventListener("click", () => {
+                if (!removal) return;
+                try {
+                    api.removeSavedAccount(removal.id);
+                    removeDialog.close();
+                    renderSavedAccounts();
+                } catch {
+                    removeError.textContent = "Unable to remove this saved account. Please try again.";
+                    removeError.hidden = false;
+                }
+            });
+
+            const name = document.getElementById("account-name");
+            const status = document.getElementById("account-status");
+            const check = document.getElementById("account-check");
+            try {
+                await api.withLoading(async () => {
+                    const user = await api.candidateAccount(await api.getSession());
+                    currentId = String(user.id);
+                    const fullName = [user.firstName, user.lastName].filter(Boolean).join(" ");
+                    name.toggleAttribute("data-no-translate", Boolean(fullName));
+                    name.textContent = fullName || "Resident";
+                    status.textContent = "Signed in";
+                    check.hidden = false;
+                    renderSavedAccounts();
+                }, "Loading profile...");
+            } catch {
+                name.textContent = "Unable to load your profile. Please try again.";
+                status.textContent = "Please try again.";
+                check.hidden = true;
+            }
+            window.addEventListener("pageshow", event => {
+                if (event.persisted) location.reload();
+            });
+        });
     </script>
 
 </body>

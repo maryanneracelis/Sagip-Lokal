@@ -183,8 +183,21 @@
 
     </dialog>
 
+    <dialog id="fingerprint-setup"
+            class="app-alert-modal"
+            aria-labelledby="fingerprint-setup-title"
+            data-android-back>
+        <h2 id="fingerprint-setup-title">Enable fingerprint sign-in?</h2>
+        <p>You can enable it after a future passcode sign-in if you skip this step.</p>
+        <form method="dialog">
+            <button type="submit" value="skip" autofocus>Not now</button>
+            <button type="submit" value="enable">Enable</button>
+        </form>
+    </dialog>
+
     <script src="api.js"></script>
     <script src="settings-language.js"></script>
+    <script src="resident-fingerprint-ui.js"></script>
 
     <script>
 
@@ -211,6 +224,24 @@
             document.getElementById("switch-login-message");
 
         let isLoggingIn = false;
+        let candidateToken;
+
+
+        const api = window.SagipApi;
+        const selectedId = new URLSearchParams(location.search).get("account");
+        let selectedSwitchAccount;
+        if (selectedId !== null) {
+            try {
+                selectedSwitchAccount = api.selectSavedAccount(selectedId);
+                mobileInput.value = selectedSwitchAccount.mobileNumber;
+                mobileInput.readOnly = true;
+                mobileInput.inputMode = "none";
+                mobileInput.classList.add("saved-account-mobile");
+            } catch (error) {
+                loginButton.disabled = true;
+                showAppAlert(error.message);
+            }
+        }
 
 
         // =========================================
@@ -306,10 +337,10 @@
 
                 event.preventDefault();
 
-                if (isLoggingIn) return;
+                if (isLoggingIn || (selectedId !== null && !selectedSwitchAccount)) return;
 
                 const mobileNumber =
-                    mobileInput.value.trim();
+                    selectedSwitchAccount?.mobileNumber ?? mobileInput.value.trim();
 
                 const passcode =
                     passcodeInput.value.trim();
@@ -352,8 +383,10 @@
 
 
                 try {
+                    candidateToken = undefined;
+                    const previous = await api.getSession();
 
-                    await window.SagipApi.withLoading(async () => {
+                    const fingerprintSetup = await window.SagipApi.withLoading(async () => {
                         const response = await window.SagipApi.request(
 
                             "/api/auth/login",
@@ -434,18 +467,13 @@
                         }
 
 
-                        if (await window.SagipApi.getSession()) {
-                            const previous = await window.SagipApi.request("/api/auth/logout", { method: "POST", loading: false });
-                            if (!previous.ok && previous.status !== 401) {
-                                showAppAlert("Unable to sign out right now.");
-                                return;
-                            }
-                            await window.SagipApi.clearSession();
-                        }
-
-                        // Save the newly authenticated account
-
-                        await window.SagipApi.saveSession(result.token);
+                        candidateToken = result.token;
+                        const user = await api.candidateAccount(result.token, {
+                            id: selectedId,
+                            mobileNumber
+                        });
+                        if (selectedSwitchAccount) api.selectSavedAccount(selectedId);
+                        await api.activateCandidate(result.token, previous, { user, saveAccount: true });
 
                         window.SagipLanguage.set(result.language);
                         passcodeInput.value = "";
@@ -470,12 +498,27 @@
                         }
 
 
-                        // Redirect to the new account's home page
-
-                        window.location.replace("index.html");
+                        return {
+                            proof: result.fingerprintSetup,
+                            user
+                        };
                     }, "Signing in...");
 
+                    if (fingerprintSetup) {
+                        if (fingerprintSetup.proof && window.SagipFingerprint) {
+                            await window.SagipFingerprint.offerSetup(
+                                fingerprintSetup.proof,
+                                mobileNumber,
+                                fingerprintSetup.user
+                            );
+                        }
+
+                        window.location.replace("index.html");
+                    }
+
                 } catch (error) {
+
+                    await api.discardCandidate(candidateToken);
 
                     console.error(
                         "Account login error:",

@@ -252,6 +252,249 @@
         return restoredSession;
     }
 
+    const savedAccountsKey = "sagip_saved_accounts_v2";
+
+    function getSavedAccounts() {
+        try {
+            const accounts = JSON.parse(
+                localStorage.getItem(savedAccountsKey) || "[]"
+            );
+
+            return Array.isArray(accounts)
+                ? accounts.filter(account =>
+                    account &&
+                    typeof account.id === "string" &&
+                    typeof account.name === "string" &&
+                    /^09\d{9}$/.test(account.mobileNumber)
+                )
+                : [];
+        } catch {
+            return [];
+        }
+    }
+
+    function rememberAccount(user) {
+        if (!user || user.id == null) return;
+
+        const mobileNumber = String(user.mobileNumber || "");
+
+        if (!/^09\d{9}$/.test(mobileNumber)) return;
+
+        const account = {
+            id: String(user.id),
+            mobileNumber,
+            name: [
+                user.firstName,
+                user.lastName
+            ].filter(Boolean).join(" ") || "Resident"
+        };
+
+        const accounts = getSavedAccounts().filter(
+            item => item.id !== account.id
+        );
+
+        accounts.unshift(account);
+
+        localStorage.setItem(
+            savedAccountsKey,
+            JSON.stringify(accounts)
+        );
+
+        return account;
+    }
+
+    function removeSavedAccount(accountId) {
+        const accounts = getSavedAccounts().filter(
+            account => account.id !== String(accountId)
+        );
+
+        localStorage.setItem(
+            savedAccountsKey,
+            JSON.stringify(accounts)
+        );
+    }
+
+    function selectSavedAccount(accountId) {
+        const account = getSavedAccounts().find(
+            item => item.id === String(accountId)
+        );
+
+        if (!account) {
+            throw new Error("This saved account is no longer available.");
+        }
+
+        return account;
+    }
+
+    async function candidateAccount(token, expected = {}) {
+        if (typeof token !== "string" || !token) {
+            throw new Error("No valid session received.");
+        }
+
+        const response = await sendRequest("/api/auth/me", {
+            method: "GET",
+            candidateToken: token,
+            requireSession: false
+        });
+
+        if (!response.ok) {
+            throw new Error("Unable to verify the account.");
+        }
+
+        const result = await response.json();
+        const user = result.user;
+
+        if (!result.success || !user ||
+            user.role !== "resident" || user.id == null) {
+            throw new Error("Invalid resident account.");
+        }
+
+        if (expected.id != null &&
+            String(user.id) !== String(expected.id)) {
+            throw new Error("The selected account does not match.");
+        }
+
+        if (expected.mobileNumber &&
+            user.mobileNumber !== expected.mobileNumber) {
+            throw new Error("The mobile number does not match.");
+        }
+
+        return user;
+    }
+
+    async function discardCandidate(token) {
+        if (typeof token !== "string" || !token) return;
+        try {
+            if (token === await getSession()) return;
+
+            await sendRequest("/api/auth/logout", {
+                method: "POST",
+                candidateToken: token,
+                requireSession: false,
+                timeoutMs: 5000
+            });
+        } catch {
+            console.warn("Candidate session cleanup unavailable.");
+        }
+    }
+
+    let activatingCandidate = false;
+
+    async function activateCandidate(
+        token,
+        previous,
+        { user, saveAccount = false } = {}
+    ) {
+        if (activatingCandidate) {
+            throw new Error("Account switching is already in progress.");
+        }
+
+        activatingCandidate = true;
+        let activated = false;
+
+        try {
+            const verified = await candidateAccount(token, {
+                id: user?.id,
+                mobileNumber: user?.mobileNumber
+            });
+
+            if ((await getSession()) !== previous) {
+                throw new Error("The active session has changed.");
+            }
+
+            const previousAccounts = saveAccount
+                ? localStorage.getItem(savedAccountsKey)
+                : null;
+
+            let shortcutSaved = false;
+
+            try {
+                if (saveAccount) {
+                    if (!rememberAccount(verified)) {
+                        throw new Error("Unable to save this account.");
+                    }
+                    shortcutSaved = true;
+                }
+
+                await saveSession(token);
+                activated = true;
+            } catch (error) {
+                if (shortcutSaved && !activated) {
+                    try {
+                        if (previousAccounts === null) {
+                            localStorage.removeItem(savedAccountsKey);
+                        } else {
+                            localStorage.setItem(
+                                savedAccountsKey,
+                                previousAccounts
+                            );
+                        }
+                    } catch {
+                        console.warn("Unable to restore saved accounts.");
+                    }
+                }
+
+                throw error;
+            }
+
+            pendingPush = undefined;
+            pushReady = false;
+            registeringPush = false;
+
+            // Remove temporary data belonging to the previous resident.
+            // Preserve the newly activated authentication token.
+            for (const key of Object.keys(sessionStorage)) {
+                if (key !== tokenKey) {
+                    sessionStorage.removeItem(key);
+                }
+            }
+
+            if (push) {
+                await push.removeAllDeliveredNotifications()
+                    .catch(() => {});
+            }
+
+            if (previous && previous !== token) {
+                try {
+                    const response = await sendRequest(
+                        "/api/auth/logout",
+                        {
+                            method: "POST",
+                            candidateToken: previous,
+                            requireSession: false
+                        }
+                    );
+
+                    if (!response.ok && response.status !== 401) {
+                        console.warn("Previous session revocation failed.");
+                    }
+                } catch {
+                    console.warn("Previous session revocation unavailable.");
+                }
+            }
+
+
+            return verified;
+
+        } catch (error) {
+            if (!activated && token && token !== previous) {
+                try {
+                    await sendRequest("/api/auth/logout", {
+                        method: "POST",
+                        candidateToken: token,
+                        requireSession: false
+                    });
+                } catch {
+                    // Candidate session expires on the server.
+                }
+            }
+
+            throw error;
+        } finally {
+            activatingCandidate = false;
+        }
+    }
+
     async function saveSession(token) {
         await nativeSession?.store({ token });
         restoredSession = Promise.resolve(token);
@@ -309,13 +552,20 @@
             : send();
     }
 
-    async function sendRequest(path, { signal, expectedSession, timeoutMs = 45000, ...options }) {
+    async function sendRequest(path, { signal, expectedSession, candidateToken, timeoutMs = 45000, ...options }) {
         if (navigator.onLine === false) throw new ConnectionError("You’re offline. Reconnect and try again.");
         const headers = new Headers(options.headers || {});
         const token = await getSession();
 
         if (expectedSession && token !== expectedSession) throw new ConnectionError("The session has changed.");
-        if (token) headers.set("Authorization", `Bearer ${token}`);
+        if (candidateToken !== undefined) {
+            if (typeof candidateToken !== "string" || !candidateToken) {
+                throw new Error("Invalid candidate session.");
+            }
+            headers.set("Authorization", `Bearer ${candidateToken}`);
+        } else if (token) {
+            headers.set("Authorization", `Bearer ${token}`);
+        }
 
         if (
             options.body !== undefined &&
@@ -346,7 +596,7 @@
         }
 
         if ((response.status === 401 || (response.status === 403 && path === "/api/auth/me")) &&
-            options.requireSession && token && token === await getSession()) {
+            candidateToken === undefined && options.requireSession && token && token === await getSession()) {
             await clearSession();
             (embeddedConversation ? window.parent : window).location.replace("login.html");
         }
@@ -369,12 +619,17 @@
         try {
             const response = await request("/api/auth/me", { requireSession: true });
             if (response.status === 401 || response.status === 403) return false;
+
             if (response.ok && token === await getSession()) {
+
+
                 sessionRetry?.remove();
+
                 sessionRetry = undefined;
                 document.documentElement.classList.remove("auth-check-pending");
                 void setupPush();
                 const storedTarget = sessionStorage.getItem("sagip_push_target");
+
                 if (storedTarget) {
                     sessionStorage.removeItem("sagip_push_target");
                     pendingPush = JSON.parse(storedTarget);
@@ -404,39 +659,73 @@
     }
 
     function pollVisible(refresh) {
-        let pending = false;
+        let pending = null;
         let queued = false;
+        let manualRetry = null;
 
-        async function run() {
-            if (document.hidden || document.documentElement.classList.contains("auth-check-pending") ||
-                !await getSession()) return;
+        async function run(force = false) {
+            if (
+                document.hidden ||
+                document.documentElement.classList.contains("auth-check-pending") ||
+                !await getSession()
+            ) return;
+
             if (pending) {
-                queued = true;
-                return;
+                if (!force) {
+                    queued = true;
+                    return pending;
+                }
+
+                await pending;
+                return run(true);
             }
 
-            pending = true;
-            try {
-                await refresh();
-            } catch (error) {
-                console.warn("Unable to refresh page data.", error);
-            } finally {
-                pending = false;
-                if (queued) {
-                    queued = false;
-                    void run();
-                }
+            pending = Promise.resolve()
+                .then(() => refresh())
+                .catch(error => {
+                    console.warn("Unable to refresh page data.", error);
+                })
+                .finally(() => {
+                    pending = null;
+                });
+
+            await pending;
+
+            if (queued) {
+                queued = false;
+                void run();
             }
         }
 
-        document.addEventListener("visibilitychange", run);
-        window.addEventListener("online", run);
-        document.addEventListener("sagip:session-ready", run);
+        function retry(message = "Loading...") {
+            if (manualRetry) return manualRetry;
+
+            manualRetry = withLoading(
+                () => run(true),
+                message
+            ).finally(() => {
+                manualRetry = null;
+            });
+
+            return manualRetry;
+        }
+
+        const backgroundRefresh = () => void run();
+
+        document.addEventListener("visibilitychange", backgroundRefresh);
+        window.addEventListener("online", backgroundRefresh);
+        document.addEventListener("sagip:session-ready", backgroundRefresh);
+
         window.addEventListener("pageshow", event => {
             if (event.persisted) void run();
         });
-        window.setInterval(run, 15000);
+
+        window.setInterval(backgroundRefresh, 15000);
+
         void run();
+
+        run.retry = retry;
+
         return run;
     }
 
@@ -460,7 +749,8 @@
             image.src = defaultAvatar;
         }
     }, true);
-    window.SagipApi = { baseUrl, tokenKey, request, requireSession, pollVisible, desktopLayout, dispatcherName, dispatcherAvatar, getSession, saveSession, clearSession, withLoading, positionInViewport, handleAndroidBack, setNotificationBadge, ConnectionError };
+
+    window.SagipApi = { discardCandidate, candidateAccount, activateCandidate, getSavedAccounts, rememberAccount, removeSavedAccount, selectSavedAccount, baseUrl, tokenKey, request, requireSession, pollVisible, desktopLayout, dispatcherName, dispatcherAvatar, getSession, saveSession, clearSession, withLoading, positionInViewport, handleAndroidBack, setNotificationBadge, ConnectionError };
 
     const complaints = document.querySelector('.home-bottom-nav a[href="index.html"]');
     const notifications = document.querySelector('.home-bottom-nav a[href="notification.html"]');
@@ -497,8 +787,11 @@
         });
         window.addEventListener("pageshow", event => {
             if (!event.persisted) return;
-            restoredSession = undefined;
-            void requireSession();
+
+            // Rebuild protected pages instead of restoring
+            // potentially stale resident information.
+            document.documentElement.classList.add("auth-check-pending");
+            location.reload();
         });
         window.addEventListener("online", () => {
             if (document.documentElement.classList.contains("auth-check-pending")) void requireSession();

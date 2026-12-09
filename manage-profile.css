@@ -201,3 +201,214 @@ a {
     stroke-width: 2;
     stroke-linecap: round;
 }
+
+/* SAVED RESIDENT ACCOUNTS */
+
+.saved-accounts-list {
+    width: 100%;
+}
+
+.saved-account-button {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+
+    width: 100%;
+    min-height: 68px;
+    padding: 12px var(--content-gutter);
+
+    border: none;
+    background: #ffffff;
+    color: var(--text-color);
+
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+
+    transition: background 0.2s ease;
+}
+
+.saved-account-button:hover {
+    background: #f5f5f5;
+}
+
+.saved-account-button:active {
+    background: #ededed;
+}
+
+.saved-account-arrow {
+    flex-shrink: 0;
+    margin-left: auto;
+    color: #888888;
+    font-size: 26px;
+    font-weight: 400;
+}
+
+
+/* ACCOUNT AUTHENTICATION BOTTOM SHEET */
+
+.account-signin-modal {
+    position: fixed;
+    inset: auto 0 0;
+
+    width: 100%;
+    max-width: var(--page-width);
+    max-height: 90dvh;
+
+    margin: 0 auto;
+    padding: 12px 24px 28px;
+
+    border: none;
+    border-radius: 26px 26px 0 0;
+
+    background: #ffffff;
+    color: var(--text-color);
+
+    font-family: inherit;
+    overflow-y: auto;
+}
+
+.account-signin-modal::backdrop {
+    background: rgba(0, 0, 0, 0.45);
+}
+
+.account-signin-modal[open] {
+    animation: account-sheet-enter 0.25s ease-out;
+}
+
+.account-sheet-handle {
+    width: 36px;
+    height: 4px;
+    margin: 0 auto 18px;
+    border-radius: 10px;
+    background: #cccccc;
+}
+
+.account-sheet-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.account-sheet-header h2 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 700;
+}
+
+.account-sheet-close {
+    width: 32px;
+    height: 32px;
+
+    border: none;
+    border-radius: 50%;
+
+    background: #f4f4f4;
+    color: #777777;
+
+    font-size: 25px;
+    cursor: pointer;
+}
+
+.selected-account {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+
+    margin: 24px 0 18px;
+}
+
+.selected-account-image {
+    width: 65px;
+    height: 65px;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.selected-account h3 {
+    margin: 12px 0 5px;
+    font-size: 17px;
+    font-weight: 600;
+}
+
+.selected-account p {
+    margin: 0;
+    color: #888888;
+    font-size: 14px;
+}
+
+.account-signin-description {
+    margin: 0 0 20px;
+    text-align: center;
+    color: #777777;
+    font-size: 14px;
+}
+
+.account-passcode-button,
+.account-fingerprint-button,
+.account-cancel-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+
+    width: 100%;
+    min-height: 46px;
+    margin-top: 12px;
+    padding: 12px;
+
+    border-radius: 30px;
+
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.account-passcode-button {
+    border: none;
+    background: linear-gradient(
+        100deg,
+        var(--orange),
+        var(--red)
+    );
+    color: #ffffff;
+}
+
+.account-fingerprint-button {
+    border: 1.5px solid var(--red);
+    background: #ffffff;
+    color: var(--red);
+}
+
+.account-fingerprint-button svg {
+    width: 23px;
+    height: 23px;
+}
+
+.account-cancel-button {
+    border: none;
+    background: #f3f3f3;
+    color: #777777;
+}
+
+.account-signin-modal button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+@keyframes account-sheet-enter {
+    from {
+        transform: translateY(100%);
+    }
+
+    to {
+        transform: translateY(0);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .account-signin-modal[open] {
+        animation: none;
+    }
+}

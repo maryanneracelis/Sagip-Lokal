@@ -1162,7 +1162,9 @@
                     const retry = document.createElement("button");
                     retry.type = "button";
                     retry.textContent = "Retry";
-                    retry.addEventListener("click", refreshReports);
+                    retry.addEventListener("click", () => {
+                        void refreshReports.retry("Loading reports...");
+                    });
                     list.replaceChildren("Unable to load your reports. Please try again. ", retry);
 
                 }

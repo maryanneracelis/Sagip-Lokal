@@ -60,8 +60,19 @@ public class ResidentSessionPlugin extends Plugin {
             String iv = Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP);
             String encrypted = Base64.encodeToString(
                 cipher.doFinal(token.getBytes(StandardCharsets.UTF_8)), Base64.NO_WRAP);
-            if (!preferences(getContext()).edit().putString(TOKEN, iv + "." + encrypted).commit()) {
-                throw new GeneralSecurityException("Storage failed");
+            synchronized (PUSH_SESSION_LOCK) {
+                String previous = readToken(getContext());
+
+                if (!preferences(getContext()).edit()
+                    .putString(TOKEN, iv + "." + encrypted).commit()) {
+                    throw new GeneralSecurityException("Storage failed");
+                }
+
+                if (!token.equals(previous)) {
+                    getContext()
+                        .getSystemService(NotificationManager.class)
+                        .cancelAll();
+                }
             }
             call.resolve();
         } catch (Exception error) {

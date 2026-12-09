@@ -126,7 +126,9 @@ async function loadReports() {
         container.hidden = false;
         container.removeAttribute("aria-busy");
         container.innerHTML = '<p role="status">Unable to load reports.</p><button type="button">Retry</button>';
-        container.querySelector("button").addEventListener("click", refreshReports);
+        container.querySelector("button").addEventListener("click", () => {
+            void refreshReports.retry("Loading reports...");
+        });
     }
 }
 

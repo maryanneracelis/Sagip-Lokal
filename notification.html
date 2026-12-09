@@ -388,7 +388,9 @@
                     const retry = document.createElement("button");
                     retry.type = "button";
                     retry.textContent = "Retry";
-                    retry.addEventListener("click", refreshNotifications);
+                    retry.addEventListener("click", () => {
+                        void refreshNotifications.retry("Loading notifications...");
+                    });
                     box.replaceChildren(document.createTextNode("Unable to load your notifications. Please try again. "), retry);
                 }
             }

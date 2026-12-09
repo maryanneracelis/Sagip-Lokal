@@ -3,11 +3,11 @@
         ? window.Capacitor.Plugins?.ResidentFingerprint : null;
     if (!fingerprint) return;
 
-    const button = document.getElementById("login-fingerprint");
+    const api = window.SagipApi;
     const fallback = "Sign in with your SagipLokal passcode.";
     const message = text => window.showAppAlert(text, "Fingerprint sign-in");
     const request = async (action, payload, authenticated = false) => {
-        const response = await window.SagipApi.request("/api/auth/fingerprint/" + action, {
+        const response = await api.request("/api/auth/fingerprint/" + action, {
             method: "POST", requireSession: authenticated, loading: false, body: JSON.stringify(payload)
         });
         const result = await response.json();
@@ -19,60 +19,104 @@
         return result;
     };
 
-    async function confirmSetup() {
-        const dialog = document.getElementById("fingerprint-setup");
-        dialog.returnValue = "";
-        dialog.showModal();
-        await new Promise(resolve => dialog.addEventListener("close", resolve, { once: true }));
-        return dialog.returnValue === "enable";
+    async function offerSetup(proof, mobileNumber, verifiedUser) {
+        let selector;
+        let setupStarted = false;
+        try {
+            const user = verifiedUser || await api.candidateAccount(await api.getSession(), { mobileNumber });
+            selector = { residentId: String(user.id), mobileNumber: user.mobileNumber };
+            const state = await fingerprint.status(selector);
+            if (state.availability !== "ready" || state.credentialId) return;
+
+            const dialog = document.getElementById("fingerprint-setup");
+            dialog.returnValue = "";
+            dialog.showModal();
+            await new Promise(resolve => dialog.addEventListener("close", resolve, { once: true }));
+            if (dialog.returnValue !== "enable") return;
+
+            setupStarted = true;
+            const credential = await fingerprint.create({ ...selector, challenge: proof });
+            const result = await request("enroll", { proof, ...credential }, true);
+            await fingerprint.completeSetup({ ...selector, credentialId: result.credentialId });
+            setupStarted = false;
+        } catch (error) {
+            if (error.code !== "FINGERPRINT_CANCELED") {
+                await message("Fingerprint setup could not be completed. You can try again after your next passcode sign-in.");
+            }
+        } finally {
+            if (setupStarted) await fingerprint.discardSetup?.(selector).catch(() => {});
+        }
     }
 
-    window.SagipFingerprint = {
-        async offerSetup(proof, mobileNumber) {
-            try {
-                const state = await fingerprint.status();
-                if (state.availability !== "ready" ||
-                    (state.credentialId && state.mobileNumber === mobileNumber) || !await confirmSetup()) return;
-                const credential = await fingerprint.create({ challenge: proof });
-                const result = await request("enroll", { proof, ...credential }, true);
-                await fingerprint.completeSetup({ credentialId: result.credentialId, mobileNumber });
-            } catch (error) {
-                if (error.code !== "FINGERPRINT_CANCELED") {
-                    const dialog = document.getElementById("app-alert-modal");
-                    const closed = new Promise(resolve => dialog.addEventListener("close", resolve, { once: true }));
-                    message("Fingerprint setup could not be completed. You can try again after your next passcode sign-in.");
-                    await closed;
-                }
-            }
+    async function signIn({ account, mobileNumber, stillCurrent } = {}) {
+        const previous = await api.getSession();
+        const selection = account
+            ? { residentId: account.id, mobileNumber: account.mobileNumber }
+            : mobileNumber ? { mobileNumber } : {};
+        const state = await fingerprint.status(selection);
+        if (state.availability === "not-enrolled") {
+            throw new Error("No fingerprint is enrolled on this phone. " + fallback);
         }
-    };
+        if (state.availability !== "ready") {
+            throw new Error("Fingerprint-only verification is unavailable on this phone. " + fallback);
+        }
+        if (state.requiresMobileNumber) {
+            throw new Error("Enter your mobile number to choose a fingerprint account.");
+        }
+        if (!state.credentialId) throw new Error("Sign in with your passcode to enable fingerprint sign-in.");
 
+        const selector = { ...selection, credentialId: state.credentialId };
+        let challengeIssued = false;
+        let candidateToken;
+        try {
+            const { challenge } = await request("challenge", { credentialId: state.credentialId });
+            challengeIssued = true;
+            const { signature } = await fingerprint.sign({ ...selector, challenge });
+
+            await api.withLoading(async () => {
+                const result = await request("login", { credentialId: state.credentialId, challenge, signature });
+                candidateToken = result.token;
+                const verifiedUser = await api.candidateAccount(result.token, {
+                    id: account?.id ?? state.residentId,
+                    mobileNumber: account?.mobileNumber || mobileNumber || state.mobileNumber
+                });
+
+                stillCurrent?.();
+
+                await api.activateCandidate(result.token, previous, {
+                    user: verifiedUser,
+                    saveAccount: false
+                });
+                window.SagipLanguage.set(result.language);
+            }, "Signing in...");
+            location.replace("index.html");
+        } catch (error) {
+            await api.discardCandidate(candidateToken);
+            if ((!challengeIssued && error.status === 401) || error.code === "FINGERPRINT_KEY") {
+                await fingerprint.forget(selector).catch(() => {});
+            }
+            if (error.code === "FINGERPRINT_CANCELED") throw error;
+            throw new Error("Fingerprint sign-in could not be completed. " + fallback);
+        }
+    }
+
+    window.SagipFingerprint = { offerSetup, signIn };
+
+    const button = document.getElementById("login-fingerprint");
+    if (!button) return;
     fingerprint.status().then(state => { button.hidden = state.availability === "disabled"; }).catch(() => {});
     button.addEventListener("click", async () => {
         if (button.disabled) return;
+        const mobileNumber = document.getElementById("login-mobile-number").value.trim();
+        if (mobileNumber && !/^09\d{9}$/.test(mobileNumber)) {
+            message("Please enter a valid 11-digit mobile number.");
+            return;
+        }
         button.disabled = true;
-        let challengeIssued = false;
         try {
-            const state = await fingerprint.status();
-            if (state.availability === "not-enrolled") {
-                return message("No fingerprint is enrolled on this phone. " + fallback);
-            }
-            if (state.availability !== "ready") return message("Fingerprint-only verification is unavailable on this phone. " + fallback);
-            if (!state.credentialId) return message("Sign in with your passcode to enable fingerprint sign-in.");
-
-            const { challenge } = await request("challenge", { credentialId: state.credentialId });
-            challengeIssued = true;
-            const { signature } = await fingerprint.sign({ challenge });
-            const result = await request("login", { credentialId: state.credentialId, challenge, signature });
-            if (typeof result.token !== "string" || !result.token) throw new Error("No session received");
-            await window.SagipApi.saveSession(result.token);
-            window.SagipLanguage.set(result.language);
-            window.location.href = "index.html";
+            await signIn({ mobileNumber });
         } catch (error) {
-            if ((!challengeIssued && error.status === 401) || error.code === "FINGERPRINT_KEY") {
-                await fingerprint.forget().catch(() => {});
-            }
-            if (error.code !== "FINGERPRINT_CANCELED") message("Fingerprint sign-in could not be completed. " + fallback);
+            if (error.code !== "FINGERPRINT_CANCELED") message(error.message);
         } finally {
             button.disabled = false;
         }

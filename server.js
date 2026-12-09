@@ -2067,6 +2067,7 @@ app.get("/api/auth/me", requireAuth, (req, res) => {
         authenticated: true,
 
         user: {
+            id: String(req.auth.userId),
             firstName: req.auth.firstName,
             lastName: req.auth.lastName,
             mobileNumber: req.auth.mobileNumber,

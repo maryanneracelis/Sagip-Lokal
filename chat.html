@@ -936,7 +936,9 @@ return `
                     const retry = document.createElement("button");
                     retry.type = "button";
                     retry.textContent = window.SagipLanguage.translate("Try again");
-                    retry.addEventListener("click", () => void refreshConversation?.());
+                    retry.addEventListener("click", () => {
+                        void refreshConversation?.retry("Loading conversation...");
+                    });
                     thread.replaceChildren(error.message || "Unable to load conversation.", retry);
                 }
                 console.warn("Unable to refresh conversation.", error);

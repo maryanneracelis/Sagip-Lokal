@@ -32,9 +32,100 @@ public class ResidentFingerprintPlugin extends Plugin {
     private CancellationSignal cancellation;
     private PluginCall verification;
     private boolean setupVerified;
+    private String pendingSetupAlias;
+    private String pendingSetupMobile;
+    private String pendingSetupResident;
 
     private SharedPreferences preferences() {
         return getContext().getSharedPreferences("sagip-resident-fingerprint", Context.MODE_PRIVATE);
+    }
+
+    private void migrateLegacyCredential() {
+        SharedPreferences prefs = preferences();
+
+        String mobile = prefs.getString("mobileNumber", null);
+        String id = prefs.getString("credentialId", null);
+        String alias = prefs.getString("keyAlias", ACTIVE_KEY);
+
+        if (mobile == null || !mobile.matches("09[0-9]{9}") ||
+            id == null) return;
+
+        String prefix = "account." + mobile + ".";
+
+        SharedPreferences.Editor editor = prefs.edit();
+
+        if (!prefs.contains(prefix + "credentialId")) {
+            editor.putString(prefix + "credentialId", id);
+            editor.putString(prefix + "keyAlias", alias);
+        } else if (!id.equals(prefs.getString(
+                prefix + "credentialId", null))) {
+            throw new IllegalStateException(
+                "Conflicting fingerprint credentials.");
+        }
+
+        if (!editor.remove("credentialId")
+            .remove("mobileNumber")
+            .remove("keyAlias").commit()) {
+            throw new IllegalStateException(
+                "Unable to migrate fingerprint credential.");
+        }
+    }
+
+    private String accountPrefix(String mobile) {
+        return "account." + mobile + ".";
+    }
+
+    private String selectMobile(PluginCall call) {
+        migrateLegacyCredential();
+
+        String mobile = call.getString("mobileNumber");
+        String residentId = call.getString("residentId");
+        String credentialId = call.getString("credentialId");
+
+        if (mobile == null || mobile.isEmpty()) {
+            String selected = null;
+
+            for (String key : preferences().getAll().keySet()) {
+                if (!key.matches(
+                    "account\\.09[0-9]{9}\\.credentialId")) continue;
+
+                String candidate = key.split("\\.")[1];
+                String prefix = accountPrefix(candidate);
+
+                if (credentialId != null && !credentialId.equals(
+                    preferences().getString(
+                        prefix + "credentialId", null))) continue;
+
+                if (residentId != null && !residentId.equals(
+                    preferences().getString(
+                        prefix + "residentId", null))) continue;
+
+                if (selected != null) return null;
+
+                selected = candidate;
+            }
+
+            mobile = selected;
+        }
+
+        if (mobile == null ||
+            !mobile.matches("09[0-9]{9}")) return null;
+
+        String prefix = accountPrefix(mobile);
+
+        String storedResident = preferences().getString(
+            prefix + "residentId", null);
+
+        String storedCredential = preferences().getString(
+            prefix + "credentialId", null);
+
+        if (residentId != null && storedResident != null &&
+            !residentId.equals(storedResident)) return null;
+
+        if (credentialId != null &&
+            !credentialId.equals(storedCredential)) return null;
+
+        return mobile;
     }
 
     private KeyStore keys() throws Exception {
@@ -61,9 +152,40 @@ public class ResidentFingerprintPlugin extends Plugin {
 
     @PluginMethod
     public void status(PluginCall call) {
-        call.resolve(new JSObject().put("availability", availability())
-            .put("credentialId", preferences().getString("credentialId", null))
-            .put("mobileNumber", preferences().getString("mobileNumber", null)));
+        try {
+            String mobile = selectMobile(call);
+
+            JSObject result = new JSObject()
+                .put("availability", availability());
+
+            if (mobile != null) {
+                String prefix = accountPrefix(mobile);
+
+                result.put("mobileNumber", mobile);
+                result.put("credentialId", preferences()
+                    .getString(prefix + "credentialId", null));
+                result.put("residentId", preferences()
+                    .getString(prefix + "residentId", null));
+            } else {
+                int count = 0;
+
+                for (String key : preferences().getAll().keySet()) {
+                    if (key.matches(
+                        "account\\.09[0-9]{9}\\.credentialId")) {
+                        count++;
+                    }
+                }
+
+                result.put("requiresMobileNumber",
+                    call.getString("mobileNumber") == null &&
+                    count > 1);
+            }
+
+            call.resolve(result);
+
+        } catch (Exception error) {
+            call.reject("Unable to read fingerprint settings.");
+        }
     }
 
     @PluginMethod
@@ -82,10 +204,42 @@ public class ResidentFingerprintPlugin extends Plugin {
             call.reject("Fingerprint settings are unavailable.");
             return;
         }
+
         try {
-            keys().deleteEntry(preferences().getString("keyAlias", ACTIVE_KEY));
-            preferences().edit().clear().commit();
+            String credentialId = call.getString("credentialId");
+            String mobile = selectMobile(call);
+
+            if (credentialId == null || mobile == null) {
+                call.reject("No matching fingerprint credential.");
+                return;
+            }
+
+            String prefix = accountPrefix(mobile);
+
+            String alias = preferences().getString(
+                prefix + "keyAlias", null);
+
+            if (!credentialId.equals(preferences().getString(
+                prefix + "credentialId", null))) {
+                call.reject("Fingerprint credential does not match.");
+                return;
+            }
+
+            if (!preferences().edit()
+                .remove(prefix + "credentialId")
+                .remove(prefix + "residentId")
+                .remove(prefix + "keyAlias")
+                .commit()) {
+                throw new IllegalStateException(
+                    "Unable to remove fingerprint settings.");
+            }
+
+            if (alias != null) {
+                keys().deleteEntry(alias);
+            }
+
             call.resolve();
+
         } catch (Exception error) {
             call.reject("Unable to clear fingerprint setup.");
         }
@@ -102,9 +256,71 @@ public class ResidentFingerprintPlugin extends Plugin {
                 call.reject("Fingerprint verification is unavailable.");
                 return;
             }
-            String alias = enroll ? SETUP_KEY : preferences().getString("keyAlias", ACTIVE_KEY);
-            if (enroll && alias.equals(preferences().getString("keyAlias", ACTIVE_KEY))) alias = ACTIVE_KEY;
-            final String keyAlias = alias;
+            final String keyAlias;
+
+            try {
+                String mobile = selectMobile(call);
+
+                if (mobile == null) {
+                    call.reject("Select a valid fingerprint account.");
+                    return;
+                }
+
+                String prefix = accountPrefix(mobile);
+
+                if (enroll) {
+                    String resident = call.getString("residentId");
+
+                    if (resident == null ||
+                        !resident.matches("[0-9]+")) {
+                        call.reject("Invalid resident account.");
+                        return;
+                    }
+
+                    if (preferences().contains(
+                        prefix + "credentialId")) {
+                        call.reject("Fingerprint is already enabled.");
+                        return;
+                    }
+
+                    if (pendingSetupAlias != null) {
+                        call.reject("Another fingerprint setup is pending.");
+                        return;
+                    }
+
+                    keyAlias = "sagip-fingerprint-" +
+                        java.util.UUID.randomUUID().toString();
+
+                    pendingSetupAlias = keyAlias;
+                    pendingSetupMobile = mobile;
+                    pendingSetupResident = resident;
+                    setupVerified = false;
+
+                } else {
+                    String credentialId =
+                        call.getString("credentialId");
+
+                    if (credentialId == null ||
+                        !credentialId.equals(preferences()
+                            .getString(prefix + "credentialId", null))) {
+                        call.reject("Fingerprint credential does not match.");
+                        return;
+                    }
+
+                    keyAlias = preferences().getString(
+                        prefix + "keyAlias", null);
+
+                    if (keyAlias == null) {
+                        call.reject("Fingerprint key is unavailable.",
+                            "FINGERPRINT_KEY");
+                        return;
+                    }
+                }
+
+            } catch (Exception error) {
+                call.reject("Unable to select fingerprint account.");
+                return;
+            }
             try {
                 KeyStore store = keys();
                 if (enroll) {
@@ -232,20 +448,78 @@ public class ResidentFingerprintPlugin extends Plugin {
     public void completeSetup(PluginCall call) {
         String id = call.getString("credentialId");
         String mobile = call.getString("mobileNumber");
-        if (!enabled() || !setupVerified || id == null || !id.matches("[a-f0-9-]{36}") ||
-            mobile == null || !mobile.matches("09[0-9]{9}")) {
+        String resident = call.getString("residentId");
+
+        if (!enabled() || !setupVerified ||
+            pendingSetupAlias == null ||
+            id == null ||
+            !id.matches("[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}") ||
+            mobile == null ||
+            !mobile.equals(pendingSetupMobile) ||
+            resident == null ||
+            !resident.equals(pendingSetupResident)) {
+
             call.reject("Fingerprint setup did not complete.");
             return;
         }
-        String previous = preferences().getString("keyAlias", ACTIVE_KEY);
-        String next = previous.equals(SETUP_KEY) ? ACTIVE_KEY : SETUP_KEY;
-        setupVerified = false;
-        if (!preferences().edit().putString("credentialId", id).putString("mobileNumber", mobile)
-            .putString("keyAlias", next).commit()) {
+
+        String prefix = accountPrefix(mobile);
+
+        if (preferences().contains(prefix + "credentialId")) {
+            call.reject("Fingerprint is already enabled.");
+            return;
+        }
+
+        if (!preferences().edit()
+            .putString(prefix + "credentialId", id)
+            .putString(prefix + "residentId", resident)
+            .putString(prefix + "keyAlias", pendingSetupAlias)
+            .commit()) {
+
             call.reject("Unable to save fingerprint setup.");
             return;
         }
-        try { keys().deleteEntry(previous); } catch (Exception ignored) {}
+
+        setupVerified = false;
+        pendingSetupAlias = null;
+        pendingSetupMobile = null;
+        pendingSetupResident = null;
+
         call.resolve();
+    }
+
+    @PluginMethod
+    public void discardSetup(PluginCall call) {
+        String mobile = call.getString("mobileNumber");
+        String resident = call.getString("residentId");
+
+        if (pendingSetupAlias == null) {
+            call.resolve();
+            return;
+        }
+
+        if (prompt != null ||
+            mobile == null ||
+            !mobile.equals(pendingSetupMobile) ||
+            resident == null ||
+            !resident.equals(pendingSetupResident)) {
+
+            call.reject("Fingerprint setup does not match.");
+            return;
+        }
+
+        try {
+            keys().deleteEntry(pendingSetupAlias);
+
+            setupVerified = false;
+            pendingSetupAlias = null;
+            pendingSetupMobile = null;
+            pendingSetupResident = null;
+
+            call.resolve();
+
+        } catch (Exception error) {
+            call.reject("Unable to discard fingerprint setup.");
+        }
     }
 }

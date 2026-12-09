@@ -438,3 +438,57 @@ button {
         transform: scale(1);
     }
 }
+
+
+/* SELECTED SAVED ACCOUNT */
+
+.saved-account-mobile {
+    background: #f4f4f4;
+    color: #555555;
+    cursor: default;
+    pointer-events: none;
+}
+
+.saved-account-mobile:focus {
+    outline: none;
+    box-shadow: none;
+}
+
+/* Fingerprint enrollment dialog */
+#fingerprint-setup h2 {
+    margin: 0 0 12px;
+    font-size: 20px;
+    font-weight: 700;
+}
+
+#fingerprint-setup p {
+    margin: 0 0 24px;
+    color: #555555;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+#fingerprint-setup form {
+    display: flex;
+    gap: 10px;
+}
+
+#fingerprint-setup button {
+    flex: 1;
+    min-height: 43px;
+    padding: 10px;
+    border: 1.5px solid var(--red);
+    border-radius: 30px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+#fingerprint-setup button[value="skip"] {
+    background: #ffffff;
+    color: var(--red);
+}
+
+#fingerprint-setup button[value="enable"] {
+    background: var(--gradient);
+    color: #ffffff;
+}
