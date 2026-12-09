@@ -104,6 +104,18 @@ function reportDispatcherSql({ directory, assignment, photos: hasPhotos }, resid
         FROM public.dispatches a JOIN public.dispatchers d ON d.id = a.assigned_dispatcher_id
         WHERE a.report_id = r.id AND a.closed_at IS NULL
         ORDER BY a.id DESC LIMIT 1
+    )` : ", NULL"}${directory && residentOnly ? `, (
+        SELECT jsonb_build_object(
+            'id', 'dispatcher:' || d.id,
+            'name', d.name,
+            'avatar', ${dispatcherAvatarSql(hasPhotos)}
+        )
+        FROM public.dispatchers d
+        WHERE to_jsonb(d)->>'on_duty' = 'true'
+          AND r.status IN ('Submitted', 'Received', 'Reviewed',
+                           'Pending', 'Under Review', 'Dispatched', 'On-Site')
+        ORDER BY d.id ASC
+        LIMIT 1
     )` : ", NULL"})`;
 }
 
@@ -3100,7 +3112,7 @@ app.get(
         let client;
         let transactionOpen = false;
         try {
-            const { directory } = await getDispatcherDirectory();
+            const { directory, photos: hasPhotos } = await getDispatcherDirectory();
             client = await pool.connect();
             await client.query("BEGIN");
             transactionOpen = true;
