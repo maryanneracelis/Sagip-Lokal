@@ -1855,38 +1855,22 @@
                 return;
             }
 
-            birthday.addEventListener("input", function () {
+            birthday.addEventListener("input", function (event) {
+    const digits = birthday.value.replace(/\D/g, "").slice(0, 8);
+    const deleting = (event.inputType || "").startsWith("delete");
 
-                const value = birthday.value;
+    let formatted = digits.slice(0, 2);
 
-                if (
-                    !/^(?:\d{0,8}|\d{2}\/\d{0,2}|\d{2}\/\d{2}\/\d{0,4})$/.test(value)
-                ) {
-                    return;
-                }
+    if (digits.length > 2 || (digits.length === 2 && !deleting)) {
+        formatted += "/" + digits.slice(2, 4);
+    }
 
-                const digits = value.replaceAll("/", "");
+    if (digits.length > 4 || (digits.length === 4 && !deleting)) {
+        formatted += "/" + digits.slice(4, 8);
+    }
 
-                if (digits.length > 4) {
-
-                    birthday.value =
-                        digits.slice(0, 2) + "/" +
-                        digits.slice(2, 4) + "/" +
-                        digits.slice(4);
-
-                } else if (digits.length > 2) {
-
-                    birthday.value =
-                        digits.slice(0, 2) + "/" +
-                        digits.slice(2);
-
-                } else {
-
-                    birthday.value = digits;
-
-                }
-
-            });
+    birthday.value = formatted;
+});
 
         });
 
